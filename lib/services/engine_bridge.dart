@@ -31,6 +31,23 @@ class AppSettingsModel {
   final bool smoothAnimations;
   final bool compactUiMode;
   final bool onboardingCompleted;
+  // v0.13.0 Deep Settings
+  final String powerProfile; // "eco" | "balanced" | "max_turbo"
+  final int videoBitrateMbps;
+  final String videoCodec; // "h264" | "hevc"
+  final bool useOrtCache;
+  final bool useNnapi;
+  final bool bigCorePinning;
+  final bool wifiOnlyDownloads;
+  final double defaultMaskExpand;
+  final double defaultGazePreserve;
+  final bool thermalGuard;
+  final bool batteryGuard;
+  final bool vaultPinSet;
+  final bool biometricLock;
+  final bool defaultAudioDucking;
+  final bool defaultBlurredPad;
+  final String studioLastFilter;
 
   const AppSettingsModel({
     this.themeMode = 'dark',
@@ -63,6 +80,22 @@ class AppSettingsModel {
     this.smoothAnimations = true,
     this.compactUiMode = false,
     this.onboardingCompleted = false,
+    this.powerProfile = 'balanced',
+    this.videoBitrateMbps = 10,
+    this.videoCodec = 'h264',
+    this.useOrtCache = true,
+    this.useNnapi = false,
+    this.bigCorePinning = true,
+    this.wifiOnlyDownloads = false,
+    this.defaultMaskExpand = 0.0,
+    this.defaultGazePreserve = 0.0,
+    this.thermalGuard = true,
+    this.batteryGuard = true,
+    this.vaultPinSet = false,
+    this.biometricLock = false,
+    this.defaultAudioDucking = true,
+    this.defaultBlurredPad = true,
+    this.studioLastFilter = 'none',
   });
 
   factory AppSettingsModel.fromMap(Map<dynamic, dynamic> m) {
@@ -97,6 +130,22 @@ class AppSettingsModel {
       smoothAnimations: m['smoothAnimations'] != false,
       compactUiMode: m['compactUiMode'] == true,
       onboardingCompleted: m['onboardingCompleted'] == true,
+      powerProfile: m['powerProfile']?.toString() ?? 'balanced',
+      videoBitrateMbps: (m['videoBitrateMbps'] as num?)?.toInt() ?? 10,
+      videoCodec: m['videoCodec']?.toString() ?? 'h264',
+      useOrtCache: m['useOrtCache'] != false,
+      useNnapi: m['useNnapi'] == true,
+      bigCorePinning: m['bigCorePinning'] != false,
+      wifiOnlyDownloads: m['wifiOnlyDownloads'] == true,
+      defaultMaskExpand: (m['defaultMaskExpand'] as num?)?.toDouble() ?? 0.0,
+      defaultGazePreserve: (m['defaultGazePreserve'] as num?)?.toDouble() ?? 0.0,
+      thermalGuard: m['thermalGuard'] != false,
+      batteryGuard: m['batteryGuard'] != false,
+      vaultPinSet: m['vaultPinSet'] == true,
+      biometricLock: m['biometricLock'] == true,
+      defaultAudioDucking: m['defaultAudioDucking'] != false,
+      defaultBlurredPad: m['defaultBlurredPad'] != false,
+      studioLastFilter: m['studioLastFilter']?.toString() ?? 'none',
     );
   }
 }
@@ -230,7 +279,7 @@ class TargetItemInfo {
   final Map<int, String> facePersonas;
   final bool ready;
   final bool needsManualRescue;
-  final String batchStatus; // 'ready' | 'swapped' | 'rescue' | 'pending'
+  final String batchStatus;
   final double confidence;
   final double visibleRatio;
 
@@ -331,7 +380,7 @@ class StudioSnapshot {
 
 class VaultItemModel {
   final String id;
-  final String type; // "photo" | "video"
+  final String type; // "photo" | "video" | "gif"
   final String status; // "completed" | "partial"
   final int createdAtMs;
   final String filePath;
@@ -344,6 +393,10 @@ class VaultItemModel {
   final int frames;
   final int durationMs;
   final int sizeBytes;
+  final bool favorite;
+  final String folder;
+  final String tags;
+  final bool trashed;
 
   const VaultItemModel({
     required this.id,
@@ -360,6 +413,10 @@ class VaultItemModel {
     required this.frames,
     required this.durationMs,
     required this.sizeBytes,
+    this.favorite = false,
+    this.folder = 'Default',
+    this.tags = '',
+    this.trashed = false,
   });
 
   factory VaultItemModel.fromMap(Map<dynamic, dynamic> m) {
@@ -378,6 +435,10 @@ class VaultItemModel {
       frames: (m['frames'] as num?)?.toInt() ?? 0,
       durationMs: (m['durationMs'] as num?)?.toInt() ?? 0,
       sizeBytes: (m['sizeBytes'] as num?)?.toInt() ?? 0,
+      favorite: m['favorite'] == true,
+      folder: m['folder']?.toString() ?? 'Default',
+      tags: m['tags']?.toString() ?? '',
+      trashed: m['trashed'] == true,
     );
   }
 }
@@ -452,8 +513,8 @@ class WarmUpInfo {
       capabilities: EngineCapabilities.fromMap((m['capabilities'] as Map?) ?? const {}),
       settings: AppSettingsModel.fromMap((m['settings'] as Map?) ?? const {}),
       studio: StudioSnapshot.fromMap((m['studio'] as Map?) ?? const {}),
-      versionName: m['versionName']?.toString() ?? '0.10.0',
-      versionCode: (m['versionCode'] as num?)?.toInt() ?? 13,
+      versionName: m['versionName']?.toString() ?? '0.13.0',
+      versionCode: (m['versionCode'] as num?)?.toInt() ?? 17,
     );
   }
 }
@@ -674,6 +735,11 @@ class EngineBridge {
     return WarmUpInfo.fromMap(m ?? const {});
   }
 
+  static Future<Map<dynamic, dynamic>> consumePendingLaunch() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('consumePendingLaunch');
+    return m ?? const {};
+  }
+
   static Future<AppSettingsModel> getSettings() async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('getSettings');
     return AppSettingsModel.fromMap(m ?? const {});
@@ -707,11 +773,21 @@ class EngineBridge {
     return m ?? const {'cancelled': true};
   }
 
+  static Future<Map<dynamic, dynamic>> pasteClipboardImage(String role) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('pasteClipboardImage', {'role': role});
+    return m ?? const {'ok': false};
+  }
+
   static Future<StudioSnapshot> removeItem(String role, int index) async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
       'removeItem',
       {'role': role, 'index': index},
     );
+    return StudioSnapshot.fromMap(m ?? const {});
+  }
+
+  static Future<StudioSnapshot> clearTarget([int index = -1]) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('clearTarget', {'index': index});
     return StudioSnapshot.fromMap(m ?? const {});
   }
 
@@ -753,6 +829,9 @@ class EngineBridge {
     required double restoreStrength,
     required bool swapAllFaces,
     required bool upscale4x,
+    double maskExpand = 0.0,
+    double gazePreserve = 0.0,
+    List<double> sourceWeights = const [],
     int? targetIndex,
   }) async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
@@ -768,6 +847,99 @@ class EngineBridge {
         'restoreStrength': restoreStrength,
         'swapAllFaces': swapAllFaces,
         'upscale4x': upscale4x,
+        'maskExpand': maskExpand,
+        'gazePreserve': gazePreserve,
+        'sourceWeights': sourceWeights,
+        if (targetIndex != null) 'targetIndex': targetIndex,
+      },
+    );
+    return m ?? const {'ok': false};
+  }
+
+  static Future<Map<dynamic, dynamic>> autoCrossSwap({
+    required bool hdRestore,
+    required bool keepOcclusion,
+    required double identityBlend,
+    required double skinMatch,
+    required double relight,
+    required double feather,
+    required double antiMosaic,
+    required double restoreStrength,
+    double maskExpand = 0.0,
+    double gazePreserve = 0.0,
+    int? targetIndex,
+  }) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'autoCrossSwap',
+      {
+        'hdRestore': hdRestore,
+        'keepOcclusion': keepOcclusion,
+        'identityBlend': identityBlend,
+        'skinMatch': skinMatch,
+        'relight': relight,
+        'feather': feather,
+        'antiMosaic': antiMosaic,
+        'restoreStrength': restoreStrength,
+        'maskExpand': maskExpand,
+        'gazePreserve': gazePreserve,
+        if (targetIndex != null) 'targetIndex': targetIndex,
+      },
+    );
+    return m ?? const {'ok': false};
+  }
+
+  static Future<Map<dynamic, dynamic>> chainTargetFromResult([int? targetIndex]) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'chainTargetFromResult',
+      {if (targetIndex != null) 'targetIndex': targetIndex},
+    );
+    return m ?? const {'ok': false};
+  }
+
+  static Future<Map<dynamic, dynamic>> applyStudioProGrade({
+    required List<double> params,
+    int? targetIndex,
+  }) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'applyStudioProGrade',
+      {
+        'params': params,
+        if (targetIndex != null) 'targetIndex': targetIndex,
+      },
+    );
+    return m ?? const {'ok': false};
+  }
+
+  static Future<Map<dynamic, dynamic>> applyStudioBrushStroke({
+    required double cxNorm,
+    required double cyNorm,
+    required double radiusPx,
+    required int mode,
+    required double strength,
+    int? targetIndex,
+  }) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'applyStudioBrushStroke',
+      {
+        'cxNorm': cxNorm,
+        'cyNorm': cyNorm,
+        'radiusPx': radiusPx,
+        'mode': mode,
+        'strength': strength,
+        if (targetIndex != null) 'targetIndex': targetIndex,
+      },
+    );
+    return m ?? const {'ok': false};
+  }
+
+  static Future<Map<dynamic, dynamic>> exportStudioArtifact({
+    required String kind,
+    int? targetIndex,
+  }) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'exportStudioArtifact',
+      {
+        'kind': kind,
         if (targetIndex != null) 'targetIndex': targetIndex,
       },
     );
@@ -786,6 +958,8 @@ class EngineBridge {
     required double restoreStrength,
     required bool swapAllFaces,
     required bool upscale4x,
+    double maskExpand = 0.0,
+    double gazePreserve = 0.0,
   }) async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
       'generateBatch',
@@ -801,6 +975,8 @@ class EngineBridge {
         'restoreStrength': restoreStrength,
         'swapAllFaces': swapAllFaces,
         'upscale4x': upscale4x,
+        'maskExpand': maskExpand,
+        'gazePreserve': gazePreserve,
       },
     );
     return m ?? const {'ok': false};
@@ -839,6 +1015,21 @@ class EngineBridge {
     await _ch.invokeMethod('startDownload', {'ids': ids});
   }
 
+  static Future<Map<dynamic, dynamic>> downloadModelBundle(String packId) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('downloadModelBundle', {'packId': packId});
+    return m ?? const {'ok': false};
+  }
+
+  static Future<Map<dynamic, dynamic>> verifyModelIntegrity(String id) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('verifyModelIntegrity', {'id': id});
+    return m ?? const {'ok': false};
+  }
+
+  static Future<Map<dynamic, dynamic>> runModelBenchmark() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('runModelBenchmark');
+    return m ?? const {'ok': false};
+  }
+
   static Future<void> cancelDownload([String? id]) async {
     await _ch.invokeMethod('cancelDownload', {'id': id});
   }
@@ -865,10 +1056,29 @@ class EngineBridge {
     return m ?? const {};
   }
 
-  // --- Video Swap ---
+  // --- Video Pro Editor + Swap ---
   static Future<Map<dynamic, dynamic>> pickVideo() async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('pickVideo');
     return m ?? const {'cancelled': true};
+  }
+
+  static Future<Map<dynamic, dynamic>> clearVideo() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('clearVideo');
+    return m ?? const {};
+  }
+
+  static Future<Map<dynamic, dynamic>> pickBgmAudio() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('pickBgmAudio');
+    return m ?? const {'cancelled': true};
+  }
+
+  static Future<String?> extractVideoFrameThumb(int timeMs) async {
+    return await _ch.invokeMethod<String>('extractVideoFrameThumb', {'timeMs': timeMs});
+  }
+
+  static Future<List<double>> getVideoWaveform([int bars = 96]) async {
+    final raw = await _ch.invokeMethod<List<dynamic>>('getVideoWaveform', {'bars': bars});
+    return (raw ?? const []).map((e) => (e as num).toDouble()).toList();
   }
 
   static Future<Map<dynamic, dynamic>> pickVideoSources({bool multiple = true, bool replace = false}) async {
@@ -924,6 +1134,40 @@ class EngineBridge {
     required double relight,
     required double feather,
     required double antiMosaic,
+    bool editorOnlyNoSwap = false,
+    bool previewSnippet2s = false,
+    double speed = 1.0,
+    String speedRampCurve = 'flat',
+    String aspectRatio = 'orig',
+    bool faceAutoZoom = false,
+    bool blurredPad = true,
+    int rotateDeg = 0,
+    bool flipH = false,
+    bool flipV = false,
+    String cutSegmentsJson = '',
+    int freezeAtMs = -1,
+    int freezeHoldMs = 0,
+    String dualFaceMode = 'single',
+    String morphCurve = 'linear',
+    bool splitScreenBeforeAfter = false,
+    String exportFormat = 'mp4',
+    double maskExpand = 0.0,
+    bool opticalFlowTracking = true,
+    bool temporalOccReuse = true,
+    bool fast4TapShader = true,
+    List<double> gradeParams = const [],
+    double vhsRetro = 0.0,
+    double halation = 0.0,
+    double glitchFx = 0.0,
+    double kenBurnsZoom = 0.0,
+    double origAudioVol = 1.0,
+    String? bgmUri,
+    double bgmVol = 0.35,
+    bool autoDucking = true,
+    double eqBass = 0.0,
+    double eqMid = 0.0,
+    double eqTreble = 0.0,
+    String voiceFx = 'none',
   }) async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
       'startVideoSwap',
@@ -945,6 +1189,40 @@ class EngineBridge {
         'relight': relight,
         'feather': feather,
         'antiMosaic': antiMosaic,
+        'editorOnlyNoSwap': editorOnlyNoSwap,
+        'previewSnippet2s': previewSnippet2s,
+        'speed': speed,
+        'speedRampCurve': speedRampCurve,
+        'aspectRatio': aspectRatio,
+        'faceAutoZoom': faceAutoZoom,
+        'blurredPad': blurredPad,
+        'rotateDeg': rotateDeg,
+        'flipH': flipH,
+        'flipV': flipV,
+        'cutSegmentsJson': cutSegmentsJson,
+        'freezeAtMs': freezeAtMs,
+        'freezeHoldMs': freezeHoldMs,
+        'dualFaceMode': dualFaceMode,
+        'morphCurve': morphCurve,
+        'splitScreenBeforeAfter': splitScreenBeforeAfter,
+        'exportFormat': exportFormat,
+        'maskExpand': maskExpand,
+        'opticalFlowTracking': opticalFlowTracking,
+        'temporalOccReuse': temporalOccReuse,
+        'fast4TapShader': fast4TapShader,
+        'gradeParams': gradeParams,
+        'vhsRetro': vhsRetro,
+        'halation': halation,
+        'glitchFx': glitchFx,
+        'kenBurnsZoom': kenBurnsZoom,
+        'origAudioVol': origAudioVol,
+        if (bgmUri != null) 'bgmUri': bgmUri,
+        'bgmVol': bgmVol,
+        'autoDucking': autoDucking,
+        'eqBass': eqBass,
+        'eqMid': eqMid,
+        'eqTreble': eqTreble,
+        'voiceFx': voiceFx,
       },
     );
     return m ?? const {'ok': false};
@@ -964,7 +1242,7 @@ class EngineBridge {
     return m ?? const {'ok': false};
   }
 
-  // --- App-Only Gallery Vault ---
+  // --- App-Only Gallery Vault + Folders/Security/PDF/AES ---
   static Future<({List<VaultItemModel> items, int totalBytes})> getVaultItems() async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('getVaultItems');
     final list = (m?['items'] as List<dynamic>? ?? const [])
@@ -972,6 +1250,52 @@ class EngineBridge {
         .toList();
     final bytes = (m?['totalBytes'] as num?)?.toInt() ?? 0;
     return (items: list, totalBytes: bytes);
+  }
+
+  static Future<bool> setVaultFavorite(String id, bool favorite) async {
+    return (await _ch.invokeMethod<bool>('setVaultFavorite', {'id': id, 'favorite': favorite})) == true;
+  }
+
+  static Future<bool> moveVaultFolder(String id, String folder) async {
+    return (await _ch.invokeMethod<bool>('moveVaultFolder', {'id': id, 'folder': folder})) == true;
+  }
+
+  static Future<bool> renameVaultItem(String id, {String? title, String? tags}) async {
+    return (await _ch.invokeMethod<bool>('renameVaultItem', {'id': id, 'title': title, 'tags': tags})) == true;
+  }
+
+  static Future<bool> setVaultTrashed(String id, bool trashed) async {
+    return (await _ch.invokeMethod<bool>('setVaultTrashed', {'id': id, 'trashed': trashed})) == true;
+  }
+
+  static Future<int> emptyVaultTrash() async {
+    return (await _ch.invokeMethod<int>('emptyVaultTrash')) ?? 0;
+  }
+
+  static Future<Map<dynamic, dynamic>> exportVaultPdfLookbook() async {
+    return (await _ch.invokeMethod<Map<dynamic, dynamic>>('exportVaultPdfLookbook')) ?? const {'ok': false};
+  }
+
+  static Future<Map<dynamic, dynamic>> exportEncryptedVault(String passphrase) async {
+    return (await _ch.invokeMethod<Map<dynamic, dynamic>>('exportEncryptedVault', {'passphrase': passphrase})) ??
+        const {'ok': false};
+  }
+
+  static Future<Map<dynamic, dynamic>> importEncryptedVault(String passphrase) async {
+    return (await _ch.invokeMethod<Map<dynamic, dynamic>>('importEncryptedVault', {'passphrase': passphrase})) ??
+        const {'ok': false};
+  }
+
+  static Future<bool> setVaultPin(String pin) async {
+    return (await _ch.invokeMethod<bool>('setVaultPin', {'pin': pin})) == true;
+  }
+
+  static Future<bool> verifyVaultPin(String pin) async {
+    return (await _ch.invokeMethod<bool>('verifyVaultPin', {'pin': pin})) == true;
+  }
+
+  static Future<Map<dynamic, dynamic>> authenticateBiometric() async {
+    return (await _ch.invokeMethod<Map<dynamic, dynamic>>('authenticateBiometric')) ?? const {'ok': false};
   }
 
   static Future<bool> deleteVaultItem(String id) async {

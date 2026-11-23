@@ -23,7 +23,8 @@ class TurboSwapApp extends StatefulWidget {
   State<TurboSwapApp> createState() => _TurboSwapAppState();
 }
 
-class _TurboSwapAppState extends State<TurboSwapApp> with SingleTickerProviderStateMixin {
+class _TurboSwapAppState extends State<TurboSwapApp>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   AppSettingsModel _settings = const AppSettingsModel();
   Color? _dynamicSeed;
 
@@ -47,12 +48,39 @@ class _TurboSwapAppState extends State<TurboSwapApp> with SingleTickerProviderSt
     value: 1.0,
   );
   final GlobalKey<GalleryVaultScreenState> _galleryKey = GlobalKey<GalleryVaultScreenState>();
+  final GlobalKey<VideoSwapScreenState> _videoKey = GlobalKey<VideoSwapScreenState>();
   StreamSubscription<Map<dynamic, dynamic>>? _eventSub;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _initApp();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_loading) {
+      _handlePendingLaunch();
+    }
+  }
+
+  Future<void> _handlePendingLaunch() async {
+    final pending = await EngineBridge.consumePendingLaunch();
+    if (!mounted || pending.isEmpty) return;
+    final tab = (pending['tab'] as num?)?.toInt();
+    final sharedType = pending['sharedType']?.toString();
+    if (sharedType == 'image' && pending['studio'] is Map) {
+      setState(() {
+        _studio = StudioSnapshot.fromMap(pending['studio'] as Map);
+        _tabIndex = 0;
+      });
+    } else if (sharedType == 'video') {
+      setState(() => _tabIndex = 1);
+      _videoKey.currentState?.refresh();
+    } else if (tab != null && tab >= 0 && tab <= 5) {
+      _switchTab(tab);
+    }
   }
 
   Future<void> _initApp() async {
@@ -92,6 +120,7 @@ class _TurboSwapAppState extends State<TurboSwapApp> with SingleTickerProviderSt
       _showOnboarding = !wu.settings.onboardingCompleted;
       _loading = false;
     });
+    await _handlePendingLaunch();
   }
 
   Future<void> _refreshModels() async {
@@ -120,6 +149,7 @@ class _TurboSwapAppState extends State<TurboSwapApp> with SingleTickerProviderSt
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _eventSub?.cancel();
     _tabAnim.dispose();
     super.dispose();
@@ -127,13 +157,9 @@ class _TurboSwapAppState extends State<TurboSwapApp> with SingleTickerProviderSt
 
   void _switchTab(int idx) {
     if (idx == _tabIndex) return;
-    if (_settings.hapticsEnabled) HapticFeedback.selectionClick();
+    HapticFeedback.selectionClick();
     setState(() => _tabIndex = idx);
-    if (_settings.smoothAnimations) {
-      _tabAnim.forward(from: 0.0);
-    } else {
-      _tabAnim.value = 1.0;
-    }
+    _tabAnim.forward(from: 0.0);
     if (idx == 2) _galleryKey.currentState?.refresh();
     if (idx == 3 || idx == 4) _refreshModels();
   }
@@ -205,6 +231,7 @@ class _TurboSwapAppState extends State<TurboSwapApp> with SingleTickerProviderSt
           onVaultUpdated: () => _galleryKey.currentState?.refresh(),
         ),
         VideoSwapScreen(
+          key: _videoKey,
           settings: _settings,
           studio: _studio,
           coreModelsReady: _models.coreReady,
@@ -216,6 +243,8 @@ class _TurboSwapAppState extends State<TurboSwapApp> with SingleTickerProviderSt
         ),
         GalleryVaultScreen(
           key: _galleryKey,
+          settings: _settings,
+          onUpdateSettings: _updateSettings,
           onSendPhotoToStudio: (snap) {
             setState(() => _studio = snap);
             _switchTab(0);
@@ -226,6 +255,7 @@ class _TurboSwapAppState extends State<TurboSwapApp> with SingleTickerProviderSt
           snapshot: _models,
           settings: _settings,
           onRefresh: _refreshModels,
+          onUpdateSettings: _updateSettings,
         ),
         SettingsScreen(
           settings: _settings,

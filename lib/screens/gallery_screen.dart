@@ -4,11 +4,15 @@ import '../services/engine_bridge.dart';
 import '../widgets/zoom_lightbox.dart';
 
 class GalleryVaultScreen extends StatefulWidget {
+  final AppSettingsModel settings;
+  final Future<void> Function(Map<String, dynamic> patch) onUpdateSettings;
   final ValueChanged<StudioSnapshot> onSendPhotoToStudio;
   final VoidCallback onJumpToStudio;
 
   const GalleryVaultScreen({
     super.key,
+    required this.settings,
+    required this.onUpdateSettings,
     required this.onSendPhotoToStudio,
     required this.onJumpToStudio,
   });
@@ -20,13 +24,29 @@ class GalleryVaultScreen extends StatefulWidget {
 class GalleryVaultScreenState extends State<GalleryVaultScreen> {
   List<VaultItemModel> _items = const [];
   int _totalBytes = 0;
-  String _filter = 'all'; // 'all' | 'photo' | 'video' | 'partial'
+  String _filter = 'all'; // 'all' | 'photo' | 'video' | 'gif' | 'favorites' | 'partial' | 'trash'
+  String _folderFilter = 'All Folders';
+  String _searchQuery = '';
   bool _loading = true;
+  bool _unlocked = false;
+  final TextEditingController _pinCtrl = TextEditingController();
+  final TextEditingController _searchCtrl = TextEditingController();
+
+  bool get _lockActive =>
+      (widget.settings.vaultPinSet || widget.settings.biometricLock) && !_unlocked;
 
   @override
   void initState() {
     super.initState();
+    _unlocked = !(widget.settings.vaultPinSet || widget.settings.biometricLock);
     refresh();
+  }
+
+  @override
+  void dispose() {
+    _pinCtrl.dispose();
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> refresh() async {
@@ -37,6 +57,31 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
       _totalBytes = res.totalBytes;
       _loading = false;
     });
+  }
+
+  Future<void> _unlockBiometric() async {
+    final res = await EngineBridge.authenticateBiometric();
+    if (!mounted) return;
+    if (res['ok'] == true) {
+      setState(() => _unlocked = true);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res['error']?.toString() ?? 'Biometric auth failed')),
+      );
+    }
+  }
+
+  Future<void> _unlockPin() async {
+    final ok = await EngineBridge.verifyVaultPin(_pinCtrl.text.trim());
+    if (!mounted) return;
+    if (ok) {
+      _pinCtrl.clear();
+      setState(() => _unlocked = true);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Incorrect Vault PIN')),
+      );
+    }
   }
 
   String _fmtBytes(int bytes) {
@@ -68,12 +113,12 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
   }
 
   Future<void> _openItem(VaultItemModel item) async {
-    if (item.type == 'video') {
+    if (item.type == 'video' || item.type == 'gif') {
       final res = await EngineBridge.playVaultVideo(item.id);
       if (!mounted) return;
       if (res['ok'] != true) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(res['error']?.toString() ?? 'Could not open video player')),
+          SnackBar(content: Text(res['error']?.toString() ?? 'Could not open player')),
         );
       }
       return;
@@ -92,12 +137,173 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
     );
   }
 
+  Future<void> _showItemDetailsMenu(VaultItemModel it) async {
+    final titleCtrl = TextEditingController(text: it.title);
+    final tagsCtrl = TextEditingController(text: it.tags);
+    final folderCtrl = TextEditingController(text: it.folder);
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Organize Vault Item'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: 'Title', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: folderCtrl,
+                decoration: const InputDecoration(labelText: 'Folder (e.g. Portraits, Reels)', border: OutlineInputBorder()),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: tagsCtrl,
+                decoration: const InputDecoration(labelText: 'Tags (comma-separated)', border: OutlineInputBorder()),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'save'), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (action == 'save') {
+      await EngineBridge.renameVaultItem(it.id, title: titleCtrl.text.trim(), tags: tagsCtrl.text.trim());
+      if (folderCtrl.text.trim().isNotEmpty) {
+        await EngineBridge.moveVaultFolder(it.id, folderCtrl.text.trim());
+      }
+      refresh();
+    }
+  }
+
+  Future<void> _promptBackupDialog({required bool isExport}) async {
+    final passCtrl = TextEditingController();
+    final pass = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isExport ? 'Export Encrypted .tsvault Backup' : 'Restore .tsvault Backup'),
+        content: TextField(
+          controller: passCtrl,
+          obscureText: true,
+          decoration: const InputDecoration(
+            labelText: 'AES-256 Passphrase (min 4 chars)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, passCtrl.text), child: Text(isExport ? 'Export' : 'Pick File')),
+        ],
+      ),
+    );
+    if (pass == null || pass.length < 4) return;
+    if (isExport) {
+      final res = await EngineBridge.exportEncryptedVault(pass);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res['ok'] == true ? 'Encrypted .tsvault ready' : (res['error']?.toString() ?? 'Export failed'))),
+      );
+    } else {
+      final res = await EngineBridge.importEncryptedVault(pass);
+      if (!mounted) return;
+      if (res['ok'] == true) {
+        refresh();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Restored ${res['importedCount'] ?? 0} encrypted items')),
+        );
+      } else if (res['cancelled'] != true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(res['error']?.toString() ?? 'Restore failed')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+
+    if (_lockActive) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('App Gallery')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.lock_rounded, size: 44, color: cs.primary),
+                    const SizedBox(height: 12),
+                    const Text('Vault Locked', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Unlock to access private creations, folders, and backups.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                    ),
+                    if (widget.settings.vaultPinSet) ...[
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: _pinCtrl,
+                        keyboardType: TextInputType.number,
+                        obscureText: true,
+                        decoration: const InputDecoration(labelText: 'Enter PIN', border: OutlineInputBorder()),
+                        onSubmitted: (_) => _unlockPin(),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(onPressed: _unlockPin, child: const Text('Unlock with PIN')),
+                      ),
+                    ],
+                    if (widget.settings.biometricLock) ...[
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.tonalIcon(
+                          onPressed: _unlockBiometric,
+                          icon: const Icon(Icons.fingerprint_rounded),
+                          label: const Text('Unlock with Biometric'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final folders = <String>{'All Folders', ..._items.where((e) => !e.trashed).map((e) => e.folder)}.toList();
+    final activeItems = _items.where((e) => !e.trashed).toList();
+    final trashedItems = _items.where((e) => e.trashed).toList();
+
     final filtered = _items.where((it) {
+      if (_filter == 'trash') return it.trashed;
+      if (it.trashed) return false;
+      if (_folderFilter != 'All Folders' && it.folder != _folderFilter) return false;
+      if (_searchQuery.isNotEmpty) {
+        final q = _searchQuery.toLowerCase();
+        if (!it.title.toLowerCase().contains(q) &&
+            !it.tags.toLowerCase().contains(q) &&
+            !it.folder.toLowerCase().contains(q)) {
+          return false;
+        }
+      }
       if (_filter == 'photo') return it.type == 'photo';
       if (_filter == 'video') return it.type == 'video' && it.status == 'completed';
+      if (_filter == 'gif') return it.type == 'gif';
+      if (_filter == 'favorites') return it.favorite;
       if (_filter == 'partial') return it.status == 'partial';
       return true;
     }).toList();
@@ -107,7 +313,7 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
         title: const Text('App Gallery'),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 6),
+            padding: const EdgeInsets.only(right: 4),
             child: Center(
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -116,16 +322,32 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  '${_items.length} · ${_fmtBytes(_totalBytes)}',
+                  '${activeItems.length} · ${_fmtBytes(_totalBytes)}',
                   style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: cs.primary),
                 ),
               ),
             ),
           ),
-          if (_items.isNotEmpty)
-            IconButton(
-              tooltip: 'Clear Vault',
-              onPressed: () async {
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert_rounded),
+            onSelected: (v) async {
+              if (v == 'pdf') {
+                final res = await EngineBridge.exportVaultPdfLookbook();
+                if (mounted && res['ok'] != true) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(res['error']?.toString() ?? 'PDF export failed')),
+                  );
+                }
+              } else if (v == 'tsvault_out') {
+                await _promptBackupDialog(isExport: true);
+              } else if (v == 'tsvault_in') {
+                await _promptBackupDialog(isExport: false);
+              } else if (v == 'lock' && (widget.settings.vaultPinSet || widget.settings.biometricLock)) {
+                setState(() => _unlocked = false);
+              } else if (v == 'empty_trash') {
+                await EngineBridge.emptyVaultTrash();
+                refresh();
+              } else if (v == 'clear_all') {
                 final ok = await showDialog<bool>(
                   context: context,
                   builder: (ctx) => AlertDialog(
@@ -141,9 +363,19 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
                   await EngineBridge.clearVault();
                   refresh();
                 }
-              },
-              icon: const Icon(Icons.delete_sweep_rounded),
-            ),
+              }
+            },
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'pdf', child: ListTile(leading: Icon(Icons.picture_as_pdf_rounded), title: Text('Export PDF Lookbook'))),
+              const PopupMenuItem(value: 'tsvault_out', child: ListTile(leading: Icon(Icons.enhanced_encryption_rounded), title: Text('Export Encrypted .tsvault'))),
+              const PopupMenuItem(value: 'tsvault_in', child: ListTile(leading: Icon(Icons.restore_page_rounded), title: Text('Restore .tsvault Backup'))),
+              if (trashedItems.isNotEmpty)
+                PopupMenuItem(value: 'empty_trash', child: ListTile(leading: const Icon(Icons.delete_forever_rounded), title: Text('Empty Trash (${trashedItems.length})'))),
+              if (widget.settings.vaultPinSet || widget.settings.biometricLock)
+                const PopupMenuItem(value: 'lock', child: ListTile(leading: Icon(Icons.lock_rounded), title: Text('Lock Vault Now'))),
+              const PopupMenuItem(value: 'clear_all', child: ListTile(leading: Icon(Icons.delete_sweep_rounded), title: Text('Purge Entire Vault'))),
+            ],
+          ),
         ],
       ),
       body: Column(
@@ -153,37 +385,57 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.lock_outline_rounded, size: 16, color: cs.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Private app vault — nothing enters Android Gallery unless you tap Export.',
-                          style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _searchCtrl,
+                        onChanged: (v) => setState(() => _searchQuery = v),
+                        decoration: InputDecoration(
+                          hintText: 'Search title, folder, or #tags...',
+                          prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.close_rounded, size: 18),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                )
+                              : null,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 8),
+                    DropdownButton<String>(
+                      value: folders.contains(_folderFilter) ? _folderFilter : 'All Folders',
+                      underline: const SizedBox.shrink(),
+                      items: folders
+                          .map((f) => DropdownMenuItem(value: f, child: Text(f, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setState(() => _folderFilter = v);
+                      },
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   physics: const BouncingScrollPhysics(),
                   child: Row(
                     children: [
                       for (final f in [
-                        ('all', 'All (${_items.length})'),
-                        ('photo', 'Photos (${_items.where((e) => e.type == 'photo').length})'),
-                        ('video', 'Videos (${_items.where((e) => e.type == 'video' && e.status == 'completed').length})'),
-                        ('partial', 'Partial (${_items.where((e) => e.status == 'partial').length})'),
+                        ('all', 'All (${activeItems.length})'),
+                        ('favorites', '★ Favs (${activeItems.where((e) => e.favorite).length})'),
+                        ('photo', 'Photos (${activeItems.where((e) => e.type == 'photo').length})'),
+                        ('video', 'Videos (${activeItems.where((e) => e.type == 'video' && e.status == 'completed').length})'),
+                        ('gif', 'GIFs (${activeItems.where((e) => e.type == 'gif').length})'),
+                        ('partial', 'Partial (${activeItems.where((e) => e.status == 'partial').length})'),
+                        ('trash', 'Trash (${trashedItems.length})'),
                       ])
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
@@ -212,7 +464,7 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
                             const Text('No saved projects here yet', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                             const SizedBox(height: 4),
                             Text(
-                              'Completed swaps and partial cancelled videos appear automatically.',
+                              'Completed swaps, GIFs, and partial cancelled videos appear privately here.',
                               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                             ),
                           ],
@@ -227,7 +479,7 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
                             crossAxisCount: 2,
                             crossAxisSpacing: 10,
                             mainAxisSpacing: 10,
-                            childAspectRatio: 0.72,
+                            childAspectRatio: 0.68,
                           ),
                           itemCount: filtered.length,
                           itemBuilder: (context, idx) {
@@ -235,11 +487,13 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
                             final hasThumb = it.thumbPath.isNotEmpty && File(it.thumbPath).existsSync();
                             final isPartial = it.status == 'partial';
                             final isVideo = it.type == 'video';
+                            final isGif = it.type == 'gif';
                             return RepaintBoundary(
                               child: Card(
                                 clipBehavior: Clip.antiAlias,
                                 child: InkWell(
                                   onTap: () => _openItem(it),
+                                  onLongPress: () => _showItemDetailsMenu(it),
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
@@ -282,24 +536,40 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
                                                 decoration: BoxDecoration(
                                                   color: isPartial
                                                       ? Colors.amber.shade800.withValues(alpha: 0.9)
-                                                      : (isVideo ? cs.primary.withValues(alpha: 0.9) : Colors.black.withValues(alpha: 0.68)),
+                                                      : (isVideo || isGif ? cs.primary.withValues(alpha: 0.9) : Colors.black.withValues(alpha: 0.68)),
                                                   borderRadius: BorderRadius.circular(999),
                                                 ),
                                                 child: Text(
-                                                  isPartial ? 'PARTIAL' : (isVideo ? 'VIDEO' : 'PHOTO'),
+                                                  isPartial ? 'PARTIAL' : (isGif ? 'GIF' : (isVideo ? 'VIDEO' : 'PHOTO')),
                                                   style: TextStyle(
                                                     fontSize: 9.8,
                                                     fontWeight: FontWeight.w800,
-                                                    color: isVideo && !isPartial ? cs.onPrimary : Colors.white,
+                                                    color: (isVideo || isGif) && !isPartial ? cs.onPrimary : Colors.white,
                                                   ),
                                                 ),
+                                              ),
+                                            ),
+                                            Positioned(
+                                              top: 2,
+                                              right: 2,
+                                              child: IconButton(
+                                                visualDensity: VisualDensity.compact,
+                                                icon: Icon(
+                                                  it.favorite ? Icons.star_rounded : Icons.star_border_rounded,
+                                                  color: it.favorite ? Colors.amber : Colors.white,
+                                                  size: 20,
+                                                ),
+                                                onPressed: () async {
+                                                  await EngineBridge.setVaultFavorite(it.id, !it.favorite);
+                                                  refresh();
+                                                },
                                               ),
                                             ),
                                           ],
                                         ),
                                       ),
                                       Padding(
-                                        padding: const EdgeInsets.fromLTRB(9, 7, 9, 4),
+                                        padding: const EdgeInsets.fromLTRB(9, 7, 9, 2),
                                         child: Column(
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
@@ -310,10 +580,10 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
                                               style: const TextStyle(fontSize: 12.2, fontWeight: FontWeight.w800),
                                             ),
                                             Text(
-                                              '${_fmtTime(it.createdAtMs)} · ${_fmtBytes(it.sizeBytes)}',
+                                              '${it.folder} · ${_fmtTime(it.createdAtMs)} · ${_fmtBytes(it.sizeBytes)}',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(fontSize: 10.5, color: cs.onSurfaceVariant),
+                                              style: TextStyle(fontSize: 10.2, color: cs.onSurfaceVariant),
                                             ),
                                           ],
                                         ),
@@ -321,40 +591,61 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
                                       Row(
                                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                                         children: [
-                                          IconButton(
-                                            tooltip: 'Export to Android Gallery',
-                                            visualDensity: VisualDensity.compact,
-                                            icon: const Icon(Icons.save_alt_rounded, size: 18),
-                                            onPressed: () => _exportItem(it),
-                                          ),
-                                          IconButton(
-                                            tooltip: 'Share',
-                                            visualDensity: VisualDensity.compact,
-                                            icon: const Icon(Icons.share_rounded, size: 18),
-                                            onPressed: () => EngineBridge.shareVaultItem(it.id),
-                                          ),
-                                          if (!isVideo)
+                                          if (it.trashed) ...[
                                             IconButton(
-                                              tooltip: 'Send to Studio',
+                                              tooltip: 'Restore',
                                               visualDensity: VisualDensity.compact,
-                                              icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                                              icon: const Icon(Icons.restore_from_trash_rounded, size: 18),
                                               onPressed: () async {
-                                                final snap = await EngineBridge.sendVaultPhotoToStudio(it.id);
-                                                if (snap != null) {
-                                                  widget.onSendPhotoToStudio(snap);
-                                                  widget.onJumpToStudio();
-                                                }
+                                                await EngineBridge.setVaultTrashed(it.id, false);
+                                                refresh();
                                               },
                                             ),
-                                          IconButton(
-                                            tooltip: 'Delete',
-                                            visualDensity: VisualDensity.compact,
-                                            icon: Icon(Icons.delete_outline_rounded, size: 18, color: cs.error),
-                                            onPressed: () async {
-                                              await EngineBridge.deleteVaultItem(it.id);
-                                              refresh();
-                                            },
-                                          ),
+                                            IconButton(
+                                              tooltip: 'Delete Forever',
+                                              visualDensity: VisualDensity.compact,
+                                              icon: Icon(Icons.delete_forever_rounded, size: 18, color: cs.error),
+                                              onPressed: () async {
+                                                await EngineBridge.deleteVaultItem(it.id);
+                                                refresh();
+                                              },
+                                            ),
+                                          ] else ...[
+                                            IconButton(
+                                              tooltip: 'Export to Android Gallery',
+                                              visualDensity: VisualDensity.compact,
+                                              icon: const Icon(Icons.save_alt_rounded, size: 18),
+                                              onPressed: () => _exportItem(it),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Share',
+                                              visualDensity: VisualDensity.compact,
+                                              icon: const Icon(Icons.share_rounded, size: 18),
+                                              onPressed: () => EngineBridge.shareVaultItem(it.id),
+                                            ),
+                                            if (it.type == 'photo')
+                                              IconButton(
+                                                tooltip: 'Send to Studio',
+                                                visualDensity: VisualDensity.compact,
+                                                icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                                                onPressed: () async {
+                                                  final snap = await EngineBridge.sendVaultPhotoToStudio(it.id);
+                                                  if (snap != null) {
+                                                    widget.onSendPhotoToStudio(snap);
+                                                    widget.onJumpToStudio();
+                                                  }
+                                                },
+                                              ),
+                                            IconButton(
+                                              tooltip: 'Move to Trash',
+                                              visualDensity: VisualDensity.compact,
+                                              icon: Icon(Icons.delete_outline_rounded, size: 18, color: cs.error),
+                                              onPressed: () async {
+                                                await EngineBridge.setVaultTrashed(it.id, true);
+                                                refresh();
+                                              },
+                                            ),
+                                          ],
                                         ],
                                       ),
                                     ],

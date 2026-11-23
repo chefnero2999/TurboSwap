@@ -5,12 +5,14 @@ class ModelsHubScreen extends StatefulWidget {
   final ModelsSnapshot snapshot;
   final AppSettingsModel settings;
   final VoidCallback onRefresh;
+  final Future<void> Function(Map<String, dynamic> patch) onUpdateSettings;
 
   const ModelsHubScreen({
     super.key,
     required this.snapshot,
     required this.settings,
     required this.onRefresh,
+    required this.onUpdateSettings,
   });
 
   @override
@@ -21,6 +23,8 @@ class _ModelsHubScreenState extends State<ModelsHubScreen> {
   final TextEditingController _mirrorCtrl = TextEditingController();
   bool _mirrorLoaded = false;
   String _selectedCategory = 'all';
+  bool _benchmarking = false;
+  Map<dynamic, dynamic>? _lastBench;
 
   static const _categories = [
     ('all', 'All'),
@@ -75,6 +79,48 @@ class _ModelsHubScreenState extends State<ModelsHubScreen> {
     return false;
   }
 
+  Future<void> _downloadBundle(String packId, String label) async {
+    final res = await EngineBridge.downloadModelBundle(packId);
+    if (!mounted) return;
+    final ok = res['ok'] == true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Queued $label download (${(res['queued'] as List?)?.length ?? 0} models)'
+              : (res['error']?.toString() ?? 'Could not queue pack'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _runBenchmark() async {
+    setState(() => _benchmarking = true);
+    final res = await EngineBridge.runModelBenchmark();
+    if (!mounted) return;
+    setState(() {
+      _benchmarking = false;
+      _lastBench = res;
+    });
+  }
+
+  Future<void> _verifySha(ModelCatalogEntry m) async {
+    final res = await EngineBridge.verifyModelIntegrity(m.id);
+    if (!mounted) return;
+    final ok = res['ok'] == true;
+    final sha = res['sha256']?.toString() ?? '';
+    final shortSha = sha.length >= 16 ? '${sha.substring(0, 16)}…' : sha;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? '${m.title} verified · SHA-256 $shortSha (${_fmtSize((res['bytes'] as num?)?.toInt() ?? 0)})'
+              : (res['error']?.toString() ?? 'Verification failed'),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -107,54 +153,141 @@ class _ModelsHubScreenState extends State<ModelsHubScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
         children: [
-          // Storage Summary Card
+          // Storage Summary + Benchmark Card
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: (snap.coreReady ? const Color(0xFF10B981) : cs.primary).withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      snap.coreReady ? Icons.verified_rounded : Icons.hub_rounded,
-                      color: snap.coreReady ? const Color(0xFF10B981) : cs.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          snap.coreReady ? 'Neural Engine Ready' : 'Core Models Required',
-                          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: (snap.coreReady ? const Color(0xFF10B981) : cs.primary).withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Installed: ${snap.models.where((m) => m.installed).length}/${snap.models.length} models · ${_fmtSize(snap.totalInstalledBytes)}',
-                          style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                        child: Icon(
+                          snap.coreReady ? Icons.verified_rounded : Icons.hub_rounded,
+                          color: snap.coreReady ? const Color(0xFF10B981) : cs.primary,
                         ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              snap.coreReady ? 'Neural Engine Ready' : 'Core Models Required',
+                              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Installed: ${snap.models.where((m) => m.installed).length}/${snap.models.length} models · ${_fmtSize(snap.totalInstalledBytes)}',
+                              style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          final res = await EngineBridge.importOnnxFile();
+                          if (res['ok'] == true) {
+                            widget.onRefresh();
+                          } else if (context.mounted && res['cancelled'] != true) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(res['error']?.toString() ?? 'Import failed')),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.upload_file_rounded, size: 17),
+                        label: const Text('Import'),
+                      ),
+                    ],
                   ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final res = await EngineBridge.importOnnxFile();
-                      if (res['ok'] == true) {
-                        widget.onRefresh();
-                      } else if (context.mounted && res['cancelled'] != true) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(res['error']?.toString() ?? 'Import failed')),
-                        );
-                      }
-                    },
-                    icon: const Icon(Icons.upload_file_rounded, size: 17),
-                    label: const Text('Import'),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: _benchmarking ? null : _runBenchmark,
+                          icon: _benchmarking
+                              ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.speed_rounded, size: 17),
+                          label: Text(_benchmarking ? 'Benchmarking...' : 'Benchmark Neural Speed'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      FilterChip(
+                        label: const Text('Wi-Fi Only'),
+                        avatar: const Icon(Icons.wifi_rounded, size: 16),
+                        selected: widget.settings.wifiOnlyDownloads,
+                        onSelected: (v) => widget.onUpdateSettings({'wifiOnlyDownloads': v}),
+                      ),
+                    ],
+                  ),
+                  if (_lastBench != null) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: cs.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        _lastBench!['ok'] == true
+                            ? 'ArcFace: ${(_lastBench!['arcFaceMs'] as num?)?.toStringAsFixed(1)} ms · '
+                              'Swapper: ${(_lastBench!['swapMs'] as num?)?.toStringAsFixed(1)} ms · '
+                              '${_lastBench!['executionMode'] ?? ''}'
+                            : (_lastBench!['error']?.toString() ?? 'Install core models first'),
+                        style: TextStyle(fontSize: 11.8, fontWeight: FontWeight.w600, color: cs.primary),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // One-Tap Model Bundle Packs
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.inventory_2_rounded, size: 17, color: cs.primary),
+                      const SizedBox(width: 7),
+                      const Text('One-Tap Model Bundles', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.tonalIcon(
+                        onPressed: () => _downloadBundle('starter', 'Starter Pack'),
+                        icon: const Icon(Icons.flash_on_rounded, size: 16),
+                        label: const Text('Starter Pack'),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: () => _downloadBundle('ultra', 'Ultra Quality Pack'),
+                        icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                        label: const Text('Ultra Quality'),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: () => _downloadBundle('video_fast', 'Video Speed Pack'),
+                        icon: const Icon(Icons.movie_filter_rounded, size: 16),
+                        label: const Text('Video Speed'),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -336,6 +469,11 @@ class _ModelsHubScreenState extends State<ModelsHubScreen> {
                   const SizedBox(width: 6),
                   const Text('Installed', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF10B981))),
                   const Spacer(),
+                  TextButton.icon(
+                    onPressed: () => _verifySha(m),
+                    icon: const Icon(Icons.verified_user_outlined, size: 17),
+                    label: const Text('SHA-256'),
+                  ),
                   TextButton.icon(
                     onPressed: () async {
                       await EngineBridge.deleteModel(m.id);

@@ -70,11 +70,14 @@ class _StudioScreenState extends State<StudioScreen> {
   late double _relight;
   late double _feather;
   late double _restoreStrength;
+  late double _maskExpand;
+  late double _gazePreserve;
 
   bool _swapAllFaces = false;
   bool _upscale4x = false;
-  String _batchMode = 'fused'; // 'fused' | 'oneToOne'
-  String _activePreset = 'balanced'; // 'balanced' | 'natural' | 'crisp' | 'identity'
+  String _batchMode = 'fused';
+  String _activePreset = 'balanced';
+  List<double> _sourceWeights = [];
 
   bool _busy = false;
   String? _statusMsg;
@@ -87,11 +90,19 @@ class _StudioScreenState extends State<StudioScreen> {
   bool _rescueMode = false;
   final List<Offset> _rescuePts = [];
 
+  // Touch-up brush mode
+  bool _brushMode = false;
+  int _brushType = 0; // 0=restore orig, 1=erase/soften
+  double _brushRadius = 36.0;
+
+  // Pro Color Grade 24-float vector
+  final List<double> _gradeParams = List<double>.filled(24, 0.0);
+  String _activeGradePreset = 'none';
+
   // Undo / Redo history stack
   final List<_HistoryEntry> _history = [];
   int _historyCursor = -1;
 
-  // Active displayed result path override (driven by Undo/Redo or active target)
   final Map<int, String> _activeResultByTarget = {};
   SwapTelemetry? _lastTelemetry;
 
@@ -99,6 +110,14 @@ class _StudioScreenState extends State<StudioScreen> {
   void initState() {
     super.initState();
     _syncFromSettingsDefaults();
+  }
+
+  @override
+  void didUpdateWidget(covariant StudioScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.studio.sources.length != _sourceWeights.length) {
+      _sourceWeights = List<double>.filled(widget.studio.sources.length, 1.0);
+    }
   }
 
   void _syncFromSettingsDefaults() {
@@ -111,6 +130,8 @@ class _StudioScreenState extends State<StudioScreen> {
     _relight = s.defaultRelight;
     _feather = s.defaultFeather;
     _restoreStrength = s.defaultRestoreStrength;
+    _maskExpand = s.defaultMaskExpand;
+    _gazePreserve = s.defaultGazePreserve;
   }
 
   @override
@@ -121,7 +142,7 @@ class _StudioScreenState extends State<StudioScreen> {
   }
 
   void _haptic() {
-    if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+    HapticFeedback.selectionClick();
   }
 
   void _applyQuickPreset(String preset) {
@@ -138,6 +159,8 @@ class _StudioScreenState extends State<StudioScreen> {
           _feather = 0.84;
           _antiMosaic = 0.72;
           _restoreStrength = 0.58;
+          _maskExpand = -0.02;
+          _gazePreserve = 0.25;
           break;
         case 'crisp':
           _hdRestore = true;
@@ -148,6 +171,8 @@ class _StudioScreenState extends State<StudioScreen> {
           _feather = 0.74;
           _antiMosaic = 0.55;
           _restoreStrength = 0.88;
+          _maskExpand = 0.0;
+          _gazePreserve = 0.15;
           break;
         case 'identity':
           _hdRestore = true;
@@ -158,8 +183,10 @@ class _StudioScreenState extends State<StudioScreen> {
           _feather = 0.72;
           _antiMosaic = 0.60;
           _restoreStrength = 0.76;
+          _maskExpand = 0.04;
+          _gazePreserve = 0.0;
           break;
-        default: // 'balanced' — exact tuned Studio defaults!
+        default:
           _syncFromSettingsDefaults();
       }
     });
@@ -199,6 +226,29 @@ class _StudioScreenState extends State<StudioScreen> {
     _applyHistoryEntry(_history[_historyCursor]);
   }
 
+  void _pushHistory(int activeIdx, String path, SwapTelemetry? tel) {
+    if (path.isEmpty) return;
+    if (_historyCursor < _history.length - 1) {
+      _history.removeRange(_historyCursor + 1, _history.length);
+    }
+    _history.add(_HistoryEntry(
+      targetIndex: activeIdx,
+      resultPath: path,
+      telemetry: tel,
+      hdRestore: _hdRestore,
+      keepOcclusion: _keepOcclusion,
+      swapAllFaces: _swapAllFaces,
+      identityBlend: _identityBlend,
+      antiMosaic: _antiMosaic,
+      skinMatch: _skinMatch,
+      relight: _relight,
+      feather: _feather,
+      restoreStrength: _restoreStrength,
+    ));
+    _historyCursor = _history.length - 1;
+    _activeResultByTarget[activeIdx] = path;
+  }
+
   Future<void> _pickImages(String role, {bool multiple = true, bool replace = false}) async {
     if (_busy) return;
     setState(() {
@@ -223,6 +273,23 @@ class _StudioScreenState extends State<StudioScreen> {
     }
   }
 
+  Future<void> _pasteClipboard(String role) async {
+    if (_busy) return;
+    _haptic();
+    final res = await EngineBridge.pasteClipboardImage(role);
+    if (!mounted) return;
+    if (res['ok'] == true && res['snapshot'] is Map) {
+      widget.onStudioChanged(StudioSnapshot.fromMap(res['snapshot'] as Map));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Pasted clipboard image to $role')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res['error']?.toString() ?? 'No clipboard image')),
+      );
+    }
+  }
+
   Future<void> _generateSingle() async {
     if (_busy) return;
     final activeIdx = widget.studio.activeTargetIndex;
@@ -242,6 +309,9 @@ class _StudioScreenState extends State<StudioScreen> {
         restoreStrength: _restoreStrength,
         swapAllFaces: _swapAllFaces,
         upscale4x: _upscale4x,
+        maskExpand: _maskExpand,
+        gazePreserve: _gazePreserve,
+        sourceWeights: _sourceWeights,
         targetIndex: activeIdx,
       );
       if (res['ok'] == true) {
@@ -252,27 +322,7 @@ class _StudioScreenState extends State<StudioScreen> {
         if (res['snapshot'] is Map) {
           widget.onStudioChanged(StudioSnapshot.fromMap(res['snapshot'] as Map<dynamic, dynamic>));
         }
-        if (path.isNotEmpty) {
-          if (_historyCursor < _history.length - 1) {
-            _history.removeRange(_historyCursor + 1, _history.length);
-          }
-          _history.add(_HistoryEntry(
-            targetIndex: activeIdx,
-            resultPath: path,
-            telemetry: tel,
-            hdRestore: _hdRestore,
-            keepOcclusion: _keepOcclusion,
-            swapAllFaces: _swapAllFaces,
-            identityBlend: _identityBlend,
-            antiMosaic: _antiMosaic,
-            skinMatch: _skinMatch,
-            relight: _relight,
-            feather: _feather,
-            restoreStrength: _restoreStrength,
-          ));
-          _historyCursor = _history.length - 1;
-          _activeResultByTarget[activeIdx] = path;
-        }
+        _pushHistory(activeIdx, path, tel);
         setState(() {
           _lastTelemetry = tel;
           _statusMsg = null;
@@ -280,6 +330,68 @@ class _StudioScreenState extends State<StudioScreen> {
         widget.onVaultUpdated();
       } else {
         setState(() => _statusMsg = res['error']?.toString() ?? 'Swap failed');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _autoCrossSwap() async {
+    if (_busy) return;
+    _haptic();
+    final activeIdx = widget.studio.activeTargetIndex;
+    setState(() {
+      _busy = true;
+      _statusMsg = 'Cross-swapping faces inside group photo...';
+    });
+    try {
+      final res = await EngineBridge.autoCrossSwap(
+        hdRestore: _hdRestore,
+        keepOcclusion: _keepOcclusion,
+        identityBlend: _identityBlend,
+        skinMatch: _skinMatch,
+        relight: _relight,
+        feather: _feather,
+        antiMosaic: _antiMosaic,
+        restoreStrength: _restoreStrength,
+        maskExpand: _maskExpand,
+        gazePreserve: _gazePreserve,
+        targetIndex: activeIdx,
+      );
+      if (!mounted) return;
+      if (res['ok'] == true) {
+        final path = res['resultPath']?.toString() ?? '';
+        if (res['snapshot'] is Map) {
+          widget.onStudioChanged(StudioSnapshot.fromMap(res['snapshot'] as Map<dynamic, dynamic>));
+        }
+        _pushHistory(activeIdx, path, _lastTelemetry);
+        setState(() => _statusMsg = 'Cross-swapped faces in group photo');
+        widget.onVaultUpdated();
+      } else {
+        setState(() => _statusMsg = res['error']?.toString() ?? 'Cross-swap failed');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _chainResultAsTarget() async {
+    if (_busy) return;
+    _haptic();
+    final activeIdx = widget.studio.activeTargetIndex;
+    setState(() {
+      _busy = true;
+      _statusMsg = 'Promoting result to new editable target...';
+    });
+    try {
+      final res = await EngineBridge.chainTargetFromResult(activeIdx);
+      if (!mounted) return;
+      if (res['ok'] == true && res['snapshot'] is Map) {
+        _activeResultByTarget.remove(activeIdx);
+        widget.onStudioChanged(StudioSnapshot.fromMap(res['snapshot'] as Map<dynamic, dynamic>));
+        setState(() => _statusMsg = 'Result promoted — pick another source or face to swap again!');
+      } else {
+        setState(() => _statusMsg = res['error']?.toString() ?? 'Chain failed');
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -305,6 +417,8 @@ class _StudioScreenState extends State<StudioScreen> {
         restoreStrength: _restoreStrength,
         swapAllFaces: _swapAllFaces,
         upscale4x: _upscale4x,
+        maskExpand: _maskExpand,
+        gazePreserve: _gazePreserve,
       );
       if (res['snapshot'] is Map) {
         final snap = StudioSnapshot.fromMap(res['snapshot'] as Map<dynamic, dynamic>);
@@ -350,9 +464,7 @@ class _StudioScreenState extends State<StudioScreen> {
         if (res['snapshot'] is Map) {
           widget.onStudioChanged(StudioSnapshot.fromMap(res['snapshot'] as Map<dynamic, dynamic>));
         }
-        if (path.isNotEmpty) {
-          _activeResultByTarget[activeIdx] = path;
-        }
+        _pushHistory(activeIdx, path, _lastTelemetry);
         setState(() {
           _lastTelemetry = res['telemetry'] is Map
               ? SwapTelemetry.fromMap(res['telemetry'] as Map<dynamic, dynamic>)
@@ -366,6 +478,199 @@ class _StudioScreenState extends State<StudioScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _applyGrade() async {
+    if (_busy) return;
+    final activeIdx = widget.studio.activeTargetIndex;
+    setState(() {
+      _busy = true;
+      _statusMsg = 'Applying C++ Pro Color Grade...';
+    });
+    try {
+      final res = await EngineBridge.applyStudioProGrade(
+        params: _gradeParams,
+        targetIndex: activeIdx,
+      );
+      if (!mounted) return;
+      if (res['ok'] == true) {
+        final path = res['resultPath']?.toString() ?? '';
+        if (res['snapshot'] is Map) {
+          widget.onStudioChanged(StudioSnapshot.fromMap(res['snapshot'] as Map<dynamic, dynamic>));
+        }
+        _pushHistory(activeIdx, path, _lastTelemetry);
+        setState(() => _statusMsg = null);
+      } else {
+        setState(() => _statusMsg = res['error']?.toString() ?? 'Grade failed');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openProGradeSheet() async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            void pickPreset(String id) {
+              setSheetState(() {
+                _activeGradePreset = id;
+                for (int i = 0; i < 24; i++) {
+                  _gradeParams[i] = 0.0;
+                }
+                switch (id) {
+                  case 'cinema':
+                    _gradeParams[1] = 0.18; // contrast
+                    _gradeParams[3] = 0.14; // temp warm
+                    _gradeParams[11] = 0.35; // vignette
+                    _gradeParams[15] = 0.22; // clarity
+                    break;
+                  case 'noir':
+                    _gradeParams[1] = 0.32;
+                    _gradeParams[2] = -0.95; // desaturate
+                    _gradeParams[11] = 0.45;
+                    _gradeParams[12] = 0.28; // grain
+                    break;
+                  case 'golden':
+                    _gradeParams[0] = 0.06;
+                    _gradeParams[3] = 0.35;
+                    _gradeParams[13] = 0.30; // warmth
+                    _gradeParams[14] = 0.25; // halation
+                    break;
+                  case 'cyber':
+                    _gradeParams[1] = 0.22;
+                    _gradeParams[2] = 0.28;
+                    _gradeParams[3] = -0.28; // cool
+                    _gradeParams[4] = 0.18; // magenta tint
+                    break;
+                  case 'vintage':
+                    _gradeParams[1] = -0.10;
+                    _gradeParams[2] = -0.22;
+                    _gradeParams[11] = 0.30;
+                    _gradeParams[12] = 0.32;
+                    _gradeParams[13] = 0.24;
+                    break;
+                }
+              });
+            }
+
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.color_lens_rounded, color: cs.primary),
+                        const SizedBox(width: 8),
+                        const Text('Pro Color Grade & Film FX', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () => pickPreset('none'),
+                          child: const Text('Reset'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final p in [
+                            ('none', 'Neutral'),
+                            ('cinema', 'Cinema'),
+                            ('golden', 'Golden Hour'),
+                            ('cyber', 'Cyber Cool'),
+                            ('vintage', 'Kodak Film'),
+                            ('noir', 'Noir B&W'),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(p.$2),
+                                selected: _activeGradePreset == p.$1,
+                                onSelected: (_) => pickPreset(p.$1),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _GradeSliderRow(
+                      label: 'Brightness',
+                      value: _gradeParams[0],
+                      min: -0.5,
+                      max: 0.5,
+                      onChanged: (v) => setSheetState(() => _gradeParams[0] = v),
+                    ),
+                    _GradeSliderRow(
+                      label: 'Contrast',
+                      value: _gradeParams[1],
+                      min: -0.5,
+                      max: 0.6,
+                      onChanged: (v) => setSheetState(() => _gradeParams[1] = v),
+                    ),
+                    _GradeSliderRow(
+                      label: 'Saturation',
+                      value: _gradeParams[2],
+                      min: -1.0,
+                      max: 0.8,
+                      onChanged: (v) => setSheetState(() => _gradeParams[2] = v),
+                    ),
+                    _GradeSliderRow(
+                      label: 'Color Temp (Warm/Cool)',
+                      value: _gradeParams[3],
+                      min: -0.6,
+                      max: 0.6,
+                      onChanged: (v) => setSheetState(() => _gradeParams[3] = v),
+                    ),
+                    _GradeSliderRow(
+                      label: 'Vignette',
+                      value: _gradeParams[11],
+                      min: 0.0,
+                      max: 0.9,
+                      onChanged: (v) => setSheetState(() => _gradeParams[11] = v),
+                    ),
+                    _GradeSliderRow(
+                      label: 'Film Grain',
+                      value: _gradeParams[12],
+                      min: 0.0,
+                      max: 0.6,
+                      onChanged: (v) => setSheetState(() => _gradeParams[12] = v),
+                    ),
+                    _GradeSliderRow(
+                      label: 'Clarity / Micro-Contrast',
+                      value: _gradeParams[15],
+                      min: 0.0,
+                      max: 0.8,
+                      onChanged: (v) => setSheetState(() => _gradeParams[15] = v),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _applyGrade();
+                        },
+                        icon: const Icon(Icons.check_rounded),
+                        label: const Text('Apply Color Grade'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _openPersonaSheet() async {
@@ -503,6 +808,24 @@ class _StudioScreenState extends State<StudioScreen> {
     );
   }
 
+  Future<void> _exportArtifact(String kind, String label) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _statusMsg = 'Exporting $label...';
+    });
+    try {
+      final res = await EngineBridge.exportStudioArtifact(
+        kind: kind,
+        targetIndex: widget.studio.activeTargetIndex,
+      );
+      if (!mounted) return;
+      setState(() => _statusMsg = res['ok'] == true ? '$label ready to share' : (res['error']?.toString() ?? 'Export failed'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _openZoomLightbox(TargetItemInfo target, String resultPath) async {
     await Navigator.of(context).push(
       MaterialPageRoute(
@@ -573,9 +896,35 @@ class _StudioScreenState extends State<StudioScreen> {
       _lastTelemetry = null;
       _rescuePts.clear();
       _rescueMode = false;
+      _brushMode = false;
       _statusMsg = null;
       _zoomCtrl.value = Matrix4.identity();
     });
+  }
+
+  Future<void> _handleBrushTap(Offset localPos, Size boxSize) async {
+    if (!_brushMode || _busy || boxSize.width <= 0 || boxSize.height <= 0) return;
+    final cxNorm = (localPos.dx / boxSize.width).clamp(0.0, 1.0);
+    final cyNorm = (localPos.dy / boxSize.height).clamp(0.0, 1.0);
+    final activeIdx = widget.studio.activeTargetIndex;
+    final res = await EngineBridge.applyStudioBrushStroke(
+      cxNorm: cxNorm,
+      cyNorm: cyNorm,
+      radiusPx: _brushRadius,
+      mode: _brushType,
+      strength: 0.85,
+      targetIndex: activeIdx,
+    );
+    if (!mounted) return;
+    if (res['ok'] == true) {
+      final path = res['resultPath']?.toString() ?? '';
+      if (res['snapshot'] is Map) {
+        widget.onStudioChanged(StudioSnapshot.fromMap(res['snapshot'] as Map));
+      }
+      if (path.isNotEmpty) {
+        setState(() => _activeResultByTarget[activeIdx] = path);
+      }
+    }
   }
 
   Future<void> _handleRescueTap(Offset localPos, Size boxSize) async {
@@ -634,6 +983,11 @@ class _StudioScreenState extends State<StudioScreen> {
         ),
         actions: [
           IconButton(
+            tooltip: 'Paste Target from Clipboard',
+            onPressed: !_busy ? () => _pasteClipboard('target') : null,
+            icon: const Icon(Icons.content_paste_rounded, size: 20),
+          ),
+          IconButton(
             tooltip: 'Undo',
             onPressed: _canUndo && !_busy ? _undo : null,
             icon: const Icon(Icons.undo_rounded, size: 21),
@@ -689,11 +1043,45 @@ class _StudioScreenState extends State<StudioScreen> {
           _buildTargetQueueStrip(cs, studio),
           const SizedBox(height: 12),
 
-          // 3. Multi-Source & Side-Face Decks
+          // 3. Multi-Source & Side-Face Decks + Source Weights
           _buildSourceDecks(cs, studio),
+          if (studio.sources.length > 1) ...[
+            const SizedBox(height: 8),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Multi-Source Blend Weights', style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w800, color: cs.primary)),
+                    for (int i = 0; i < studio.sources.length; i++)
+                      Row(
+                        children: [
+                          Text('Src ${i + 1}', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                          Expanded(
+                            child: Slider(
+                              value: (_sourceWeights.length > i ? _sourceWeights[i] : 1.0).clamp(0.0, 1.0),
+                              onChanged: (v) {
+                                setState(() {
+                                  if (_sourceWeights.length != studio.sources.length) {
+                                    _sourceWeights = List<double>.filled(studio.sources.length, 1.0);
+                                  }
+                                  _sourceWeights[i] = v;
+                                });
+                              },
+                            ),
+                          ),
+                          Text('${((_sourceWeights.length > i ? _sourceWeights[i] : 1.0) * 100).round()}%', style: const TextStyle(fontSize: 11.5)),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
 
-          // 4. Primary Action Row (Generate / Batch / Quick Save / Save All)
+          // 4. Primary Action Row
           Row(
             children: [
               Expanded(
@@ -703,11 +1091,7 @@ class _StudioScreenState extends State<StudioScreen> {
                       ? (hasBatch ? _generateBatch : _generateSingle)
                       : null,
                   icon: _busy
-                      ? const SizedBox(
-                          width: 17,
-                          height: 17,
-                          child: CircularProgressIndicator(strokeWidth: 2.2),
-                        )
+                      ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2.2))
                       : Icon(hasBatch ? Icons.auto_awesome_motion_rounded : Icons.auto_awesome_rounded, size: 19),
                   label: Text(
                     _busy
@@ -765,6 +1149,14 @@ class _StudioScreenState extends State<StudioScreen> {
                     icon: const Icon(Icons.auto_fix_normal_rounded, size: 16),
                     label: const Text('Enhance Only'),
                   ),
+                  if (activeTarget.faces.length >= 2) ...[
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: !_busy ? _autoCrossSwap : null,
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                      label: const Text('Cross-Swap Group'),
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   OutlinedButton.icon(
                     onPressed: !_busy ? _openPersonaSheet : null,
@@ -776,26 +1168,89 @@ class _StudioScreenState extends State<StudioScreen> {
                   if (hasResult) ...[
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
-                      onPressed: () => EngineBridge.shareStudioResult(
-                        targetIndex: activeTarget.index,
-                        mode: 'card',
-                      ),
-                      icon: const Icon(Icons.compare_rounded, size: 16),
-                      label: const Text('Share Card'),
+                      onPressed: !_busy ? _chainResultAsTarget : null,
+                      icon: const Icon(Icons.repeat_rounded, size: 16),
+                      label: const Text('Chain Swap'),
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
-                      onPressed: () => EngineBridge.shareStudioResult(
-                        targetIndex: activeTarget.index,
-                        mode: 'result',
+                      onPressed: !_busy ? _openProGradeSheet : null,
+                      icon: const Icon(Icons.color_lens_rounded, size: 16),
+                      label: const Text('Color Grade'),
+                    ),
+                    const SizedBox(width: 8),
+                    FilterChip(
+                      label: const Text('Brush'),
+                      avatar: const Icon(Icons.brush_rounded, size: 15),
+                      selected: _brushMode,
+                      onSelected: (v) => setState(() {
+                        _brushMode = v;
+                        if (v) _rescueMode = false;
+                      }),
+                    ),
+                    const SizedBox(width: 8),
+                    PopupMenuButton<String>(
+                      onSelected: (k) {
+                        if (k == 'card') {
+                          EngineBridge.shareStudioResult(targetIndex: activeTarget.index, mode: 'card');
+                        } else if (k == 'result') {
+                          EngineBridge.shareStudioResult(targetIndex: activeTarget.index, mode: 'result');
+                        } else {
+                          _exportArtifact(k, k);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem(value: 'card', child: ListTile(leading: Icon(Icons.compare_rounded), title: Text('Share Before/After Card'))),
+                        const PopupMenuItem(value: 'result', child: ListTile(leading: Icon(Icons.share_rounded), title: Text('Share Swapped Image'))),
+                        const PopupMenuItem(value: 'collage_2x', child: ListTile(leading: Icon(Icons.view_column_rounded), title: Text('Export 2× Collage'))),
+                        const PopupMenuItem(value: 'collage_grid', child: ListTile(leading: Icon(Icons.grid_view_rounded), title: Text('Export 2×2 Contact Grid'))),
+                        const PopupMenuItem(value: 'sticker_png', child: ListTile(leading: Icon(Icons.face_retouching_natural_rounded), title: Text('Export Cutout Sticker PNG'))),
+                        const PopupMenuItem(value: 'wipe_mp4', child: ListTile(leading: Icon(Icons.movie_filter_rounded), title: Text('Export Wipe-Reveal MP4'))),
+                        if (hasBatch)
+                          const PopupMenuItem(value: 'batch_zip', child: ListTile(leading: Icon(Icons.folder_zip_rounded), title: Text('Export Batch ZIP'))),
+                      ],
+                      child: Chip(
+                        avatar: const Icon(Icons.ios_share_rounded, size: 16),
+                        label: const Text('Pro Export ▾'),
                       ),
-                      icon: const Icon(Icons.share_rounded, size: 16),
-                      label: const Text('Share'),
                     ),
                   ],
                 ],
               ),
             ),
+            if (_brushMode && hasResult) ...[
+              const SizedBox(height: 8),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Row(
+                    children: [
+                      const Text('Touch-Up Brush:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Restore Orig', style: TextStyle(fontSize: 11)),
+                        selected: _brushType == 0,
+                        onSelected: (_) => setState(() => _brushType = 0),
+                      ),
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: const Text('Soften', style: TextStyle(fontSize: 11)),
+                        selected: _brushType == 1,
+                        onSelected: (_) => setState(() => _brushType = 1),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: _brushRadius,
+                          min: 16,
+                          max: 72,
+                          onChanged: (v) => setState(() => _brushRadius = v),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ],
 
           if (_statusMsg != null && _statusMsg!.isNotEmpty) ...[
@@ -875,7 +1330,9 @@ class _StudioScreenState extends State<StudioScreen> {
                       builder: (context, constraints) {
                         final size = Size(constraints.maxWidth, constraints.maxHeight);
                         return GestureDetector(
-                          onTapUp: _rescueMode ? (d) => _handleRescueTap(d.localPosition, size) : null,
+                          onTapUp: _rescueMode
+                              ? (d) => _handleRescueTap(d.localPosition, size)
+                              : (_brushMode && hasResult ? (d) => _handleBrushTap(d.localPosition, size) : null),
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
@@ -883,7 +1340,7 @@ class _StudioScreenState extends State<StudioScreen> {
                                 transformationController: _zoomCtrl,
                                 minScale: 1.0,
                                 maxScale: 6.0,
-                                panEnabled: !_rescueMode,
+                                panEnabled: !_rescueMode && !_brushMode,
                                 child: SizedBox(
                                   width: size.width,
                                   height: size.height,
@@ -917,14 +1374,13 @@ class _StudioScreenState extends State<StudioScreen> {
                                                 gaplessPlayback: true,
                                                 fit: BoxFit.contain,
                                               ),
-                                      if (!_rescueMode && target != null && target.faces.length > 1)
+                                      if (!_rescueMode && !_brushMode && target != null && target.faces.length > 1)
                                         ..._buildFaceOverlayBoxes(cs, target, size),
                                     ],
                                   ),
                                 ),
                               ),
 
-                              // Split Compare Draggable Divider (screen-aligned via ValueNotifier — zero batch/zoom drift!)
                               if (hasResult && _splitCompare && !_peekOriginal)
                                 ValueListenableBuilder<double>(
                                   valueListenable: _splitNotifier,
@@ -961,7 +1417,6 @@ class _StudioScreenState extends State<StudioScreen> {
                                   },
                                 ),
 
-                              // 3-Point Rescue Markers
                               if (_rescueMode) ...[
                                 for (int i = 0; i < _rescuePts.length; i++)
                                   Positioned(
@@ -1007,7 +1462,6 @@ class _StudioScreenState extends State<StudioScreen> {
                                 ),
                               ],
 
-                              // Top Left Queue Pill
                               if (target != null && !_rescueMode)
                                 Positioned(
                                   top: 10,
@@ -1019,13 +1473,14 @@ class _StudioScreenState extends State<StudioScreen> {
                                       borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
-                                      'Target ${target.index + 1}/${widget.studio.targets.length} · ${hasResult ? (_peekOriginal ? 'Original' : 'Swapped') : (target.ready ? 'Aligned' : 'Needs Rescue')}',
+                                      _brushMode
+                                          ? 'Brush Mode: Tap face edges to refine'
+                                          : 'Target ${target.index + 1}/${widget.studio.targets.length} · ${hasResult ? (_peekOriginal ? 'Original' : 'Swapped') : (target.ready ? 'Aligned' : 'Needs Rescue')}',
                                       style: const TextStyle(color: Colors.white, fontSize: 11.2, fontWeight: FontWeight.w700),
                                     ),
                                   ),
                                 ),
 
-                              // Top Right Floating Quick Save & Hold-to-Peek
                               Positioned(
                                 top: 10,
                                 right: 10,
@@ -1094,7 +1549,6 @@ class _StudioScreenState extends State<StudioScreen> {
             ),
           ),
 
-          // Bottom Viewport Bar
           if (hasTarget)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -1121,6 +1575,18 @@ class _StudioScreenState extends State<StudioScreen> {
                     icon: const Icon(Icons.fit_screen_rounded, size: 15),
                     label: const Text('Reset Zoom'),
                     style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                  ),
+                  IconButton(
+                    tooltip: 'Clear Active Target',
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.close_rounded, size: 17, color: cs.error),
+                    onPressed: _busy
+                        ? null
+                        : () async {
+                            final snap = await EngineBridge.clearTarget(target.index);
+                            _activeResultByTarget.remove(target.index);
+                            widget.onStudioChanged(snap);
+                          },
                   ),
                 ],
               ),
@@ -1363,6 +1829,7 @@ class _StudioScreenState extends State<StudioScreen> {
             items: studio.sources,
             busy: _busy,
             onAdd: () => _pickImages('source', multiple: true),
+            onPaste: () => _pasteClipboard('source'),
             onRemove: (i) async {
               final snap = await EngineBridge.removeItem('source', i);
               widget.onStudioChanged(snap);
@@ -1462,7 +1929,7 @@ class _StudioScreenState extends State<StudioScreen> {
                   children: [
                     Icon(Icons.tune_rounded, size: 17, color: cs.primary),
                     const SizedBox(width: 8),
-                    const Text('Fine-Tune Blending & Anti-Mosaic', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                    const Text('Fine-Tune Blending, Mask & Gaze', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                     const Spacer(),
                     Icon(_showTuning ? Icons.expand_less_rounded : Icons.expand_more_rounded),
                   ],
@@ -1497,6 +1964,23 @@ class _StudioScreenState extends State<StudioScreen> {
                 value: _feather,
                 min: 0.15,
                 onChanged: (v) => setState(() => _feather = v),
+              ),
+              Row(
+                children: [
+                  const Expanded(child: Text('Mask Expand / Shrink', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+                  Text('${(_maskExpand * 100).round()}%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.primary)),
+                ],
+              ),
+              Slider(
+                value: _maskExpand.clamp(-0.25, 0.25),
+                min: -0.25,
+                max: 0.25,
+                onChanged: (v) => setState(() => _maskExpand = v),
+              ),
+              _StudioSlider(
+                label: 'Gaze / Eye Preserve',
+                value: _gazePreserve,
+                onChanged: (v) => setState(() => _gazePreserve = v),
               ),
               if (_hdRestore)
                 _StudioSlider(
@@ -1557,6 +2041,7 @@ class _SourceDeckCard extends StatelessWidget {
   final List<SourceItemInfo> items;
   final bool busy;
   final VoidCallback onAdd;
+  final VoidCallback? onPaste;
   final ValueChanged<int> onRemove;
   final ValueChanged<SourceItemInfo>? onCycleFace;
 
@@ -1567,6 +2052,7 @@ class _SourceDeckCard extends StatelessWidget {
     required this.items,
     required this.busy,
     required this.onAdd,
+    this.onPaste,
     required this.onRemove,
     this.onCycleFace,
   });
@@ -1592,6 +2078,17 @@ class _SourceDeckCard extends StatelessWidget {
                     style: const TextStyle(fontSize: 12.8, fontWeight: FontWeight.w800),
                   ),
                 ),
+                if (onPaste != null) ...[
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: busy ? null : onPaste,
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: Icon(Icons.content_paste_rounded, size: 14, color: cs.onSurfaceVariant),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
                 InkWell(
                   borderRadius: BorderRadius.circular(8),
                   onTap: busy ? null : onAdd,
@@ -1730,6 +2227,43 @@ class _StudioSlider extends StatelessWidget {
           value: value.clamp(min, 1.0),
           min: min,
           max: 1.0,
+          onChanged: onChanged,
+        ),
+      ],
+    );
+  }
+}
+
+class _GradeSliderRow extends StatelessWidget {
+  final String label;
+  final double value;
+  final double min;
+  final double max;
+  final ValueChanged<double> onChanged;
+
+  const _GradeSliderRow({
+    required this.label,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+            Text(value.toStringAsFixed(2), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: cs.primary)),
+          ],
+        ),
+        Slider(
+          value: value.clamp(min, max),
+          min: min,
+          max: max,
           onChanged: onChanged,
         ),
       ],

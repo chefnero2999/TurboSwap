@@ -25,6 +25,51 @@ class SettingsScreen extends StatelessWidget {
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
+  Future<void> _configurePin(BuildContext context) async {
+    final ctrl = TextEditingController();
+    final res = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(settings.vaultPinSet ? 'Update or Remove Vault PIN' : 'Set Vault PIN'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          obscureText: true,
+          maxLength: 8,
+          decoration: const InputDecoration(
+            labelText: '4–8 digit PIN (leave empty to remove)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          if (settings.vaultPinSet)
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, ''),
+              child: const Text('Disable PIN'),
+            ),
+          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (res == null) return;
+    if (res.isNotEmpty && res.length < 4) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('PIN must be at least 4 digits')),
+        );
+      }
+      return;
+    }
+    await EngineBridge.setVaultPin(res);
+    await onUpdateSettings({});
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.isEmpty ? 'Vault PIN removed' : 'Vault PIN updated')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -35,7 +80,83 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
         children: [
-          // 1. Appearance: Theme & Accents
+          // 1. Power & Thermal Profile (v0.13.0)
+          _SectionTitle(title: 'Power & Thermal Profile', icon: Icons.bolt_rounded),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SegmentedButton<String>(
+                    segments: const [
+                      ButtonSegment(value: 'eco', icon: Icon(Icons.eco_rounded, size: 16), label: Text('Eco')),
+                      ButtonSegment(value: 'balanced', icon: Icon(Icons.balance_rounded, size: 16), label: Text('Balanced')),
+                      ButtonSegment(value: 'max_turbo', icon: Icon(Icons.rocket_launch_rounded, size: 16), label: Text('Max Turbo')),
+                    ],
+                    selected: {settings.powerProfile},
+                    onSelectionChanged: (s) => onUpdateSettings({'powerProfile': s.first}),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    switch (settings.powerProfile) {
+                      'eco' => 'Eco: 2 threads, 960px preview, cool thermals & battery saver.',
+                      'max_turbo' => 'Max Turbo: 6 threads, 1440px preview, big-core pinning & .ort cache.',
+                      _ => 'Balanced: 4 threads, 1280px preview, thermal & battery protection.',
+                    },
+                    style: TextStyle(fontSize: 11.8, color: cs.onSurfaceVariant),
+                  ),
+                  const Divider(height: 20),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('ORT Compiled Model Cache (.ort)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: const Text('Faster model warm-up on repeat launches', style: TextStyle(fontSize: 11.5)),
+                    value: settings.useOrtCache,
+                    onChanged: (v) => onUpdateSettings({'useOrtCache': v}),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('NNAPI Hardware Acceleration', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: const Text('Experimental NPU/DSP execution (auto-falls back to NEON)', style: TextStyle(fontSize: 11.5)),
+                    value: settings.useNnapi,
+                    onChanged: (v) => onUpdateSettings({'useNnapi': v}),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Big-Core Thread Pinning', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: const Text('Keep neural workers on prime/big ARM64 cores', style: TextStyle(fontSize: 11.5)),
+                    value: settings.bigCorePinning,
+                    onChanged: (v) => onUpdateSettings({'bigCorePinning': v}),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Thermal Throttle Guard', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: const Text('Auto-pace video frames if SoC reaches severe thermal state', style: TextStyle(fontSize: 11.5)),
+                    value: settings.thermalGuard,
+                    onChanged: (v) => onUpdateSettings({'thermalGuard': v}),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Low Battery Guard (<15%)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: const Text('Warn or prevent heavy batch video renders on low battery', style: TextStyle(fontSize: 11.5)),
+                    value: settings.batteryGuard,
+                    onChanged: (v) => onUpdateSettings({'batteryGuard': v}),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Wi-Fi Only Model Downloads', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: const Text('Block cellular downloads in Models Hub', style: TextStyle(fontSize: 11.5)),
+                    value: settings.wifiOnlyDownloads,
+                    onChanged: (v) => onUpdateSettings({'wifiOnlyDownloads': v}),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // 2. Appearance: Theme & Accents
           _SectionTitle(title: 'Appearance & Theme', icon: Icons.palette_rounded),
           const SizedBox(height: 8),
           Card(
@@ -118,7 +239,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          // 2. App-Wide Typography
+          // 3. App-Wide Typography
           _SectionTitle(title: 'Typography (Offline Bundled Fonts)', icon: Icons.font_download_rounded),
           const SizedBox(height: 8),
           Card(
@@ -149,7 +270,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          // 3. Neural Pipeline & Engine
+          // 4. Neural Pipeline & Performance
           _SectionTitle(title: 'Neural Pipeline & Performance', icon: Icons.tune_rounded),
           const SizedBox(height: 8),
           Card(
@@ -203,7 +324,7 @@ class SettingsScreen extends StatelessWidget {
                     ],
                   ),
                   Slider(
-                    value: settings.onnxThreads.toDouble(),
+                    value: settings.onnxThreads.toDouble().clamp(2, 6),
                     min: 2,
                     max: 6,
                     divisions: 4,
@@ -229,8 +350,8 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          // 4. Export Format & Quality
-          _SectionTitle(title: 'Gallery Export', icon: Icons.save_alt_rounded),
+          // 5. Export Format & Video Codec
+          _SectionTitle(title: 'Photo & Video Export Codecs', icon: Icons.save_alt_rounded),
           const SizedBox(height: 8),
           Card(
             child: Padding(
@@ -241,7 +362,7 @@ class SettingsScreen extends StatelessWidget {
                   Row(
                     children: [
                       const Expanded(
-                        child: Text('Export Format', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                        child: Text('Photo Export', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
                       ),
                       SegmentedButton<String>(
                         segments: const [
@@ -262,20 +383,50 @@ class SettingsScreen extends StatelessWidget {
                       ],
                     ),
                     Slider(
-                      value: settings.exportJpegQuality.toDouble(),
+                      value: settings.exportJpegQuality.toDouble().clamp(80, 100),
                       min: 80,
                       max: 100,
                       divisions: 20,
                       onChanged: (v) => onUpdateSettings({'exportJpegQuality': v.round()}),
                     ),
                   ],
+                  const Divider(height: 20),
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Video Codec', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                      ),
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(value: 'h264', label: Text('H.264 AVC')),
+                          ButtonSegment(value: 'hevc', label: Text('H.265 HEVC')),
+                        ],
+                        selected: {settings.videoCodec},
+                        onSelectionChanged: (s) => onUpdateSettings({'videoCodec': s.first}),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Expanded(child: Text('Video Target Bitrate', style: TextStyle(fontWeight: FontWeight.w600))),
+                      Text('${settings.videoBitrateMbps} Mbps', style: TextStyle(fontWeight: FontWeight.w700, color: cs.primary)),
+                    ],
+                  ),
+                  Slider(
+                    value: settings.videoBitrateMbps.toDouble().clamp(4, 24),
+                    min: 4,
+                    max: 24,
+                    divisions: 10,
+                    onChanged: (v) => onUpdateSettings({'videoBitrateMbps': v.round()}),
+                  ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 16),
 
-          // 5. Default Studio Tuning
+          // 6. Default Studio Tuning
           _SectionTitle(title: 'Default Studio Parameters', icon: Icons.display_settings_rounded),
           const SizedBox(height: 8),
           Card(
@@ -315,6 +466,26 @@ class SettingsScreen extends StatelessWidget {
                     value: settings.defaultRestoreStrength,
                     onChanged: (v) => onUpdateSettings({'defaultRestoreStrength': v}),
                   ),
+                  Row(
+                    children: [
+                      const Expanded(child: Text('Mask Expand / Shrink', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+                      Text(
+                        '${(settings.defaultMaskExpand * 100).round()}%',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: cs.primary),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    value: settings.defaultMaskExpand.clamp(-0.25, 0.25),
+                    min: -0.25,
+                    max: 0.25,
+                    onChanged: (v) => onUpdateSettings({'defaultMaskExpand': v}),
+                  ),
+                  _DefaultSliderRow(
+                    label: 'Gaze / Eye Preserve',
+                    value: settings.defaultGazePreserve,
+                    onChanged: (v) => onUpdateSettings({'defaultGazePreserve': v}),
+                  ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('HD Restore Enabled by Default', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
@@ -337,6 +508,8 @@ class SettingsScreen extends StatelessWidget {
                         'defaultAntiMosaic': 0.65,
                         'defaultRestoreStrength': 0.72,
                         'defaultIdentityBlend': 1.0,
+                        'defaultMaskExpand': 0.0,
+                        'defaultGazePreserve': 0.0,
                         'defaultHdRestore': true,
                         'defaultKeepOcclusion': true,
                       }),
@@ -350,7 +523,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          // 6. Video Engine Defaults (v0.12.0)
+          // 7. Video Engine Defaults
           _SectionTitle(title: 'Video Engine Defaults', icon: Icons.movie_creation_rounded),
           const SizedBox(height: 8),
           Card(
@@ -377,7 +550,7 @@ class SettingsScreen extends StatelessWidget {
                     ],
                   ),
                   Slider(
-                    value: settings.defaultVideoKeyframe.toDouble(),
+                    value: settings.defaultVideoKeyframe.toDouble().clamp(1, 6),
                     min: 1,
                     max: 6,
                     divisions: 5,
@@ -426,47 +599,53 @@ class SettingsScreen extends StatelessWidget {
                     value: settings.autoSavePartialVideo,
                     onChanged: (v) => onUpdateSettings({'autoSavePartialVideo': v}),
                   ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('BGM Auto-Ducking by Default', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    value: settings.defaultAudioDucking,
+                    onChanged: (v) => onUpdateSettings({'defaultAudioDucking': v}),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Blurred Canvas Pad on Aspect Crop', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    value: settings.defaultBlurredPad,
+                    onChanged: (v) => onUpdateSettings({'defaultBlurredPad': v}),
+                  ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 16),
 
-          // 7. Interaction & Smoothness
-          _SectionTitle(title: 'Interaction & Smoothness', icon: Icons.touch_app_rounded),
+          // 8. Vault Privacy & Security (v0.13.0)
+          _SectionTitle(title: 'Vault Privacy & Security', icon: Icons.security_rounded),
           const SizedBox(height: 8),
           Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Column(
-                children: [
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Smooth Tab Transitions', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Silky cross-fade & slide animations across tabs', style: TextStyle(fontSize: 11.5)),
-                    value: settings.smoothAnimations,
-                    onChanged: (v) => onUpdateSettings({'smoothAnimations': v}),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: Icon(Icons.pin_rounded, color: cs.primary),
+                  title: const Text('Vault Passcode (PIN)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  subtitle: Text(settings.vaultPinSet ? 'PIN Lock enabled' : 'Not configured'),
+                  trailing: FilledButton.tonal(
+                    onPressed: () => _configurePin(context),
+                    child: Text(settings.vaultPinSet ? 'Edit' : 'Set PIN'),
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Haptic Feedback', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Tactile clicks on presets, swaps, and toggles', style: TextStyle(fontSize: 11.5)),
-                    value: settings.hapticsEnabled,
-                    onChanged: (v) => onUpdateSettings({'hapticsEnabled': v}),
-                  ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Compact Cards Mode', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    value: settings.compactUiMode,
-                    onChanged: (v) => onUpdateSettings({'compactUiMode': v}),
-                  ),
-                ],
-              ),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  secondary: Icon(Icons.fingerprint_rounded, color: cs.primary),
+                  title: const Text('Biometric / Device Lock', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                  subtitle: const Text('Require fingerprint or device unlock to open Vault', style: TextStyle(fontSize: 11.5)),
+                  value: settings.biometricLock,
+                  onChanged: (v) => onUpdateSettings({'biometricLock': v}),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
 
-          // 8. Cache, Vault & Onboarding
+          // 9. Storage & Setup
           _SectionTitle(title: 'Storage & Setup', icon: Icons.cleaning_services_rounded),
           const SizedBox(height: 8),
           Card(

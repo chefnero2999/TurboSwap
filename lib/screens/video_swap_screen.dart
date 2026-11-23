@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,14 +22,15 @@ class VideoSwapScreen extends StatefulWidget {
   });
 
   @override
-  State<VideoSwapScreen> createState() => _VideoSwapScreenState();
+  State<VideoSwapScreen> createState() => VideoSwapScreenState();
 }
 
-class _VideoSwapScreenState extends State<VideoSwapScreen> {
+class VideoSwapScreenState extends State<VideoSwapScreen> {
   StreamSubscription<Map<dynamic, dynamic>>? _sub;
 
   // Video state
   String? _thumbPath;
+  String? _scrubThumbPath;
   String? _livePreviewPath;
   String? _outputPath;
   int _vidW = 0;
@@ -36,15 +38,20 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
   int _durationMs = 0;
   double _vidFps = 30.0;
   bool _hasAudio = false;
+  List<double> _waveformPeaks = const [];
 
-  // Trim window (ms)
+  // Trim, Cuts & Freeze
   int _trimStartMs = 0;
   int _trimEndMs = 0;
+  int _scrubMs = 0;
+  final List<(int, int)> _cutSegments = [];
+  int _freezeAtMs = -1;
+  int _freezeHoldMs = 1500;
 
   // Multi-source list dedicated to Video tab
   List<Map<String, dynamic>> _videoSources = const [];
 
-  // Render controls
+  // Core Render controls
   late String _mode;
   late int _keyframeInterval;
   late int _maxResolution;
@@ -55,13 +62,57 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
   late bool _showMetrics;
   late bool _faceRecMetric;
   late bool _keepPartialOnCancel;
-  bool _showTuning = false;
 
+  // Pro Editor Mode & Format
+  bool _editorOnlyNoSwap = false;
+  String _exportFormat = 'mp4'; // 'mp4' | 'hevc' | 'gif'
+  double _speed = 1.0;
+  String _speedRampCurve = 'flat'; // 'flat' | 'ease' | 'bullet'
+  String _aspectRatio = 'orig'; // 'orig' | '9:16' | '16:9' | '1:1' | '4:5'
+  bool _faceAutoZoom = false;
+  late bool _blurredPad;
+  int _rotateDeg = 0;
+  bool _flipH = false;
+  bool _flipV = false;
+  bool _splitScreenBeforeAfter = false;
+  String _dualFaceMode = 'single'; // 'single' | 'dual' | 'cross' | 'morph'
+  String _morphCurve = 'linear';
+
+  // Engine Performance & Mask
   late double _identityBlend;
   late double _skinMatch;
   late double _relight;
   late double _feather;
   late double _antiMosaic;
+  late double _maskExpand;
+  bool _opticalFlowTracking = true;
+  bool _temporalOccReuse = true;
+  bool _fast4TapShader = true;
+
+  // Color Grade & Retro FX
+  final List<double> _gradeParams = List<double>.filled(24, 0.0);
+  String _gradePreset = 'none';
+  double _vhsRetro = 0.0;
+  double _halation = 0.0;
+  double _glitchFx = 0.0;
+  double _kenBurnsZoom = 0.0;
+
+  // Audio Studio
+  double _origAudioVol = 1.0;
+  String? _bgmUri;
+  double _bgmVol = 0.35;
+  late bool _autoDucking;
+  double _eqBass = 0.0;
+  double _eqMid = 0.0;
+  double _eqTreble = 0.0;
+  String _voiceFx = 'none'; // 'none' | 'deep' | 'chipmunk' | 'radio'
+
+  // Section expansion toggles
+  bool _showTrimCuts = true;
+  bool _showCanvasFx = false;
+  bool _showAudio = false;
+  bool _showEngine = false;
+  bool _showTuning = false;
 
   // Live progress & metrics
   bool _running = false;
@@ -97,6 +148,10 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
     _relight = widget.settings.defaultRelight;
     _feather = widget.settings.defaultFeather;
     _antiMosaic = widget.settings.defaultAntiMosaic;
+    _maskExpand = widget.settings.defaultMaskExpand;
+    _blurredPad = widget.settings.defaultBlurredPad;
+    _autoDucking = widget.settings.defaultAudioDucking;
+    _exportFormat = widget.settings.videoCodec == 'hevc' ? 'hevc' : 'mp4';
 
     _sub = EngineBridge.videoEvents().listen((ev) {
       if (!mounted) return;
@@ -155,10 +210,10 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
       });
     });
 
-    _refreshStatus();
+    refresh();
   }
 
-  Future<void> _refreshStatus() async {
+  Future<void> refresh() async {
     final m = await EngineBridge.getVideoStatus();
     if (!mounted) return;
     _applyStatusMap(m);
@@ -184,8 +239,20 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
           _trimStartMs = 0;
           _trimEndMs = _durationMs;
         }
+      } else {
+        _vidW = 0;
+        _vidH = 0;
+        _durationMs = 0;
+        _thumbPath = null;
+        _scrubThumbPath = null;
+        _waveformPeaks = const [];
       }
     });
+    if (vid != null && _waveformPeaks.isEmpty) {
+      EngineBridge.getVideoWaveform(72).then((peaks) {
+        if (mounted && peaks.isNotEmpty) setState(() => _waveformPeaks = peaks);
+      });
+    }
   }
 
   @override
@@ -195,7 +262,7 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
   }
 
   void _haptic() {
-    if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+    HapticFeedback.selectionClick();
   }
 
   Future<void> _pickVideo() async {
@@ -210,17 +277,46 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
         _vidFps = (res['fps'] as num?)?.toDouble() ?? 30.0;
         _hasAudio = res['hasAudio'] == true;
         _thumbPath = res['thumbPath']?.toString();
+        _scrubThumbPath = null;
         _trimStartMs = 0;
         _trimEndMs = _durationMs;
+        _scrubMs = 0;
+        _cutSegments.clear();
+        _freezeAtMs = -1;
         _livePreviewPath = null;
         _outputPath = null;
         _savedPartialFlag = false;
         _progress = 0.0;
         _statusMsg = null;
+        _waveformPeaks = const [];
+      });
+      EngineBridge.getVideoWaveform(72).then((peaks) {
+        if (mounted && peaks.isNotEmpty) setState(() => _waveformPeaks = peaks);
       });
     } else {
       setState(() => _statusMsg = res['error']?.toString() ?? 'Could not inspect video');
     }
+  }
+
+  Future<void> _clearVideo() async {
+    if (_running) return;
+    final m = await EngineBridge.clearVideo();
+    if (!mounted) return;
+    _applyStatusMap(m);
+    setState(() {
+      _outputPath = null;
+      _livePreviewPath = null;
+      _cutSegments.clear();
+      _freezeAtMs = -1;
+      _statusMsg = null;
+    });
+  }
+
+  Future<void> _scrubPreview(int timeMs) async {
+    setState(() => _scrubMs = timeMs);
+    final p = await EngineBridge.extractVideoFrameThumb(timeMs);
+    if (!mounted || p == null) return;
+    setState(() => _scrubThumbPath = p);
   }
 
   Future<void> _pickSources({bool replace = false}) async {
@@ -230,7 +326,57 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
     _applyStatusMap(res);
   }
 
-  Future<void> _startSwap() async {
+  Future<void> _pickBgm() async {
+    if (_running) return;
+    final res = await EngineBridge.pickBgmAudio();
+    if (!mounted || res['cancelled'] == true) return;
+    setState(() => _bgmUri = res['uri']?.toString());
+  }
+
+  void _applyGradePreset(String id) {
+    _haptic();
+    setState(() {
+      _gradePreset = id;
+      for (int i = 0; i < 24; i++) {
+        _gradeParams[i] = 0.0;
+      }
+      switch (id) {
+        case 'cinema':
+          _gradeParams[1] = 0.18;
+          _gradeParams[3] = 0.14;
+          _gradeParams[11] = 0.35;
+          _gradeParams[15] = 0.22;
+          break;
+        case 'noir':
+          _gradeParams[1] = 0.30;
+          _gradeParams[2] = -0.95;
+          _gradeParams[11] = 0.45;
+          _gradeParams[12] = 0.28;
+          break;
+        case 'golden':
+          _gradeParams[0] = 0.06;
+          _gradeParams[3] = 0.35;
+          _gradeParams[13] = 0.30;
+          _gradeParams[14] = 0.25;
+          break;
+        case 'cyber':
+          _gradeParams[1] = 0.22;
+          _gradeParams[2] = 0.28;
+          _gradeParams[3] = -0.28;
+          _gradeParams[4] = 0.18;
+          break;
+        case 'vintage':
+          _gradeParams[1] = -0.10;
+          _gradeParams[2] = -0.22;
+          _gradeParams[11] = 0.30;
+          _gradeParams[12] = 0.32;
+          _gradeParams[13] = 0.24;
+          break;
+      }
+    });
+  }
+
+  Future<void> _startSwap({bool snippet2s = false}) async {
     if (_running) return;
     _haptic();
     setState(() {
@@ -241,8 +387,14 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
       _frame = 0;
       _baseMatchPct = null;
       _swapMatchPct = null;
-      _statusMsg = 'Starting video swap pipeline...';
+      _statusMsg = snippet2s
+          ? 'Rendering 2s fast preview snippet...'
+          : (_editorOnlyNoSwap ? 'Rendering Pro Editor export...' : 'Starting video swap pipeline...');
     });
+    final cutJson = _cutSegments.isEmpty
+        ? ''
+        : jsonEncode(_cutSegments.map((c) => {'startMs': c.$1, 'endMs': c.$2}).toList());
+
     final res = await EngineBridge.startVideoSwap(
       mode: _mode,
       keyframeInterval: _keyframeInterval,
@@ -261,6 +413,40 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
       relight: _relight,
       feather: _feather,
       antiMosaic: _antiMosaic,
+      editorOnlyNoSwap: _editorOnlyNoSwap,
+      previewSnippet2s: snippet2s,
+      speed: _speed,
+      speedRampCurve: _speedRampCurve,
+      aspectRatio: _aspectRatio,
+      faceAutoZoom: _faceAutoZoom,
+      blurredPad: _blurredPad,
+      rotateDeg: _rotateDeg,
+      flipH: _flipH,
+      flipV: _flipV,
+      cutSegmentsJson: cutJson,
+      freezeAtMs: _freezeAtMs,
+      freezeHoldMs: _freezeAtMs >= 0 ? _freezeHoldMs : 0,
+      dualFaceMode: _dualFaceMode,
+      morphCurve: _morphCurve,
+      splitScreenBeforeAfter: _splitScreenBeforeAfter,
+      exportFormat: _exportFormat,
+      maskExpand: _maskExpand,
+      opticalFlowTracking: _opticalFlowTracking,
+      temporalOccReuse: _temporalOccReuse,
+      fast4TapShader: _fast4TapShader,
+      gradeParams: _gradeParams,
+      vhsRetro: _vhsRetro,
+      halation: _halation,
+      glitchFx: _glitchFx,
+      kenBurnsZoom: _kenBurnsZoom,
+      origAudioVol: _origAudioVol,
+      bgmUri: _bgmUri,
+      bgmVol: _bgmVol,
+      autoDucking: _autoDucking,
+      eqBass: _eqBass,
+      eqMid: _eqMid,
+      eqTreble: _eqTreble,
+      voiceFx: _voiceFx,
     );
     if (!mounted) return;
     if (res['ok'] != true) {
@@ -273,7 +459,7 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
     if (!mounted) return;
     if (res['ok'] != true) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(res['error']?.toString() ?? 'Could not open video player')),
+        SnackBar(content: Text(res['error']?.toString() ?? 'Could not open player')),
       );
     }
   }
@@ -302,19 +488,22 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
     final hasVideoSrc = _videoSources.any((s) => s['ready'] == true);
     final hasStudioSrc = widget.studio.srcReady;
     final hasAnySource = hasVideoSrc || hasStudioSrc;
+    final canRender = hasVideo && (_editorOnlyNoSwap || hasAnySource);
 
     final previewFile = (_livePreview && _livePreviewPath != null && File(_livePreviewPath!).existsSync())
         ? _livePreviewPath
-        : (_thumbPath != null && File(_thumbPath!).existsSync() ? _thumbPath : null);
+        : (_scrubThumbPath != null && File(_scrubThumbPath!).existsSync()
+            ? _scrubThumbPath
+            : (_thumbPath != null && File(_thumbPath!).existsSync() ? _thumbPath : null));
     final hasOutput = _outputPath != null && File(_outputPath!).existsSync();
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Video Swap'),
+        title: const Text('Video Studio & Swap'),
         actions: [
-          if (hasVideo)
+          if (hasVideo) ...[
             Padding(
-              padding: const EdgeInsets.only(right: 12),
+              padding: const EdgeInsets.only(right: 4),
               child: Center(
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -324,11 +513,17 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
                   ),
                   child: Text(
                     '${_vidW}×$_vidH · ${_fmtDur(_trimEndMs - _trimStartMs)}',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: cs.primary),
+                    style: TextStyle(fontSize: 11.2, fontWeight: FontWeight.w700, color: cs.primary),
                   ),
                 ),
               ),
             ),
+            IconButton(
+              tooltip: 'Clear Video',
+              onPressed: _running ? null : _clearVideo,
+              icon: const Icon(Icons.close_rounded),
+            ),
+          ],
         ],
       ),
       body: ListView(
@@ -364,7 +559,7 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
                                     const Text('Tap to Pick Target Video', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                                     const SizedBox(height: 4),
                                     Text(
-                                      'MP4 / MOV · Trim ready · Saves inside App Gallery',
+                                      'Face Swap + Offline Pro Video Editor · MP4 / HEVC / GIF',
                                       style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                                     ),
                                   ],
@@ -395,8 +590,8 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
                                               ? 'LIVE $_frame/$_totalFrames · ${_avgMs.toStringAsFixed(0)}ms/f'
                                               : 'Preview Paused · $_frame/$_totalFrames')
                                           : (hasOutput
-                                              ? (_savedPartialFlag ? 'Partial MP4 Saved' : 'Swapped MP4 Ready')
-                                              : '${_vidFps.toStringAsFixed(0)} fps · ${_hasAudio ? 'Audio' : 'Silent'}'),
+                                              ? (_savedPartialFlag ? 'Partial Output Saved' : 'Export Ready (${_exportFormat.toUpperCase()})')
+                                              : '${_vidFps.toStringAsFixed(0)} fps · ${_hasAudio ? 'Audio' : 'Silent'} · ${_aspectRatio == 'orig' ? 'Orig' : _aspectRatio}'),
                                       style: const TextStyle(color: Colors.white, fontSize: 11.2, fontWeight: FontWeight.w700),
                                     ),
                                   ),
@@ -406,7 +601,7 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
                                     child: FilledButton.icon(
                                       onPressed: _playOutput,
                                       icon: const Icon(Icons.play_arrow_rounded),
-                                      label: Text(_savedPartialFlag ? 'Play Partial MP4' : 'Play Video'),
+                                      label: Text(_savedPartialFlag ? 'Play Partial Output' : 'Play ${_exportFormat.toUpperCase()}'),
                                     ),
                                   ),
                               ],
@@ -439,43 +634,64 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
           ),
           const SizedBox(height: 10),
 
-          // 2. Live Toggle Bar (Works even while generating!)
+          // 2. Mode Switcher (Swap + Edit vs Editor-Only) + Export Format + Live Toggles
           Card(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 6,
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  FilterChip(
-                    avatar: Icon(_livePreview ? Icons.visibility_rounded : Icons.visibility_off_rounded, size: 16),
-                    label: const Text('Live Preview'),
-                    selected: _livePreview,
-                    onSelected: (v) {
-                      _haptic();
-                      setState(() => _livePreview = v);
-                      EngineBridge.setVideoRuntimeFlags(livePreview: v);
-                    },
+                  SegmentedButton<bool>(
+                    segments: const [
+                      ButtonSegment(value: false, icon: Icon(Icons.face_retouching_natural_rounded, size: 16), label: Text('Face Swap + Edit')),
+                      ButtonSegment(value: true, icon: Icon(Icons.movie_edit, size: 16), label: Text('Editor Only (No Swap)')),
+                    ],
+                    selected: {_editorOnlyNoSwap},
+                    onSelectionChanged: _running ? null : (s) => setState(() => _editorOnlyNoSwap = s.first),
                   ),
-                  FilterChip(
-                    avatar: const Icon(Icons.speed_rounded, size: 16),
-                    label: const Text('Live Metrics'),
-                    selected: _showMetrics,
-                    onSelected: (v) {
-                      _haptic();
-                      setState(() => _showMetrics = v);
-                      EngineBridge.setVideoRuntimeFlags(showMetrics: v);
-                    },
-                  ),
-                  FilterChip(
-                    avatar: const Icon(Icons.face_retouching_natural_rounded, size: 16),
-                    label: const Text('Face Rec %'),
-                    selected: _faceRecMetric,
-                    onSelected: (v) {
-                      _haptic();
-                      setState(() => _faceRecMetric = v);
-                      EngineBridge.setVideoRuntimeFlags(faceRecMetric: v);
-                    },
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final fmt in [('mp4', 'MP4 H.264'), ('hevc', 'HEVC H.265'), ('gif', 'Animated GIF')])
+                        ChoiceChip(
+                          label: Text(fmt.$2, style: const TextStyle(fontSize: 11.5)),
+                          selected: _exportFormat == fmt.$1,
+                          onSelected: _running ? null : (_) => setState(() => _exportFormat = fmt.$1),
+                        ),
+                      FilterChip(
+                        avatar: Icon(_livePreview ? Icons.visibility_rounded : Icons.visibility_off_rounded, size: 15),
+                        label: const Text('Live Preview', style: TextStyle(fontSize: 11.5)),
+                        selected: _livePreview,
+                        onSelected: (v) {
+                          _haptic();
+                          setState(() => _livePreview = v);
+                          EngineBridge.setVideoRuntimeFlags(livePreview: v);
+                        },
+                      ),
+                      FilterChip(
+                        avatar: const Icon(Icons.speed_rounded, size: 15),
+                        label: const Text('Metrics', style: TextStyle(fontSize: 11.5)),
+                        selected: _showMetrics,
+                        onSelected: (v) {
+                          _haptic();
+                          setState(() => _showMetrics = v);
+                          EngineBridge.setVideoRuntimeFlags(showMetrics: v);
+                        },
+                      ),
+                      if (!_editorOnlyNoSwap)
+                        FilterChip(
+                          avatar: const Icon(Icons.face_rounded, size: 15),
+                          label: const Text('Face Rec %', style: TextStyle(fontSize: 11.5)),
+                          selected: _faceRecMetric,
+                          onSelected: (v) {
+                            _haptic();
+                            setState(() => _faceRecMetric = v);
+                            EngineBridge.setVideoRuntimeFlags(faceRecMetric: v);
+                          },
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -494,10 +710,7 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
                     if (_running) ...[
                       Row(
                         children: [
-                          Text(
-                            'Rendering · $_logicTag',
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                          ),
+                          Text('Rendering · $_logicTag', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                           const Spacer(),
                           Text(
                             '${(_progress * 100).toStringAsFixed(0)}% · ETA ${_etaSec.toStringAsFixed(0)}s',
@@ -522,7 +735,7 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
                           _metricChip(cs, 'Detect', '${_detectMs.toStringAsFixed(0)} ms'),
                           _metricChip(cs, 'Swap', '${_swapMs.toStringAsFixed(0)} ms'),
                           _metricChip(cs, 'Encode', '${_encodeMs.toStringAsFixed(0)} ms'),
-                          if (_mode == 'adaptive_neural')
+                          if (_mode == 'adaptive_neural' && !_editorOnlyNoSwap)
                             _metricChip(cs, 'Keyframes', '${_keyframeRatio.toStringAsFixed(0)}%'),
                           if (_faceRecMetric && _baseMatchPct != null && _swapMatchPct != null)
                             _metricChip(
@@ -539,17 +752,17 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
             const SizedBox(height: 10),
           ],
 
-          // 4. Primary Render / Cancel / Open Gallery Row
+          // 4. Primary Render / 2s Preview / Cancel / Gallery Row
           Row(
             children: [
               Expanded(
                 flex: 3,
                 child: FilledButton.icon(
-                  onPressed: _running
-                      ? EngineBridge.cancelVideoSwap
-                      : (hasVideo && hasAnySource ? _startSwap : null),
+                  onPressed: _running ? EngineBridge.cancelVideoSwap : (canRender ? () => _startSwap(snippet2s: false) : null),
                   icon: Icon(_running ? Icons.stop_rounded : Icons.movie_creation_rounded),
-                  label: Text(_running ? 'Cancel & Keep Partial' : 'Render Video Swap'),
+                  label: Text(_running
+                      ? 'Cancel & Keep Partial'
+                      : (_editorOnlyNoSwap ? 'Export Edited ${_exportFormat.toUpperCase()}' : 'Render Video Swap')),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                     backgroundColor: _running ? cs.error : null,
@@ -557,16 +770,22 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
                   ),
                 ),
               ),
+              if (!_running && canRender) ...[
+                const SizedBox(width: 8),
+                FilledButton.tonalIcon(
+                  onPressed: () => _startSwap(snippet2s: true),
+                  icon: const Icon(Icons.preview_rounded, size: 18),
+                  label: const Text('2s Test'),
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                ),
+              ],
               if (hasOutput && !_running) ...[
                 const SizedBox(width: 8),
-                Expanded(
-                  flex: 2,
-                  child: FilledButton.tonalIcon(
-                    onPressed: widget.onOpenGallery,
-                    icon: const Icon(Icons.collections_rounded, size: 18),
-                    label: const Text('Gallery'),
-                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                  ),
+                FilledButton.tonalIcon(
+                  onPressed: widget.onOpenGallery,
+                  icon: const Icon(Icons.collections_rounded, size: 18),
+                  label: const Text('Vault'),
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                 ),
               ],
             ],
@@ -585,107 +804,8 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
           ],
           const SizedBox(height: 10),
 
-          // 5. Multi-Source Video Identity Card
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(13),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Video Identity Sources (Multi-Source)',
-                          style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                      if (_videoSources.isNotEmpty)
-                        TextButton(
-                          onPressed: _running
-                              ? null
-                              : () async {
-                                  final m = await EngineBridge.clearVideoSources();
-                                  if (mounted) _applyStatusMap(m);
-                                },
-                          child: const Text('Use Studio'),
-                        ),
-                      FilledButton.tonalIcon(
-                        onPressed: _running ? null : () => _pickSources(replace: false),
-                        icon: const Icon(Icons.add_photo_alternate_rounded, size: 17),
-                        label: const Text('Add'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  if (_videoSources.isEmpty)
-                    Text(
-                      hasStudioSrc
-                          ? 'Using Studio Fused Identity (${widget.studio.sources.length} frontal / ${widget.studio.sides.length} side)'
-                          : 'Add 1 or more source faces here (or load in Studio)',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
-                    )
-                  else
-                    SizedBox(
-                      height: 64,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        physics: const BouncingScrollPhysics(),
-                        itemCount: _videoSources.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 8),
-                        itemBuilder: (ctx, i) {
-                          final s = _videoSources[i];
-                          final p = s['path']?.toString() ?? '';
-                          final ok = s['ready'] == true;
-                          return Stack(
-                            children: [
-                              Container(
-                                width: 58,
-                                height: 64,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: ok ? cs.primary : cs.error,
-                                    width: 1.6,
-                                  ),
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(10),
-                                  child: File(p).existsSync()
-                                      ? Image.file(File(p), fit: BoxFit.cover)
-                                      : const Icon(Icons.face_rounded),
-                                ),
-                              ),
-                              Positioned(
-                                top: 2,
-                                right: 2,
-                                child: GestureDetector(
-                                  onTap: _running
-                                      ? null
-                                      : () async {
-                                          final m = await EngineBridge.removeVideoSource(s['id'].toString());
-                                          if (mounted) _applyStatusMap(m);
-                                        },
-                                  child: Container(
-                                    padding: const EdgeInsets.all(2),
-                                    decoration: const BoxDecoration(color: Colors.black87, shape: BoxShape.circle),
-                                    child: const Icon(Icons.close_rounded, size: 12, color: Colors.white),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // 6. Trim Video Card
-          if (hasVideo && _durationMs > 800) ...[
+          // 5. Multi-Source Video Identity Card (hidden if Editor-Only)
+          if (!_editorOnlyNoSwap) ...[
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(13),
@@ -694,51 +814,98 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
                   children: [
                     Row(
                       children: [
-                        const Text('Trim Clip', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
-                        const Spacer(),
-                        Text(
-                          '${_fmtDur(_trimStartMs)} → ${_fmtDur(_trimEndMs)}',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.primary),
+                        const Expanded(
+                          child: Text('Video Identity Sources', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                        ),
+                        if (_videoSources.isNotEmpty)
+                          TextButton(
+                            onPressed: _running
+                                ? null
+                                : () async {
+                                    final m = await EngineBridge.clearVideoSources();
+                                    if (mounted) _applyStatusMap(m);
+                                  },
+                            child: const Text('Use Studio'),
+                          ),
+                        FilledButton.tonalIcon(
+                          onPressed: _running ? null : () => _pickSources(replace: false),
+                          icon: const Icon(Icons.add_photo_alternate_rounded, size: 17),
+                          label: const Text('Add'),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    if (_videoSources.isEmpty)
+                      Text(
+                        hasStudioSrc
+                            ? 'Using Studio Fused Identity (${widget.studio.sources.length} frontal / ${widget.studio.sides.length} side)'
+                            : 'Add 1 or more source faces here (or load in Studio)',
+                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                      )
+                    else
+                      SizedBox(
+                        height: 64,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          itemCount: _videoSources.length,
+                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          itemBuilder: (ctx, i) {
+                            final s = _videoSources[i];
+                            final p = s['path']?.toString() ?? '';
+                            final ok = s['ready'] == true;
+                            return Stack(
+                              children: [
+                                Container(
+                                  width: 58,
+                                  height: 64,
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: ok ? cs.primary : cs.error, width: 1.6),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: File(p).existsSync() ? Image.file(File(p), fit: BoxFit.cover) : const Icon(Icons.face_rounded),
+                                  ),
+                                ),
+                                Positioned(
+                                  top: 2,
+                                  right: 2,
+                                  child: GestureDetector(
+                                    onTap: _running
+                                        ? null
+                                        : () async {
+                                            final m = await EngineBridge.removeVideoSource(s['id'].toString());
+                                            if (mounted) _applyStatusMap(m);
+                                          },
+                                    child: Container(
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: const BoxDecoration(color: Colors.black87, shape: BoxShape.circle),
+                                      child: const Icon(Icons.close_rounded, size: 12, color: Colors.white),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ),
                     const SizedBox(height: 8),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
-                      physics: const BouncingScrollPhysics(),
                       child: Row(
                         children: [
-                          for (final sec in [0, 3, 5, 10, 15, 30])
-                            if (sec == 0 || _durationMs > sec * 1000 - 400)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: ChoiceChip(
-                                  label: Text(sec == 0 ? 'Full' : '${sec}s'),
-                                  selected: sec == 0
-                                      ? (_trimStartMs == 0 && _trimEndMs >= _durationMs - 200)
-                                      : (_trimStartMs == 0 && (_trimEndMs - sec * 1000).abs() <= 450),
-                                  onSelected: _running ? null : (_) => _applyTrimPresetSec(sec),
-                                ),
+                          for (final df in [('single', 'Single Face'), ('dual', 'Dual Faces'), ('cross', 'Cross-Swap'), ('morph', 'Morph Blend')])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(df.$2, style: const TextStyle(fontSize: 11.2)),
+                                selected: _dualFaceMode == df.$1,
+                                onSelected: _running ? null : (_) => setState(() => _dualFaceMode = df.$1),
                               ),
+                            ),
                         ],
                       ),
-                    ),
-                    RangeSlider(
-                      values: RangeValues(
-                        _trimStartMs.toDouble().clamp(0, _durationMs.toDouble()),
-                        _trimEndMs.toDouble().clamp(0, _durationMs.toDouble()),
-                      ),
-                      min: 0,
-                      max: _durationMs.toDouble(),
-                      onChanged: _running
-                          ? null
-                          : (rv) {
-                              if (rv.end - rv.start < 400) return;
-                              setState(() {
-                                _trimStartMs = rv.start.round();
-                                _trimEndMs = rv.end.round();
-                              });
-                            },
                     ),
                   ],
                 ),
@@ -747,102 +914,456 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
             const SizedBox(height: 10),
           ],
 
-          // 7. Engine Mode & Quality Tuning Card
+          // 6. Visual Timeline, Waveform, Trim, Cut-Out & Freeze-Frame
+          if (hasVideo && _durationMs > 800) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(13),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      onTap: () => setState(() => _showTrimCuts = !_showTrimCuts),
+                      child: Row(
+                        children: [
+                          Icon(Icons.content_cut_rounded, size: 17, color: cs.primary),
+                          const SizedBox(width: 8),
+                          const Text('Timeline, Trim, Cut & Freeze', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                          const Spacer(),
+                          Text('${_fmtDur(_trimStartMs)} → ${_fmtDur(_trimEndMs)}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: cs.primary)),
+                          Icon(_showTrimCuts ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+                        ],
+                      ),
+                    ),
+                    if (_showTrimCuts) ...[
+                      const SizedBox(height: 10),
+                      if (_waveformPeaks.isNotEmpty)
+                        SizedBox(
+                          height: 36,
+                          width: double.infinity,
+                          child: CustomPaint(
+                            painter: _WaveformPainter(
+                              peaks: _waveformPeaks,
+                              color: cs.primary.withValues(alpha: 0.72),
+                              trimStartFrac: _trimStartMs / _durationMs,
+                              trimEndFrac: _trimEndMs / _durationMs,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Text('Scrub', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                          Expanded(
+                            child: Slider(
+                              value: _scrubMs.toDouble().clamp(0, _durationMs.toDouble()),
+                              min: 0,
+                              max: _durationMs.toDouble(),
+                              onChanged: _running ? null : (v) => setState(() => _scrubMs = v.round()),
+                              onChangeEnd: _running ? null : (v) => _scrubPreview(v.round()),
+                            ),
+                          ),
+                          Text(_fmtDur(_scrubMs), style: TextStyle(fontSize: 11.2, color: cs.primary)),
+                        ],
+                      ),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        child: Row(
+                          children: [
+                            for (final sec in [0, 3, 5, 10, 15, 30])
+                              if (sec == 0 || _durationMs > sec * 1000 - 400)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: ChoiceChip(
+                                    label: Text(sec == 0 ? 'Full' : '${sec}s'),
+                                    selected: sec == 0
+                                        ? (_trimStartMs == 0 && _trimEndMs >= _durationMs - 200)
+                                        : (_trimStartMs == 0 && (_trimEndMs - sec * 1000).abs() <= 450),
+                                    onSelected: _running ? null : (_) => _applyTrimPresetSec(sec),
+                                  ),
+                                ),
+                          ],
+                        ),
+                      ),
+                      RangeSlider(
+                        values: RangeValues(
+                          _trimStartMs.toDouble().clamp(0, _durationMs.toDouble()),
+                          _trimEndMs.toDouble().clamp(0, _durationMs.toDouble()),
+                        ),
+                        min: 0,
+                        max: _durationMs.toDouble(),
+                        onChanged: _running
+                            ? null
+                            : (rv) {
+                                if (rv.end - rv.start < 400) return;
+                                setState(() {
+                                  _trimStartMs = rv.start.round();
+                                  _trimEndMs = rv.end.round();
+                                });
+                              },
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _running
+                                ? null
+                                : () {
+                                    final start = _scrubMs.clamp(_trimStartMs, (_trimEndMs - 500).clamp(0, _durationMs));
+                                    final end = (start + 1500).clamp(start + 300, _trimEndMs);
+                                    if (end > start + 200) {
+                                      setState(() => _cutSegments.add((start, end)));
+                                    }
+                                  },
+                            icon: const Icon(Icons.content_cut_rounded, size: 15),
+                            label: Text('Cut 1.5s @ ${_fmtDur(_scrubMs)}'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _running
+                                ? null
+                                : () => setState(() => _freezeAtMs = _freezeAtMs >= 0 ? -1 : _scrubMs),
+                            icon: Icon(_freezeAtMs >= 0 ? Icons.ac_unit_rounded : Icons.pause_circle_outline_rounded, size: 15),
+                            label: Text(_freezeAtMs >= 0 ? 'Freeze @ ${_fmtDur(_freezeAtMs)} (Clear)' : 'Freeze @ ${_fmtDur(_scrubMs)}'),
+                          ),
+                        ],
+                      ),
+                      if (_cutSegments.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          children: [
+                            for (int i = 0; i < _cutSegments.length; i++)
+                              InputChip(
+                                label: Text('Cut ${_fmtDur(_cutSegments[i].$1)}–${_fmtDur(_cutSegments[i].$2)}', style: const TextStyle(fontSize: 11)),
+                                onDeleted: _running ? null : () => setState(() => _cutSegments.removeAt(i)),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+
+          // 7. Canvas Aspect, Speed, Color Grade & Retro FX
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    onTap: () => setState(() => _showCanvasFx = !_showCanvasFx),
+                    child: Row(
+                      children: [
+                        Icon(Icons.auto_awesome_mosaic_rounded, size: 17, color: cs.primary),
+                        const SizedBox(width: 8),
+                        const Text('Canvas, Speed, Color Grade & Retro FX', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                        const Spacer(),
+                        Icon(_showCanvasFx ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+                      ],
+                    ),
+                  ),
+                  if (_showCanvasFx) ...[
+                    const SizedBox(height: 10),
+                    const Text('Aspect Ratio & Framing', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final ar in ['orig', '9:16', '16:9', '1:1', '4:5'])
+                          ChoiceChip(
+                            label: Text(ar == 'orig' ? 'Original' : ar, style: const TextStyle(fontSize: 11.5)),
+                            selected: _aspectRatio == ar,
+                            onSelected: _running ? null : (_) => setState(() => _aspectRatio = ar),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        FilterChip(
+                          label: const Text('Face Auto-Zoom'),
+                          selected: _faceAutoZoom,
+                          onSelected: _running ? null : (v) => setState(() => _faceAutoZoom = v),
+                        ),
+                        FilterChip(
+                          label: const Text('Blurred Pad'),
+                          selected: _blurredPad,
+                          onSelected: _running ? null : (v) => setState(() => _blurredPad = v),
+                        ),
+                        ActionChip(
+                          avatar: const Icon(Icons.rotate_right_rounded, size: 15),
+                          label: Text('Rotate $_rotateDeg°'),
+                          onPressed: _running ? null : () => setState(() => _rotateDeg = (_rotateDeg + 90) % 360),
+                        ),
+                        FilterChip(
+                          label: const Text('Flip H'),
+                          selected: _flipH,
+                          onSelected: _running ? null : (v) => setState(() => _flipH = v),
+                        ),
+                        FilterChip(
+                          label: const Text('Split Before/After'),
+                          selected: _splitScreenBeforeAfter,
+                          onSelected: _running ? null : (v) => setState(() => _splitScreenBeforeAfter = v),
+                        ),
+                      ],
+                    ),
+                    const Divider(height: 18),
+                    Row(
+                      children: [
+                        const Expanded(child: Text('Playback Speed', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
+                        Text('${_speed.toStringAsFixed(2)}×', style: TextStyle(fontWeight: FontWeight.w700, color: cs.primary)),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final sp in [0.5, 1.0, 1.5, 2.0])
+                          ChoiceChip(
+                            label: Text('${sp}×'),
+                            selected: (_speed - sp).abs() < 0.05,
+                            onSelected: _running ? null : (_) => setState(() => _speed = sp),
+                          ),
+                        for (final rc in [('flat', 'Flat'), ('ease', 'Ease Ramp'), ('bullet', 'Bullet Time')])
+                          ChoiceChip(
+                            label: Text(rc.$2, style: const TextStyle(fontSize: 11)),
+                            selected: _speedRampCurve == rc.$1,
+                            onSelected: _running ? null : (_) => setState(() => _speedRampCurve = rc.$1),
+                          ),
+                      ],
+                    ),
+                    const Divider(height: 18),
+                    const Text('Color LUT & Film FX', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final p in [
+                            ('none', 'Neutral'),
+                            ('cinema', 'Cinema'),
+                            ('golden', 'Golden'),
+                            ('cyber', 'Cyber'),
+                            ('vintage', 'Kodak'),
+                            ('noir', 'Noir'),
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: Text(p.$2, style: const TextStyle(fontSize: 11.2)),
+                                selected: _gradePreset == p.$1,
+                                onSelected: _running ? null : (_) => _applyGradePreset(p.$1),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    _slider(cs, 'VHS Retro', _vhsRetro, (v) => setState(() => _vhsRetro = v)),
+                    _slider(cs, 'Film Halation Glow', _halation, (v) => setState(() => _halation = v)),
+                    _slider(cs, 'Glitch FX', _glitchFx, (v) => setState(() => _glitchFx = v)),
+                    _slider(cs, 'Ken Burns Zoom', _kenBurnsZoom, (v) => setState(() => _kenBurnsZoom = v)),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // 8. Offline Audio Studio (BGM, Auto-Ducking, 3-Band EQ, Voice FX)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(13),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    onTap: () => setState(() => _showAudio = !_showAudio),
+                    child: Row(
+                      children: [
+                        Icon(Icons.graphic_eq_rounded, size: 17, color: cs.primary),
+                        const SizedBox(width: 8),
+                        const Text('Audio Studio, BGM Mix & Voice FX', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                        const Spacer(),
+                        Icon(_showAudio ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+                      ],
+                    ),
+                  ),
+                  if (_showAudio) ...[
+                    const SizedBox(height: 10),
+                    _slider(cs, 'Original Audio Volume', _origAudioVol, (v) => setState(() => _origAudioVol = v), max: 1.5),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _running ? null : _pickBgm,
+                            icon: const Icon(Icons.music_note_rounded, size: 17),
+                            label: Text(_bgmUri == null ? 'Pick BGM Audio Track' : 'BGM Track Loaded ✓'),
+                          ),
+                        ),
+                        if (_bgmUri != null) ...[
+                          const SizedBox(width: 6),
+                          IconButton(
+                            onPressed: _running ? null : () => setState(() => _bgmUri = null),
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (_bgmUri != null) ...[
+                      _slider(cs, 'BGM Volume', _bgmVol, (v) => setState(() => _bgmVol = v)),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Auto-Duck BGM Under Speech', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                        value: _autoDucking,
+                        onChanged: _running ? null : (v) => setState(() => _autoDucking = v),
+                      ),
+                    ],
+                    _slider(cs, 'EQ Bass', _eqBass, (v) => setState(() => _eqBass = v), min: -1.0),
+                    _slider(cs, 'EQ Mid', _eqMid, (v) => setState(() => _eqMid = v), min: -1.0),
+                    _slider(cs, 'EQ Treble', _eqTreble, (v) => setState(() => _eqTreble = v), min: -1.0),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final vf in [('none', 'Normal Voice'), ('deep', 'Deep'), ('chipmunk', 'High Pitch'), ('radio', 'Radio')])
+                          ChoiceChip(
+                            label: Text(vf.$2, style: const TextStyle(fontSize: 11.2)),
+                            selected: _voiceFx == vf.$1,
+                            onSelected: _running ? null : (_) => setState(() => _voiceFx = vf.$1),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // 9. Video Swap Engine & Quality Tuning Card
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Video Engine Mode', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 8),
-                  SegmentedButton<String>(
-                    segments: [
-                      ButtonSegment(
-                        value: 'adaptive_neural',
-                        label: Text(widget.coreModelsReady ? 'Adaptive Neural' : 'Neural (Needs Models)'),
-                      ),
-                      const ButtonSegment(value: 'turbo_3d', label: Text('Turbo 3D (Fixed)')),
-                    ],
-                    selected: {_mode},
-                    onSelectionChanged: _running ? null : (s) => setState(() => _mode = s.first),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_mode == 'adaptive_neural') ...[
-                    Row(
+                  InkWell(
+                    onTap: () => setState(() => _showEngine = !_showEngine),
+                    child: Row(
                       children: [
-                        const Expanded(
-                          child: Text('Neural Keyframe Interval', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        Icon(Icons.memory_rounded, size: 17, color: cs.primary),
+                        const SizedBox(width: 8),
+                        const Text('Swap Engine, Resolution & Tracking', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                        const Spacer(),
+                        Icon(_showEngine ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+                      ],
+                    ),
+                  ),
+                  if (_showEngine) ...[
+                    const SizedBox(height: 10),
+                    SegmentedButton<String>(
+                      segments: [
+                        ButtonSegment(
+                          value: 'adaptive_neural',
+                          label: Text(widget.coreModelsReady ? 'Adaptive Neural' : 'Neural (Needs Models)'),
                         ),
-                        Text(
-                          _keyframeInterval == 1
-                              ? 'Every frame (HQ)'
-                              : 'Every $_keyframeInterval frames',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.primary),
+                        const ButtonSegment(value: 'turbo_3d', label: Text('Turbo 3D (Fixed)')),
+                      ],
+                      selected: {_mode},
+                      onSelectionChanged: _running ? null : (s) => setState(() => _mode = s.first),
+                    ),
+                    const SizedBox(height: 12),
+                    if (_mode == 'adaptive_neural') ...[
+                      Row(
+                        children: [
+                          const Expanded(child: Text('Neural Keyframe Interval', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+                          Text(
+                            _keyframeInterval == 1 ? 'Every frame (HQ)' : 'Every $_keyframeInterval frames',
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.primary),
+                          ),
+                        ],
+                      ),
+                      Slider(
+                        value: _keyframeInterval.toDouble(),
+                        min: 1,
+                        max: 6,
+                        divisions: 5,
+                        onChanged: _running ? null : (v) => setState(() => _keyframeInterval = v.round()),
+                      ),
+                    ],
+                    const Text('Output Resolution & FPS Cap', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        for (final r in [720, 1080, 1920])
+                          ChoiceChip(
+                            label: Text(r == 1920 ? 'Original' : '${r}p'),
+                            selected: _maxResolution == r,
+                            onSelected: _running ? null : (_) => setState(() => _maxResolution = r),
+                          ),
+                        for (final f in [15, 24, 0])
+                          ChoiceChip(
+                            label: Text(f == 0 ? 'Orig FPS' : '$f fps'),
+                            selected: _fpsCap == f,
+                            onSelected: _running ? null : (_) => setState(() => _fpsCap = f),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        FilterChip(
+                          label: const Text('Keep Glasses/Hair'),
+                          selected: _keepOcclusion,
+                          onSelected: _running ? null : (v) => setState(() => _keepOcclusion = v),
+                        ),
+                        FilterChip(
+                          label: const Text('Keyframe HD Restore'),
+                          selected: _hdRestore256,
+                          onSelected: _running ? null : (v) => setState(() => _hdRestore256 = v),
+                        ),
+                        FilterChip(
+                          label: const Text('Optical Flow 5pt'),
+                          selected: _opticalFlowTracking,
+                          onSelected: _running ? null : (v) => setState(() => _opticalFlowTracking = v),
+                        ),
+                        FilterChip(
+                          label: const Text('4-Tap Fast GLES'),
+                          selected: _fast4TapShader,
+                          onSelected: _running ? null : (v) => setState(() => _fast4TapShader = v),
+                        ),
+                        FilterChip(
+                          label: const Text('Keep Partial on Cancel'),
+                          selected: _keepPartialOnCancel,
+                          onSelected: _running ? null : (v) => setState(() => _keepPartialOnCancel = v),
                         ),
                       ],
                     ),
-                    Slider(
-                      value: _keyframeInterval.toDouble(),
-                      min: 1,
-                      max: 6,
-                      divisions: 5,
-                      onChanged: _running ? null : (v) => setState(() => _keyframeInterval = v.round()),
-                    ),
                   ],
-                  const Text('Output Resolution & FPS Cap', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final r in [720, 1080, 1920])
-                        ChoiceChip(
-                          label: Text(r == 1920 ? 'Original' : '${r}p'),
-                          selected: _maxResolution == r,
-                          onSelected: _running ? null : (_) => setState(() => _maxResolution = r),
-                        ),
-                      for (final f in [15, 24, 0])
-                        ChoiceChip(
-                          label: Text(f == 0 ? 'Orig FPS' : '$f fps'),
-                          selected: _fpsCap == f,
-                          onSelected: _running ? null : (_) => setState(() => _fpsCap = f),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      FilterChip(
-                        label: const Text('Keep Glasses/Hair'),
-                        selected: _keepOcclusion,
-                        onSelected: _running ? null : (v) => setState(() => _keepOcclusion = v),
-                      ),
-                      FilterChip(
-                        label: const Text('Keyframe HD Restore'),
-                        selected: _hdRestore256,
-                        onSelected: _running ? null : (v) => setState(() => _hdRestore256 = v),
-                      ),
-                      FilterChip(
-                        label: const Text('Keep Partial on Cancel'),
-                        selected: _keepPartialOnCancel,
-                        onSelected: _running ? null : (v) => setState(() => _keepPartialOnCancel = v),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
+                  const Divider(height: 18),
                   InkWell(
                     borderRadius: BorderRadius.circular(10),
                     onTap: () => setState(() => _showTuning = !_showTuning),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(
                         children: [
                           Icon(Icons.tune_rounded, size: 17, color: cs.primary),
                           const SizedBox(width: 8),
-                          const Text('Blend & Anti-Mosaic Tuning', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                          const Text('Blend, Mask Expand & Anti-Mosaic', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
                           const Spacer(),
                           Icon(_showTuning ? Icons.expand_less_rounded : Icons.expand_more_rounded),
                         ],
@@ -855,6 +1376,7 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
                     _slider(cs, 'Skin Color Match', _skinMatch, (v) => setState(() => _skinMatch = v)),
                     _slider(cs, '3D Relight Match', _relight, (v) => setState(() => _relight = v)),
                     _slider(cs, 'Edge Feather', _feather, (v) => setState(() => _feather = v), min: 0.15),
+                    _slider(cs, 'Mask Expand / Shrink', _maskExpand, (v) => setState(() => _maskExpand = v), min: -0.25, max: 0.25),
                   ],
                 ],
               ),
@@ -884,7 +1406,14 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
     );
   }
 
-  Widget _slider(ColorScheme cs, String label, double val, ValueChanged<double> onChanged, {double min = 0.0}) {
+  Widget _slider(
+    ColorScheme cs,
+    String label,
+    double val,
+    ValueChanged<double> onChanged, {
+    double min = 0.0,
+    double max = 1.0,
+  }) {
     return Column(
       children: [
         Row(
@@ -893,8 +1422,50 @@ class _VideoSwapScreenState extends State<VideoSwapScreen> {
             Text('${(val * 100).round()}%', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.primary)),
           ],
         ),
-        Slider(value: val.clamp(min, 1.0), min: min, max: 1.0, onChanged: _running ? null : onChanged),
+        Slider(value: val.clamp(min, max), min: min, max: max, onChanged: _running ? null : onChanged),
       ],
     );
   }
+}
+
+class _WaveformPainter extends CustomPainter {
+  final List<double> peaks;
+  final Color color;
+  final double trimStartFrac;
+  final double trimEndFrac;
+
+  const _WaveformPainter({
+    required this.peaks,
+    required this.color,
+    required this.trimStartFrac,
+    required this.trimEndFrac,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (peaks.isEmpty || size.width <= 0 || size.height <= 0) return;
+    final barW = size.width / peaks.length;
+    final activePaint = Paint()..color = color;
+    final dimPaint = Paint()..color = color.withValues(alpha: 0.22);
+
+    for (int i = 0; i < peaks.length; i++) {
+      final frac = i / peaks.length;
+      final inside = frac >= trimStartFrac && frac <= trimEndFrac;
+      final h = (peaks[i].clamp(0.08, 1.0) * size.height);
+      final top = (size.height - h) * 0.5;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(i * barW + 1, top, (barW - 2).clamp(1.5, 6.0), h),
+          const Radius.circular(2),
+        ),
+        inside ? activePaint : dimPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WaveformPainter oldDelegate) =>
+      oldDelegate.peaks != peaks ||
+      oldDelegate.trimStartFrac != trimStartFrac ||
+      oldDelegate.trimEndFrac != trimEndFrac;
 }

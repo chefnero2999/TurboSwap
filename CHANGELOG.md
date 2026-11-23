@@ -10,6 +10,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [0.13.0] - Build 17 — 2026-11-22 (Offline Video Pro Editor, Studio FX & Brush, Deep Engine Optimization & Encrypted Vault)
+### What's New
+- **Swiss-Knife Offline Video Editor + Face Swap:** Added Editor-Only (no swap) mode, audio waveform visualization, frame scrub preview, segment cut-outs, freeze-frame holds, aspect ratio presets (`9:16`, `16:9`, `1:1`, `4:5`) with Face Auto-Zoom & blurred canvas pad, rotate/flip, split-screen Before/After, speed & speed-ramp curves, Ken Burns zoom, 24-param Pro Color Grade & retro VHS/halation/glitch FX, offline `AudioMixerEngine` (BGM mixing, auto-ducking, 3-band EQ, Voice FX, WSOLA-lite speed), HEVC H.265 codec & animated GIF89a export, 2s quick preview snippets, and background render foreground progress notifications.
+- **Engine Speed & Stability Optimization:** Added 5-point optical flow landmark tracking (`nativeTrackKps5OpticalFlow`), scene-cut detection, 4-tap bicubic GLES neural reuse (`nativeReuseCachedNeuralBlend`), cropped ROI landmark detection, `.ort` compiled model cache, optional NNAPI acceleration, big-core CPU thread pinning, thermal/battery/storage guards, and Turbo 3D eyelid eye-inpaint preservation.
+- **Studio Pro Upgrades:** Added multi-source per-face blend weight sliders, Mask Expand/Shrink & Gaze Preserve controls, Group Auto Cross-Swap, Chain Result as New Target, interactive Touch-Up Mask Brush, 24-param C++ Pro Color Grade & Film FX sheet, clipboard paste, and Pro Exports (`2×` collage, `2×2` grid, transparent sticker PNG, wipe-reveal MP4, batch ZIP).
+- **Vault Security, Organization & Deep Settings:** Added Vault search, folders, favorites, tags, trash/restore, PDF Lookbook export, AES-256-GCM `.tsvault` encrypted backup/restore, PIN & Biometric lock, Power Profiles (`Eco` / `Balanced` / `Max Turbo`), Model Hub bundle packs, Wi-Fi Only guard, SHA-256 verification, neural benchmark, Android App Shortcuts, and Share-to-TurboSwap.
+
 ## [0.12.1] - Build 16 — 2026-11-22 (Smooth Tab Switch Fix & Async Vault Loading)
 ### Fixed
 - **Fixed Tab-Switching Deadlock:** Replaced the `Stack` + `TickerMode` + `AnimatedOpacity` combination (where `TickerMode(enabled: false)` froze higher-index tabs at `opacity: 1.0` when navigating back to lower-index tabs) with a clean single-controller `FadeTransition` + `SlideTransition` wrapping `IndexedStack` so switching across all 6 tabs is instant, non-blocking, and silky smooth.
