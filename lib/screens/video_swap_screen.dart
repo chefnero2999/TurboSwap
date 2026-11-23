@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../services/engine_bridge.dart';
+import '../widgets/inline_video_player.dart';
 
 class VideoSwapScreen extends StatefulWidget {
   final AppSettingsModel settings;
@@ -12,6 +13,7 @@ class VideoSwapScreen extends StatefulWidget {
   final VoidCallback onVaultUpdated;
   final VoidCallback onOpenGallery;
   final void Function(StudioSnapshot snap)? onSendFrameToStudio;
+  final ValueChanged<bool>? onTabSwipeLockChanged;
 
   const VideoSwapScreen({
     super.key,
@@ -21,6 +23,7 @@ class VideoSwapScreen extends StatefulWidget {
     required this.onVaultUpdated,
     required this.onOpenGallery,
     this.onSendFrameToStudio,
+    this.onTabSwipeLockChanged,
   });
 
   @override
@@ -31,10 +34,12 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
   StreamSubscription<Map<dynamic, dynamic>>? _sub;
 
   // Video state
+  String? _videoUri;
   String? _thumbPath;
   String? _scrubThumbPath;
   String? _livePreviewPath;
   String? _outputPath;
+  bool _inlinePreviewPlaying = false;
   int _vidW = 0;
   int _vidH = 0;
   int _durationMs = 0;
@@ -91,6 +96,10 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
   bool _opticalFlowTracking = true;
   bool _temporalOccReuse = true;
   bool _fast4TapShader = true;
+  bool _privacyBlurBystanders = false;
+  bool _portraitBokeh = false;
+  double _bokehStrength = 0.55;
+  bool _identityReLock = false;
 
   // Color Grade & Retro FX + Overlay / Playback Mode
   final List<double> _gradeParams = List<double>.filled(24, 0.0);
@@ -240,6 +249,7 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
       _extraClips = rawClips;
       _outputPath = m['outputPath']?.toString();
       if (vid != null) {
+        _videoUri = vid['uri']?.toString();
         _vidW = (vid['width'] as num?)?.toInt() ?? 0;
         _vidH = (vid['height'] as num?)?.toInt() ?? 0;
         _durationMs = (vid['durationMs'] as num?)?.toInt() ?? 0;
@@ -251,6 +261,8 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
           _trimEndMs = _durationMs;
         }
       } else {
+        _videoUri = null;
+        _inlinePreviewPlaying = false;
         _vidW = 0;
         _vidH = 0;
         _durationMs = 0;
@@ -283,6 +295,8 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
     if (!mounted || res['cancelled'] == true) return;
     if (res['ready'] == true) {
       setState(() {
+        _videoUri = res['uri']?.toString();
+        _inlinePreviewPlaying = false;
         _vidW = (res['width'] as num?)?.toInt() ?? 0;
         _vidH = (res['height'] as num?)?.toInt() ?? 0;
         _durationMs = (res['durationMs'] as num?)?.toInt() ?? 0;
@@ -318,10 +332,27 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
     setState(() {
       _outputPath = null;
       _livePreviewPath = null;
+      _inlinePreviewPlaying = false;
       _cutSegments.clear();
       _freezeAtMs = -1;
       _statusMsg = null;
     });
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 5),
+          content: const Text('Video cleared'),
+          action: SnackBarAction(
+            label: 'UNDO',
+            onPressed: () async {
+              final restored = await EngineBridge.undoClearVideo();
+              if (!mounted) return;
+              _applyStatusMap(restored);
+            },
+          ),
+        ),
+      );
   }
 
   Future<void> _scrubPreview(int timeMs) async {
@@ -410,20 +441,20 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
         case 'cinema':
           _gradeParams[1] = 0.18;
           _gradeParams[3] = 0.14;
-          _gradeParams[11] = 0.35;
-          _gradeParams[15] = 0.22;
+          _gradeParams[7] = 0.22;
+          _gradeParams[18] = 0.35;
           break;
         case 'noir':
           _gradeParams[1] = 0.30;
           _gradeParams[2] = -0.95;
-          _gradeParams[11] = 0.45;
-          _gradeParams[12] = 0.28;
+          _gradeParams[18] = 0.45;
+          _gradeParams[19] = 0.28;
           break;
         case 'golden':
           _gradeParams[0] = 0.06;
           _gradeParams[3] = 0.35;
-          _gradeParams[13] = 0.30;
-          _gradeParams[14] = 0.25;
+          _gradeParams[13] = 0.25;
+          _gradeParams[18] = 0.22;
           break;
         case 'cyber':
           _gradeParams[1] = 0.22;
@@ -434,9 +465,8 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
         case 'vintage':
           _gradeParams[1] = -0.10;
           _gradeParams[2] = -0.22;
-          _gradeParams[11] = 0.30;
-          _gradeParams[12] = 0.32;
-          _gradeParams[13] = 0.24;
+          _gradeParams[18] = 0.30;
+          _gradeParams[19] = 0.32;
           break;
       }
     });
@@ -517,6 +547,10 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
       eqMid: _eqMid,
       eqTreble: _eqTreble,
       voiceFx: _voiceFx,
+      privacyBlurBystanders: _privacyBlurBystanders,
+      portraitBokeh: _portraitBokeh,
+      bokehStrength: _bokehStrength,
+      identityReLock: _identityReLock,
     );
     if (!mounted) return;
     if (res['ok'] != true) {
@@ -636,7 +670,37 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                                 ),
                               ),
                             )
-                          : Stack(
+                          : (_inlinePreviewPlaying && !_running && (hasOutput || _videoUri != null))
+                              ? Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    InlineVideoPlayer(
+                                      source: hasOutput ? _outputPath! : _videoUri!,
+                                      trimStartMs: hasOutput ? 0 : _trimStartMs,
+                                      trimEndMs: hasOutput ? 0 : _trimEndMs,
+                                      height: 200,
+                                    ),
+                                    Positioned(
+                                      top: 10,
+                                      right: 10,
+                                      child: GestureDetector(
+                                        onTap: () => setState(() => _inlinePreviewPlaying = false),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.72),
+                                            borderRadius: BorderRadius.circular(999),
+                                          ),
+                                          child: const Text(
+                                            'Exit Player',
+                                            style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Stack(
                               fit: StackFit.expand,
                               children: [
                                 Image.file(
@@ -666,6 +730,17 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                                     ),
                                   ),
                                 ),
+                                if (!_running && (hasOutput || _videoUri != null))
+                                  Positioned(
+                                    top: 10,
+                                    right: 10,
+                                    child: FilledButton.tonalIcon(
+                                      onPressed: () => setState(() => _inlinePreviewPlaying = true),
+                                      icon: const Icon(Icons.play_circle_fill_rounded, size: 17),
+                                      label: Text(hasOutput ? 'Inline Play' : 'Loop Trim'),
+                                      style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                                    ),
+                                  ),
                                 if (hasOutput && !_running)
                                   Center(
                                     child: FilledButton.icon(
@@ -1533,8 +1608,25 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                           selected: _keepPartialOnCancel,
                           onSelected: _running ? null : (v) => setState(() => _keepPartialOnCancel = v),
                         ),
+                        FilterChip(
+                          label: const Text('Blur Bystanders'),
+                          selected: _privacyBlurBystanders,
+                          onSelected: _running ? null : (v) => setState(() => _privacyBlurBystanders = v),
+                        ),
+                        FilterChip(
+                          label: const Text('Portrait Bokeh'),
+                          selected: _portraitBokeh,
+                          onSelected: _running ? null : (v) => setState(() => _portraitBokeh = v),
+                        ),
+                        FilterChip(
+                          label: const Text('ArcFace Re-Lock'),
+                          selected: _identityReLock,
+                          onSelected: _running ? null : (v) => setState(() => _identityReLock = v),
+                        ),
                       ],
                     ),
+                    if (_portraitBokeh)
+                      _slider(cs, 'Portrait Bokeh Strength', _bokehStrength, (v) => setState(() => _bokehStrength = v)),
                   ],
                   const Divider(height: 18),
                   InkWell(

@@ -11,6 +11,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 data class VaultItem(
     val id: String,
@@ -383,5 +385,31 @@ object VaultManager {
             resolver.delete(uri, null, null)
             mapOf("ok" to false, "error" to (t.message ?: "Export failed"))
         }
+    }
+
+    fun exportZipArchive(context: Context, ids: List<String>, outZip: File): Int {
+        val list = loadListLocked(context)
+        val targets = if (ids.isEmpty()) list.filter { !it.trashed } else list.filter { it.id in ids }
+        if (targets.isEmpty()) return 0
+        var count = 0
+        try {
+            outZip.parentFile?.mkdirs()
+            ZipOutputStream(FileOutputStream(outZip)).use { zos ->
+                val seen = HashSet<String>()
+                for (item in targets) {
+                    val f = File(item.filePath)
+                    if (!f.exists()) continue
+                    var entryName = f.name
+                    if (!seen.add(entryName)) entryName = "${item.id}_${f.name}"
+                    zos.putNextEntry(ZipEntry(entryName))
+                    f.inputStream().use { it.copyTo(zos) }
+                    zos.closeEntry()
+                    count++
+                }
+            }
+        } catch (_: Throwable) {
+            return 0
+        }
+        return count
     }
 }

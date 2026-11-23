@@ -155,6 +155,12 @@ public:
         int mode,
         float strength);
 
+    // Fast elliptical mosaic/blur over bystander face boxes [x0, y0, x1, y1] in pixel coords
+    static void blurBystanderFaces(
+        ImageView& workImg,
+        const float* boxesXyxy,
+        int count);
+
     // CPU 5-level Laplacian Pyramid compositor (Catmull-Rom bicubic + luma sharpen + pore transfer)
     static bool renderNeuralBlendCPU(
         const ImageView& dstImg,

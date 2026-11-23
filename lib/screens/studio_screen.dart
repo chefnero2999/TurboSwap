@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,6 +43,8 @@ class StudioScreen extends StatefulWidget {
   final ValueChanged<StudioSnapshot> onStudioChanged;
   final VoidCallback onOpenModelsHub;
   final VoidCallback onVaultUpdated;
+  final Future<void> Function(Map<String, dynamic> patch)? onUpdateSettings;
+  final ValueChanged<bool>? onTabSwipeLockChanged;
 
   const StudioScreen({
     super.key,
@@ -52,6 +55,8 @@ class StudioScreen extends StatefulWidget {
     required this.onStudioChanged,
     required this.onOpenModelsHub,
     required this.onVaultUpdated,
+    this.onUpdateSettings,
+    this.onTabSwipeLockChanged,
   });
 
   @override
@@ -94,6 +99,14 @@ class _StudioScreenState extends State<StudioScreen> {
   bool _brushMode = false;
   int _brushType = 0; // 0=restore orig, 1=erase/soften
   double _brushRadius = 36.0;
+  Offset? _brushCursorLocal;
+  Offset? _lastBrushStrokeLocal;
+  int _lastBrushTickMs = 0;
+  bool _brushBusy = false;
+
+  void _syncSwipeLock() {
+    widget.onTabSwipeLockChanged?.call(_brushMode || _rescueMode || _splitCompare);
+  }
 
   // Pro Color Grade 24-float vector
   final List<double> _gradeParams = List<double>.filled(24, 0.0);
@@ -525,21 +538,21 @@ class _StudioScreenState extends State<StudioScreen> {
                 switch (id) {
                   case 'cinema':
                     _gradeParams[1] = 0.18; // contrast
-                    _gradeParams[3] = 0.14; // temp warm
-                    _gradeParams[11] = 0.35; // vignette
-                    _gradeParams[15] = 0.22; // clarity
+                    _gradeParams[3] = 0.14; // warmth
+                    _gradeParams[7] = 0.22; // clarity
+                    _gradeParams[18] = 0.35; // vignette
                     break;
                   case 'noir':
                     _gradeParams[1] = 0.32;
                     _gradeParams[2] = -0.95; // desaturate
-                    _gradeParams[11] = 0.45;
-                    _gradeParams[12] = 0.28; // grain
+                    _gradeParams[18] = 0.45; // vignette
+                    _gradeParams[19] = 0.28; // grain
                     break;
                   case 'golden':
                     _gradeParams[0] = 0.06;
                     _gradeParams[3] = 0.35;
-                    _gradeParams[13] = 0.30; // warmth
-                    _gradeParams[14] = 0.25; // halation
+                    _gradeParams[13] = 0.25; // deShine
+                    _gradeParams[18] = 0.22; // vignette
                     break;
                   case 'cyber':
                     _gradeParams[1] = 0.22;
@@ -550,9 +563,8 @@ class _StudioScreenState extends State<StudioScreen> {
                   case 'vintage':
                     _gradeParams[1] = -0.10;
                     _gradeParams[2] = -0.22;
-                    _gradeParams[11] = 0.30;
-                    _gradeParams[12] = 0.32;
-                    _gradeParams[13] = 0.24;
+                    _gradeParams[18] = 0.30; // vignette
+                    _gradeParams[19] = 0.32; // grain
                     break;
                 }
               });
@@ -569,7 +581,7 @@ class _StudioScreenState extends State<StudioScreen> {
                       children: [
                         Icon(Icons.color_lens_rounded, color: cs.primary),
                         const SizedBox(width: 8),
-                        const Text('Pro Color Grade & Film FX', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                        const Text('Darkroom Grade & Face Polish', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                         const Spacer(),
                         TextButton(
                           onPressed: () => pickPreset('none'),
@@ -603,7 +615,7 @@ class _StudioScreenState extends State<StudioScreen> {
                     ),
                     const SizedBox(height: 8),
                     _GradeSliderRow(
-                      label: 'Brightness',
+                      label: 'Exposure / Brightness',
                       value: _gradeParams[0],
                       min: -0.5,
                       max: 0.5,
@@ -631,25 +643,46 @@ class _StudioScreenState extends State<StudioScreen> {
                       onChanged: (v) => setSheetState(() => _gradeParams[3] = v),
                     ),
                     _GradeSliderRow(
-                      label: 'Vignette',
+                      label: 'Clarity / Micro-Contrast',
+                      value: _gradeParams[7],
+                      min: 0.0,
+                      max: 0.8,
+                      onChanged: (v) => setSheetState(() => _gradeParams[7] = v),
+                    ),
+                    _GradeSliderRow(
+                      label: 'Specular De-Shine',
+                      value: _gradeParams[13],
+                      min: 0.0,
+                      max: 1.0,
+                      onChanged: (v) => setSheetState(() => _gradeParams[13] = v),
+                    ),
+                    _GradeSliderRow(
+                      label: 'Neck & Chest Tone Bridge',
+                      value: _gradeParams[23],
+                      min: 0.0,
+                      max: 1.0,
+                      onChanged: (v) => setSheetState(() => _gradeParams[23] = v),
+                    ),
+                    _GradeSliderRow(
+                      label: 'Portrait Bokeh Blur',
                       value: _gradeParams[11],
                       min: 0.0,
-                      max: 0.9,
+                      max: 1.0,
                       onChanged: (v) => setSheetState(() => _gradeParams[11] = v),
                     ),
                     _GradeSliderRow(
-                      label: 'Film Grain',
-                      value: _gradeParams[12],
+                      label: 'Vignette',
+                      value: _gradeParams[18],
                       min: 0.0,
-                      max: 0.6,
-                      onChanged: (v) => setSheetState(() => _gradeParams[12] = v),
+                      max: 0.9,
+                      onChanged: (v) => setSheetState(() => _gradeParams[18] = v),
                     ),
                     _GradeSliderRow(
-                      label: 'Clarity / Micro-Contrast',
-                      value: _gradeParams[15],
+                      label: 'Film Grain',
+                      value: _gradeParams[19],
                       min: 0.0,
-                      max: 0.8,
-                      onChanged: (v) => setSheetState(() => _gradeParams[15] = v),
+                      max: 0.6,
+                      onChanged: (v) => setSheetState(() => _gradeParams[19] = v),
                     ),
                     const SizedBox(height: 10),
                     SizedBox(
@@ -897,9 +930,12 @@ class _StudioScreenState extends State<StudioScreen> {
       _rescuePts.clear();
       _rescueMode = false;
       _brushMode = false;
+      _brushCursorLocal = null;
+      _splitCompare = false;
       _statusMsg = null;
       _zoomCtrl.value = Matrix4.identity();
     });
+    _syncSwipeLock();
   }
 
   Offset _mapViewportToImageNorm(Offset localPos, Size boxSize) {
@@ -927,28 +963,385 @@ class _StudioScreenState extends State<StudioScreen> {
     );
   }
 
-  Future<void> _handleBrushTap(Offset localPos, Size boxSize) async {
+  Future<void> _handleBrushAt(Offset localPos, Size boxSize, {bool force = false}) async {
     if (!_brushMode || _busy || boxSize.width <= 0 || boxSize.height <= 0) return;
-    final norm = _mapViewportToImageNorm(localPos, boxSize);
-    final activeIdx = widget.studio.activeTargetIndex;
-    final res = await EngineBridge.applyStudioBrushStroke(
-      cxNorm: norm.dx,
-      cyNorm: norm.dy,
-      radiusPx: _brushRadius,
-      mode: _brushType,
-      strength: 0.85,
-      targetIndex: activeIdx,
-    );
-    if (!mounted) return;
-    if (res['ok'] == true) {
-      final path = res['resultPath']?.toString() ?? '';
-      if (res['snapshot'] is Map) {
-        widget.onStudioChanged(StudioSnapshot.fromMap(res['snapshot'] as Map));
+    if (!force) {
+      if (_brushBusy) return;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final dist = _lastBrushStrokeLocal == null
+          ? 999.0
+          : (localPos - _lastBrushStrokeLocal!).distance;
+      if (now - _lastBrushTickMs < 48 && dist < 8.0) return;
+      _lastBrushTickMs = now;
+    }
+    _lastBrushStrokeLocal = localPos;
+    _brushBusy = true;
+    try {
+      final norm = _mapViewportToImageNorm(localPos, boxSize);
+      final activeIdx = widget.studio.activeTargetIndex;
+      final res = await EngineBridge.applyStudioBrushStroke(
+        cxNorm: norm.dx,
+        cyNorm: norm.dy,
+        radiusPx: _brushRadius,
+        mode: _brushType,
+        strength: 0.85,
+        targetIndex: activeIdx,
+      );
+      if (!mounted) return;
+      if (res['ok'] == true) {
+        final path = res['resultPath']?.toString() ?? '';
+        if (res['snapshot'] is Map) {
+          widget.onStudioChanged(StudioSnapshot.fromMap(res['snapshot'] as Map));
+        }
+        if (path.isNotEmpty) {
+          setState(() => _activeResultByTarget[activeIdx] = path);
+        }
       }
-      if (path.isNotEmpty) {
-        setState(() => _activeResultByTarget[activeIdx] = path);
+    } finally {
+      _brushBusy = false;
+    }
+  }
+
+  Future<void> _handleBrushTap(Offset localPos, Size boxSize) =>
+      _handleBrushAt(localPos, boxSize, force: true);
+
+  Future<void> _clearActiveTargetWithUndo(int idx) async {
+    if (_busy) return;
+    final snap = await EngineBridge.clearTarget(idx);
+    _activeResultByTarget.remove(idx);
+    widget.onStudioChanged(snap);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 5),
+          content: const Text('Target cleared'),
+          action: SnackBarAction(
+            label: 'UNDO',
+            onPressed: () async {
+              final restored = await EngineBridge.undoClearTarget();
+              if (!mounted) return;
+              widget.onStudioChanged(restored);
+            },
+          ),
+        ),
+      );
+  }
+
+  Future<void> _run3UpComparison() async {
+    if (_busy || !widget.studio.srcReady || !widget.studio.targetReady) return;
+    setState(() {
+      _busy = true;
+      _statusMsg = 'Rendering 3-Up Swapper Comparison...';
+    });
+    try {
+      final res = await EngineBridge.generate3UpSwapperGrid(
+        skinMatch: _skinMatch,
+        relight: _relight,
+        feather: _feather,
+        antiMosaic: _antiMosaic,
+        restoreStrength: _restoreStrength,
+        identityBlend: _identityBlend,
+        hdRestore: _hdRestore,
+        keepOcclusion: _keepOcclusion,
+        maskExpand: _maskExpand,
+        gazePreserve: _gazePreserve,
+      );
+      if (!mounted) return;
+      if (res['ok'] != true) {
+        setState(() => _statusMsg = res['error']?.toString() ?? '3-Up Grid failed');
+        return;
+      }
+      setState(() => _statusMsg = null);
+      final gridPath = res['gridPath']?.toString() ?? '';
+      final items = (res['items'] as List?)?.cast<Map>() ?? const [];
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) {
+          final cs = Theme.of(ctx).colorScheme;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.grid_view_rounded, color: cs.primary),
+                      const SizedBox(width: 8),
+                      const Text('3-Up Swapper Comparison', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      const Spacer(),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  if (gridPath.isNotEmpty && File(gridPath).existsSync()) ...[
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(14),
+                      child: Image.file(File(gridPath), fit: BoxFit.contain),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  for (final it in items)
+                    ListTile(
+                      dense: true,
+                      leading: Icon(Icons.memory_rounded, color: cs.primary),
+                      title: Text('${it['label'] ?? it['id']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text('Latency: ${it['ms'] ?? 0} ms'),
+                      trailing: it['path'] != null
+                          ? TextButton(
+                              onPressed: () {
+                                final p = it['path'].toString();
+                                final idx = widget.studio.activeTargetIndex;
+                                setState(() => _activeResultByTarget[idx] = p);
+                                _pushHistory(idx, p, _lastTelemetry);
+                                Navigator.pop(ctx);
+                              },
+                              child: const Text('Use'),
+                            )
+                          : const Text('N/A'),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  List<Map<String, dynamic>> _parseRecipes() {
+    try {
+      final raw = jsonDecode(widget.settings.studioRecipesJson);
+      if (raw is List) {
+        return raw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return [];
+  }
+
+  Future<void> _saveRecipes(List<Map<String, dynamic>> list) async {
+    await widget.onUpdateSettings?.call({'studioRecipesJson': jsonEncode(list)});
+  }
+
+  Future<void> _openRecipesSheet() async {
+    final nameCtrl = TextEditingController();
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final recipes = _parseRecipes();
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.auto_stories_rounded, color: cs.primary),
+                      const SizedBox(width: 8),
+                      const Text('Saved Studio Recipes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: nameCtrl,
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            hintText: 'Recipe name (e.g. Cinema Soft Skin)',
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: () async {
+                          final name = nameCtrl.text.trim();
+                          if (name.isEmpty) return;
+                          final updated = [
+                            ...recipes,
+                            {
+                              'name': name,
+                              'skinMatch': _skinMatch,
+                              'relight': _relight,
+                              'feather': _feather,
+                              'antiMosaic': _antiMosaic,
+                              'restoreStrength': _restoreStrength,
+                              'identityBlend': _identityBlend,
+                              'maskExpand': _maskExpand,
+                              'gazePreserve': _gazePreserve,
+                              'hdRestore': _hdRestore,
+                              'keepOcclusion': _keepOcclusion,
+                              'gradePreset': _activeGradePreset,
+                              'gradeParams': List<double>.from(_gradeParams),
+                            },
+                          ];
+                          await _saveRecipes(updated);
+                          nameCtrl.clear();
+                          setSheetState(() {});
+                        },
+                        child: const Text('Save'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (recipes.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        'No saved recipes yet. Dial in your sliders & Darkroom Grade, then tap Save.',
+                        style: TextStyle(fontSize: 12.2, color: cs.onSurfaceVariant),
+                      ),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 280),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: recipes.length,
+                        itemBuilder: (_, i) {
+                          final r = recipes[i];
+                          return ListTile(
+                            dense: true,
+                            leading: Icon(Icons.tune_rounded, color: cs.primary),
+                            title: Text(r['name']?.toString() ?? 'Recipe ${i + 1}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text(
+                              'Skin ${((r['skinMatch'] as num? ?? 0.94) * 100).round()}% · Restore ${((r['restoreStrength'] as num? ?? 0.72) * 100).round()}% · ${r['gradePreset'] ?? 'none'}',
+                              style: const TextStyle(fontSize: 11.2),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                              onPressed: () async {
+                                final updated = [...recipes]..removeAt(i);
+                                await _saveRecipes(updated);
+                                setSheetState(() {});
+                              },
+                            ),
+                            onTap: () {
+                              setState(() {
+                                _skinMatch = (r['skinMatch'] as num?)?.toDouble() ?? _skinMatch;
+                                _relight = (r['relight'] as num?)?.toDouble() ?? _relight;
+                                _feather = (r['feather'] as num?)?.toDouble() ?? _feather;
+                                _antiMosaic = (r['antiMosaic'] as num?)?.toDouble() ?? _antiMosaic;
+                                _restoreStrength = (r['restoreStrength'] as num?)?.toDouble() ?? _restoreStrength;
+                                _identityBlend = (r['identityBlend'] as num?)?.toDouble() ?? _identityBlend;
+                                _maskExpand = (r['maskExpand'] as num?)?.toDouble() ?? _maskExpand;
+                                _gazePreserve = (r['gazePreserve'] as num?)?.toDouble() ?? _gazePreserve;
+                                _hdRestore = r['hdRestore'] != false;
+                                _keepOcclusion = r['keepOcclusion'] != false;
+                                _activeGradePreset = r['gradePreset']?.toString() ?? 'none';
+                                final gp = r['gradeParams'];
+                                if (gp is List && gp.length == 24) {
+                                  for (int j = 0; j < 24; j++) {
+                                    _gradeParams[j] = (gp[j] as num?)?.toDouble() ?? 0.0;
+                                  }
+                                }
+                              });
+                              Navigator.pop(ctx);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text('Loaded recipe "${r['name']}"')),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    nameCtrl.dispose();
+  }
+
+  Widget _buildVisualHistoryStrip(ColorScheme cs, int targetIndex, String? activePath) {
+    final entries = <int>[];
+    for (int i = 0; i < _history.length; i++) {
+      if (_history[i].targetIndex == targetIndex && File(_history[i].resultPath).existsSync()) {
+        entries.add(i);
       }
     }
+    if (entries.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 60,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: entries.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (ctx, listIdx) {
+          final hIdx = entries[listIdx];
+          final entry = _history[hIdx];
+          final selected = hIdx == _historyCursor || entry.resultPath == activePath;
+          return GestureDetector(
+            onTap: () {
+              setState(() {
+                _historyCursor = hIdx;
+                _activeResultByTarget[targetIndex] = entry.resultPath;
+                _lastTelemetry = entry.telemetry;
+              });
+            },
+            child: Container(
+              width: 56,
+              height: 60,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: selected ? cs.primary : cs.outlineVariant,
+                  width: selected ? 2.4 : 1.0,
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.file(File(entry.resultPath), fit: BoxFit.cover),
+                    Positioned(
+                      right: 2,
+                      bottom: 2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          '#${listIdx + 1}',
+                          style: const TextStyle(fontSize: 9, color: Colors.white, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _handleRescueTap(Offset localPos, Size boxSize) async {
@@ -974,6 +1367,7 @@ class _StudioScreenState extends State<StudioScreen> {
         _rescuePts.clear();
         _statusMsg = snap.targetReady ? '3-point alignment locked' : 'Could not fit 3 points';
       });
+      _syncSwipeLock();
     }
   }
 
@@ -1058,6 +1452,10 @@ class _StudioScreenState extends State<StudioScreen> {
 
           // 1. Interactive Preview Viewport
           _buildViewportCard(cs, activeTarget, activeResultPath, hasResult),
+          if (activeTarget != null && _history.any((h) => h.targetIndex == activeTarget.index)) ...[
+            const SizedBox(height: 8),
+            _buildVisualHistoryStrip(cs, activeTarget.index, activeResultPath),
+          ],
           const SizedBox(height: 12),
 
           // 2. Target Queue Strip
@@ -1186,6 +1584,18 @@ class _StudioScreenState extends State<StudioScreen> {
                       studio.activePersonaName != null ? 'Persona: ${studio.activePersonaName}' : 'Personas',
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: (!_busy && studio.srcReady && studio.targetReady) ? _run3UpComparison : null,
+                    icon: const Icon(Icons.grid_view_rounded, size: 16),
+                    label: const Text('3-Up Grid'),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: !_busy ? _openRecipesSheet : null,
+                    icon: const Icon(Icons.auto_stories_rounded, size: 16),
+                    label: const Text('Recipes'),
+                  ),
                   if (hasResult) ...[
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
@@ -1204,10 +1614,14 @@ class _StudioScreenState extends State<StudioScreen> {
                       label: const Text('Brush'),
                       avatar: const Icon(Icons.brush_rounded, size: 15),
                       selected: _brushMode,
-                      onSelected: (v) => setState(() {
-                        _brushMode = v;
-                        if (v) _rescueMode = false;
-                      }),
+                      onSelected: (v) {
+                        setState(() {
+                          _brushMode = v;
+                          if (v) _rescueMode = false;
+                          if (!v) _brushCursorLocal = null;
+                        });
+                        _syncSwipeLock();
+                      },
                     ),
                     const SizedBox(width: 8),
                     PopupMenuButton<String>(
@@ -1354,6 +1768,24 @@ class _StudioScreenState extends State<StudioScreen> {
                           onTapUp: _rescueMode
                               ? (d) => _handleRescueTap(d.localPosition, size)
                               : (_brushMode && hasResult ? (d) => _handleBrushTap(d.localPosition, size) : null),
+                          onPanStart: _brushMode && hasResult
+                              ? (d) {
+                                  setState(() => _brushCursorLocal = d.localPosition);
+                                  _handleBrushAt(d.localPosition, size, force: true);
+                                }
+                              : null,
+                          onPanUpdate: _brushMode && hasResult
+                              ? (d) {
+                                  setState(() => _brushCursorLocal = d.localPosition);
+                                  _handleBrushAt(d.localPosition, size);
+                                }
+                              : null,
+                          onPanEnd: _brushMode && hasResult
+                              ? (_) => setState(() {
+                                    _brushCursorLocal = null;
+                                    _lastBrushStrokeLocal = null;
+                                  })
+                              : null,
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
@@ -1401,6 +1833,27 @@ class _StudioScreenState extends State<StudioScreen> {
                                   ),
                                 ),
                               ),
+
+                              if (_brushMode && _brushCursorLocal != null)
+                                Positioned(
+                                  left: _brushCursorLocal!.dx - (_brushRadius * 0.65),
+                                  top: _brushCursorLocal!.dy - (_brushRadius * 0.65),
+                                  child: IgnorePointer(
+                                    child: Container(
+                                      width: _brushRadius * 1.3,
+                                      height: _brushRadius * 1.3,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: _brushType == 0 ? cs.primary : Colors.amberAccent,
+                                          width: 2.0,
+                                        ),
+                                        color: (_brushType == 0 ? cs.primary : Colors.amberAccent)
+                                            .withValues(alpha: 0.16),
+                                      ),
+                                    ),
+                                  ),
+                                ),
 
                               if (hasResult && _splitCompare && !_peekOriginal)
                                 ValueListenableBuilder<double>(
@@ -1531,7 +1984,10 @@ class _StudioScreenState extends State<StudioScreen> {
                                     if (hasResult) ...[
                                       const SizedBox(width: 6),
                                       GestureDetector(
-                                        onTap: () => setState(() => _splitCompare = !_splitCompare),
+                                        onTap: () {
+                                          setState(() => _splitCompare = !_splitCompare);
+                                          _syncSwipeLock();
+                                        },
                                         child: Container(
                                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                           decoration: BoxDecoration(
@@ -1583,10 +2039,13 @@ class _StudioScreenState extends State<StudioScreen> {
                   const Spacer(),
                   if (target.needsManualRescue || _rescueMode)
                     TextButton.icon(
-                      onPressed: () => setState(() {
-                        _rescueMode = !_rescueMode;
-                        _rescuePts.clear();
-                      }),
+                      onPressed: () {
+                        setState(() {
+                          _rescueMode = !_rescueMode;
+                          _rescuePts.clear();
+                        });
+                        _syncSwipeLock();
+                      },
                       icon: const Icon(Icons.my_location_rounded, size: 15),
                       label: Text(_rescueMode ? 'Cancel Rescue' : '3-Pt Rescue'),
                       style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
@@ -1601,13 +2060,7 @@ class _StudioScreenState extends State<StudioScreen> {
                     tooltip: 'Clear Active Target',
                     visualDensity: VisualDensity.compact,
                     icon: Icon(Icons.close_rounded, size: 17, color: cs.error),
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            final snap = await EngineBridge.clearTarget(target.index);
-                            _activeResultByTarget.remove(target.index);
-                            widget.onStudioChanged(snap);
-                          },
+                    onPressed: _busy ? null : () => _clearActiveTargetWithUndo(target.index),
                   ),
                 ],
               ),

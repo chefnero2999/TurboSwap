@@ -57,7 +57,8 @@ data class AppSettingsData(
     val hapticsEnabled: Boolean = true,
     val smoothAnimations: Boolean = true,
     val compactUiMode: Boolean = false,
-    val onboardingCompleted: Boolean = false
+    val onboardingCompleted: Boolean = false,
+    val studioRecipesJson: String = "[]"
 ) {
     fun toMap(): Map<String, Any> = mapOf(
         "themeMode" to themeMode,
@@ -114,7 +115,8 @@ data class AppSettingsData(
         "hapticsEnabled" to hapticsEnabled,
         "smoothAnimations" to smoothAnimations,
         "compactUiMode" to compactUiMode,
-        "onboardingCompleted" to onboardingCompleted
+        "onboardingCompleted" to onboardingCompleted,
+        "studioRecipesJson" to studioRecipesJson
     )
 }
 
@@ -179,7 +181,8 @@ object AppSettings {
             hapticsEnabled = p.getBoolean("hapticsEnabled", true),
             smoothAnimations = p.getBoolean("smoothAnimations", true),
             compactUiMode = p.getBoolean("compactUiMode", false),
-            onboardingCompleted = p.getBoolean("onboardingCompleted", false)
+            onboardingCompleted = p.getBoolean("onboardingCompleted", false),
+            studioRecipesJson = p.getString("studioRecipesJson", "[]") ?: "[]"
         )
     }
 
@@ -247,6 +250,7 @@ object AppSettings {
         (patch["smoothAnimations"] as? Boolean)?.let { p.putBoolean("smoothAnimations", it) }
         (patch["compactUiMode"] as? Boolean)?.let { p.putBoolean("compactUiMode", it) }
         (patch["onboardingCompleted"] as? Boolean)?.let { p.putBoolean("onboardingCompleted", it) }
+        (patch["studioRecipesJson"] as? String)?.let { p.putString("studioRecipesJson", it) }
         p.apply()
         val updated = load(context)
         if (updated.onnxThreads != cur.onnxThreads || updated.acceleratorMode != cur.acceleratorMode) {

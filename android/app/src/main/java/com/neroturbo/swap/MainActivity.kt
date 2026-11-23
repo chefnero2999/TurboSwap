@@ -121,6 +121,11 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         captureLaunchIntent(intent)
 
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "turboswap/inline_video",
+            InlineVideoViewFactory(flutterEngine.dartExecutor.binaryMessenger)
+        )
+
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, MODEL_EVENTS).setStreamHandler(
             object : EventChannel.StreamHandler {
                 override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
@@ -284,6 +289,8 @@ class MainActivity : FlutterActivity() {
                     result.success(SwapController.clearTarget(applicationContext, index))
                 }
 
+                "undoClearTarget" -> result.success(SwapController.undoClearTarget())
+
                 "selectTargetIndex" -> {
                     val index = call.argument<Int>("index") ?: 0
                     uiScope.launch { result.success(SwapController.selectTargetIndex(index)) }
@@ -312,6 +319,15 @@ class MainActivity : FlutterActivity() {
                     val targetIdx = call.argument<Int>("targetIndex") ?: SwapController.activeTargetIndex
                     uiScope.launch {
                         try { result.success(SwapController.generatePreview(applicationContext, opts, targetIdx)) }
+                        catch (t: Throwable) { result.success(mapOf("ok" to false, "error" to (t.message ?: t.javaClass.simpleName))) }
+                    }
+                }
+
+                "generate3UpSwapperGrid" -> {
+                    val opts = parseGenerateOptions(call)
+                    val targetIdx = call.argument<Int>("targetIndex") ?: SwapController.activeTargetIndex
+                    uiScope.launch {
+                        try { result.success(SwapController.generate3UpSwapperGrid(applicationContext, opts, targetIdx)) }
                         catch (t: Throwable) { result.success(mapOf("ok" to false, "error" to (t.message ?: t.javaClass.simpleName))) }
                     }
                 }
@@ -495,6 +511,7 @@ class MainActivity : FlutterActivity() {
                 }
 
                 "clearVideo" -> result.success(VideoSwapEngine.clearVideo())
+                "undoClearVideo" -> result.success(VideoSwapEngine.undoClearVideo())
                 "clearVideoSources" -> result.success(VideoSwapEngine.clearVideoSources())
                 "removeVideoSource" -> result.success(VideoSwapEngine.removeVideoSource(call.argument<String>("id") ?: ""))
 
@@ -570,6 +587,10 @@ class MainActivity : FlutterActivity() {
                         captionText = call.argument<String>("captionText") ?: "",
                         captionPosition = call.argument<String>("captionPosition") ?: "bottom",
                         watermarkEnabled = call.argument<Boolean>("watermarkEnabled") ?: false,
+                        privacyBlurBystanders = call.argument<Boolean>("privacyBlurBystanders") ?: false,
+                        portraitBokeh = call.argument<Boolean>("portraitBokeh") ?: false,
+                        bokehStrength = (call.argument<Double>("bokehStrength") ?: 0.65).toFloat(),
+                        identityReLock = call.argument<Boolean>("identityReLock") ?: true,
                         audioMix = AudioMixOptions(
                             originalVolume = (call.argument<Double>("origAudioVol") ?: 1.0).toFloat(),
                             bgmUri = call.argument<String>("bgmUri"),
@@ -777,6 +798,43 @@ class MainActivity : FlutterActivity() {
                     uiScope.launch {
                         val snap = SwapController.addTargetsFromUris(applicationContext, listOf(Uri.fromFile(file)), false)
                         result.success(mapOf("ok" to true, "snapshot" to snap))
+                    }
+                }
+
+                "sendVaultVideoToEditor" -> {
+                    val id = call.argument<String>("id") ?: ""
+                    val item = VaultManager.getItem(applicationContext, id)
+                    val file = item?.let { File(it.filePath) }
+                    if (file == null || !file.exists() || item.type != "video") {
+                        result.success(mapOf("ok" to false, "error" to "Video not found")); return@setMethodCallHandler
+                    }
+                    uiScope.launch {
+                        val info = VideoSwapEngine.inspectVideo(applicationContext, Uri.fromFile(file))
+                        result.success(info + mapOf("ok" to (info["ready"] == true)))
+                    }
+                }
+
+                "exportVaultZip" -> {
+                    val idsRaw = call.argument<List<*>>("ids") ?: emptyList<Any>()
+                    val ids = idsRaw.mapNotNull { it?.toString() }
+                    uiScope.launch(Dispatchers.IO) {
+                        val outZip = File(File(cacheDir, "exports").apply { mkdirs() }, "TurboSwap_Vault_${System.currentTimeMillis()}.zip")
+                        val count = VaultManager.exportZipArchive(applicationContext, ids, outZip)
+                        withContext(Dispatchers.Main.immediate) {
+                            if (count > 0 && outZip.exists()) {
+                                try {
+                                    val uri = VaultManager.getShareUri(applicationContext, outZip)
+                                    startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/zip"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }, "Share Vault Archive ($count items)"))
+                                } catch (_: Throwable) {}
+                                result.success(mapOf("ok" to true, "count" to count, "path" to outZip.absolutePath))
+                            } else {
+                                result.success(mapOf("ok" to false, "error" to "No files available to zip"))
+                            }
+                        }
                     }
                 }
 

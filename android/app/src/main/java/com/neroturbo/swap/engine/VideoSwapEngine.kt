@@ -66,6 +66,7 @@ data class VideoInspectInfo(
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "ready" to true,
+        "uri" to uri.toString(),
         "width" to width,
         "height" to height,
         "rotation" to rotation,
@@ -126,7 +127,12 @@ data class VideoSwapOptions(
     val playbackMode: String = "normal",   // "normal" | "reverse" | "boomerang"
     val captionText: String = "",
     val captionPosition: String = "bottom", // "top" | "center" | "bottom"
-    val watermarkEnabled: Boolean = false
+    val watermarkEnabled: Boolean = false,
+    // v0.15.0 Video Privacy, Bokeh & Re-Lock extensions
+    val privacyBlurBystanders: Boolean = false,
+    val portraitBokeh: Boolean = false,
+    val bokehStrength: Float = 0.65f,
+    val identityReLock: Boolean = true
 )
 
 private class TemporalKpsSmoother {
@@ -431,12 +437,31 @@ object VideoSwapEngine {
         return getStatusSnapshot()
     }
 
+    private var clearedVideoBackup: VideoInspectInfo? = null
+    private var clearedExtraClipsBackup: List<VideoInspectInfo> = emptyList()
+
     fun clearVideo(): Map<String, Any?> {
         if (activeJob?.isActive == true) cancelProcessing()
+        if (currentVideo != null) {
+            clearedVideoBackup = currentVideo
+            clearedExtraClipsBackup = extraClips.toList()
+        }
         currentVideo = null
         extraClips.clear()
         lastOutputFile = null
         lastVaultItemId = null
+        return getStatusSnapshot()
+    }
+
+    fun undoClearVideo(): Map<String, Any?> {
+        val bak = clearedVideoBackup
+        if (bak != null) {
+            currentVideo = bak
+            extraClips.clear()
+            extraClips.addAll(clearedExtraClipsBackup)
+            clearedVideoBackup = null
+            clearedExtraClipsBackup = emptyList()
+        }
         return getStatusSnapshot()
     }
 
@@ -866,17 +891,22 @@ object VideoSwapEngine {
             val minFrameIntervalUs = if (targetFps > 0) (1_000_000L / targetFps.toLong()).coerceAtLeast(1L) else 0L
             val estimatedTotalFrames = ((effectiveDurationMs / 1000.0) * targetFps / options.speed.coerceIn(0.5f, 2.0f)).roundToInt().coerceAtLeast(1)
 
-            // Mix/stretch custom audio track upfront if needed
+            // Mix/stretch custom audio track upfront if needed (including multi-clip audio concat)
+            val hasExtraClipAudio = extraClips.isNotEmpty() && !isRevOrBoomerang
             val customAudioFile = if (!isGifExport && !options.previewSnippet2s &&
-                (options.audioMix.bgmUri != null || abs(options.speed - 1.0f) > 0.03f ||
+                (hasExtraClipAudio || options.audioMix.bgmUri != null || abs(options.speed - 1.0f) > 0.03f ||
                     abs(options.audioMix.eqBass) > 0.05f || abs(options.audioMix.eqMid) > 0.05f ||
                     abs(options.audioMix.eqTreble) > 0.05f || options.audioMix.voiceFx != "none" ||
                     abs(options.audioMix.originalVolume - 1.0f) > 0.05f)
             ) {
                 val aOut = File(outDir, "mixed_audio_${System.currentTimeMillis()}.mp4")
-                val targetDurUs = ((effectiveDurationMs * 1000L) / options.speed.coerceIn(0.5f, 2.0f)).toLong()
+                val extraDurMs = if (hasExtraClipAudio) extraClips.sumOf { it.durationMs } else 0L
+                val targetDurUs = (((effectiveDurationMs + extraDurMs) * 1000L) / options.speed.coerceIn(0.5f, 2.0f)).toLong()
+                val extraAudioTriples = if (hasExtraClipAudio) {
+                    extraClips.map { Triple(it.uri, 0L, it.durationMs * 1000L) }
+                } else emptyList()
                 if (AudioMixerEngine.processAndEncodeAudioTrack(
-                        context, vid.uri, trimStartUs, trimEndUs, targetDurUs, options.audioMix, aOut
+                        context, vid.uri, trimStartUs, trimEndUs, targetDurUs, options.audioMix, aOut, extraAudioTriples
                     )
                 ) aOut else null
             } else null
@@ -924,6 +954,16 @@ object VideoSwapEngine {
 
             var lastBaseSimPct: Float? = null
             var lastSwapSimPct: Float? = null
+            var trackEmb0: FloatArray? = null
+            var trackEmb1: FloatArray? = null
+            var lastBystanderBoxes: FloatArray? = null
+            var lastBystanderCount = 0
+            val effGrade24 = options.gradeParams24.copyOf().apply {
+                if (options.portraitBokeh && options.bokehStrength > 0.02f) {
+                    this[11] = max(this[11], options.bokehStrength.coerceIn(0f, 1f))
+                }
+            }
+            val effHasProGrade = effGrade24.any { abs(it) > 0.01f }
 
             var inputDone = false
             var decodeDone = false
@@ -1082,10 +1122,38 @@ object VideoSwapEngine {
                                 if (!options.editorOnlyNoSwap && useNeural) {
                                     val td0 = System.nanoTime()
                                     if (options.dualFaceMode == "dual_2person" || options.dualFaceMode == "cross_ab") {
-                                        val multi = HybridLandmarkBridge.detectVideoMultiFast(decBmp, 2)
+                                        val multiRaw = HybridLandmarkBridge.detectVideoMultiFast(decBmp, 2)
                                         detectMs = (System.nanoTime() - td0) / 1_000_000.0
                                         val ts0 = System.nanoTime()
-                                        if (multi.size >= 2) {
+                                        if (multiRaw.size >= 2) {
+                                            var k0 = multiRaw[0]
+                                            var k1 = multiRaw[1]
+                                            if (options.identityReLock && NeuralFaceEngine.isReady && processedFrames % effKf == 0) {
+                                                val probe0 = NeuralFaceEngine.extractNormalizedEmbedding(decBmp, k0)
+                                                val probe1 = NeuralFaceEngine.extractNormalizedEmbedding(decBmp, k1)
+                                                val prev0 = trackEmb0
+                                                val prev1 = trackEmb1
+                                                if (probe0 != null && probe1 != null) {
+                                                    if (prev0 != null && prev1 != null) {
+                                                        fun dot(a: FloatArray, b: FloatArray): Float {
+                                                            var s = 0f
+                                                            for (i in 0 until min(a.size, b.size)) s += a[i] * b[i]
+                                                            return s
+                                                        }
+                                                        val keepScore = dot(probe0, prev0) + dot(probe1, prev1)
+                                                        val swapScore = dot(probe0, prev1) + dot(probe1, prev0)
+                                                        if (swapScore > keepScore + 0.08f) {
+                                                            val tmpK = k0; k0 = k1; k1 = tmpK
+                                                            trackEmb0 = probe1; trackEmb1 = probe0
+                                                        } else {
+                                                            trackEmb0 = probe0; trackEmb1 = probe1
+                                                        }
+                                                    } else {
+                                                        trackEmb0 = probe0; trackEmb1 = probe1
+                                                    }
+                                                }
+                                            }
+                                            val multi = listOf(k0, k1)
                                             var curWork = decBmp.copy(Bitmap.Config.ARGB_8888, true)
                                             val f0Emb = if (options.dualFaceMode == "cross_ab") {
                                                 NeuralFaceEngine.extractNormalizedEmbedding(decBmp, multi[1])
@@ -1113,8 +1181,8 @@ object VideoSwapEngine {
                                             swappedDecBmp = swapOutBmp
                                             lastKnownKps = multi.first()
                                             logicTag = if (options.dualFaceMode == "cross_ab") "Cross-Swap A↔B" else "Dual 2-Face Swap"
-                                        } else if (multi.size == 1) {
-                                            lastKnownKps = kpsSmoother.smooth(multi.first())
+                                        } else if (multiRaw.size == 1) {
+                                            lastKnownKps = kpsSmoother.smooth(multiRaw.first())
                                         }
                                         swapMs = (System.nanoTime() - ts0) / 1_000_000.0
                                     } else {
@@ -1250,9 +1318,53 @@ object VideoSwapEngine {
                                 Canvas(prevDecBmp).drawBitmap(decBmp, 0f, 0f, null)
                                 hasPrevFrame = true
 
-                                // Apply optional Pro Grade LUT/Tone/Retouch onto swapped frame
-                                if (hasProGrade) {
-                                    NativeEngine.nativeApplyProGrade(swappedDecBmp, options.gradeParams24, lastKnownKps, 0.25f, processedFrames)
+                                // Optional Privacy Blur Bystander Faces
+                                if (options.privacyBlurBystanders) {
+                                    if (processedFrames % max(1, effKf) == 0 || lastBystanderBoxes == null) {
+                                        val allKps = HybridLandmarkBridge.detectVideoMultiFast(decBmp, 6)
+                                        val primary = lastKnownKps
+                                        val bystanderList = if (primary != null) {
+                                            val pCx = (primary[0] + primary[2] + primary[4]) / 3f
+                                            val pCy = (primary[1] + primary[3] + primary[7] + primary[9]) / 4f
+                                            val eyeD = max(12f, hypot((primary[2] - primary[0]).toDouble(), (primary[3] - primary[1]).toDouble()).toFloat())
+                                            allKps.filter { fk ->
+                                                val fCx = (fk[0] + fk[2] + fk[4]) / 3f
+                                                val fCy = (fk[1] + fk[3] + fk[7] + fk[9]) / 4f
+                                                val dist = hypot((fCx - pCx).toDouble(), (fCy - pCy).toDouble()).toFloat()
+                                                dist > eyeD * 1.35f
+                                            }
+                                        } else emptyList()
+                                        if (bystanderList.isNotEmpty()) {
+                                            val boxes = FloatArray(bystanderList.size * 4)
+                                            for ((bi, fk) in bystanderList.withIndex()) {
+                                                val fCx = (fk[0] + fk[2] + fk[4]) / 3f
+                                                val fCy = (fk[1] + fk[3] + fk[7] + fk[9]) / 4f
+                                                val ed = max(10f, hypot((fk[2] - fk[0]).toDouble(), (fk[3] - fk[1]).toDouble()).toFloat())
+                                                boxes[bi * 4 + 0] = fCx - ed * 1.45f
+                                                boxes[bi * 4 + 1] = fCy - ed * 1.75f
+                                                boxes[bi * 4 + 2] = fCx + ed * 1.45f
+                                                boxes[bi * 4 + 3] = fCy + ed * 1.75f
+                                            }
+                                            lastBystanderBoxes = boxes
+                                            lastBystanderCount = bystanderList.size
+                                        } else {
+                                            lastBystanderBoxes = null
+                                            lastBystanderCount = 0
+                                        }
+                                    }
+                                    val bBoxes = lastBystanderBoxes
+                                    if (bBoxes != null && lastBystanderCount > 0) {
+                                        if (swappedDecBmp === decBmp) {
+                                            Canvas(swapOutBmp).drawBitmap(decBmp, 0f, 0f, null)
+                                            swappedDecBmp = swapOutBmp
+                                        }
+                                        NativeEngine.nativeBlurBystanderFaces(swappedDecBmp, bBoxes, lastBystanderCount)
+                                    }
+                                }
+
+                                // Apply optional Pro Grade LUT/Tone/Retouch/Bokeh onto swapped frame
+                                if (effHasProGrade) {
+                                    NativeEngine.nativeApplyProGrade(swappedDecBmp, effGrade24, lastKnownKps, 0.25f, processedFrames)
                                 }
 
                                 // Render Aspect Ratio / Rotate / Flip / Ken Burns / Auto-Zoom onto finalOutBmp

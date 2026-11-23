@@ -952,6 +952,22 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeApplyBrushStroke(
 }
 
 JNIEXPORT jboolean JNICALL
+Java_com_neroturbo_swap_engine_NativeEngine_nativeBlurBystanderFaces(
+    JNIEnv* env, jobject,
+    jobject bmp, jfloatArray boxesXyxyArr, jint count) {
+
+    if (!bmp || !boxesXyxyArr || count <= 0) return JNI_FALSE;
+    if (env->GetArrayLength(boxesXyxyArr) < count * 4) return JNI_FALSE;
+    BitmapLock bmpLock;
+    if (!bmpLock.lock(env, bmp)) return JNI_FALSE;
+    std::vector<jfloat> boxes(static_cast<size_t>(count) * 4u);
+    env->GetFloatArrayRegion(boxesXyxyArr, 0, count * 4, boxes.data());
+    ImageView v = bmpLock.view();
+    RelightAndBlend::blurBystanderFaces(v, boxes.data(), count);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL
 Java_com_neroturbo_swap_engine_NativeEngine_nativePinBigCores(JNIEnv*, jobject, jboolean enable) {
     cpu_set_t set;
     CPU_ZERO(&set);

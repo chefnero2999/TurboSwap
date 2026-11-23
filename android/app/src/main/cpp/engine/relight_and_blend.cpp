@@ -1411,6 +1411,37 @@ void RelightAndBlend::applyProGradeAndFx(
     const float invW = 1.0f / std::max(1, w - 1);
     const float invH = 1.0f / std::max(1, h - 1);
 
+    float neckDr = 0.0f, neckDg = 0.0f, neckDb = 0.0f;
+    bool hasNeckBridge = false;
+    if (hasFaceFx && fx.neckBridge > 0.01f) {
+        double cR = 0.0, cG = 0.0, cB = 0.0, nR = 0.0, nG = 0.0, nB = 0.0;
+        int cCnt = 0, nCnt = 0;
+        const int cy0 = std::max(0, static_cast<int>((fcy + fr * 0.35f) * h));
+        const int cy1 = std::min(h - 1, static_cast<int>((fcy + fr * 0.72f) * h));
+        const int ny0 = std::max(0, static_cast<int>((fcy + fr * 0.92f) * h));
+        const int ny1 = std::min(h - 1, static_cast<int>((fcy + fr * 1.38f) * h));
+        const int xMin = std::max(0, static_cast<int>((fcx - fr * 0.36f) * w));
+        const int xMax = std::min(w - 1, static_cast<int>((fcx + fr * 0.36f) * w));
+        for (int yy = cy0; yy <= cy1; yy += 3) {
+            const uint8_t* row = rgba + static_cast<size_t>(yy) * strideBytes;
+            for (int xx = xMin; xx <= xMax; xx += 3) {
+                cR += row[xx * 4 + 0]; cG += row[xx * 4 + 1]; cB += row[xx * 4 + 2]; ++cCnt;
+            }
+        }
+        for (int yy = ny0; yy <= ny1; yy += 3) {
+            const uint8_t* row = rgba + static_cast<size_t>(yy) * strideBytes;
+            for (int xx = xMin; xx <= xMax; xx += 3) {
+                nR += row[xx * 4 + 0]; nG += row[xx * 4 + 1]; nB += row[xx * 4 + 2]; ++nCnt;
+            }
+        }
+        if (cCnt >= 8 && nCnt >= 8) {
+            neckDr = clampf(static_cast<float>((nR / nCnt - cR / cCnt) / 255.0), -0.18f, 0.18f);
+            neckDg = clampf(static_cast<float>((nG / nCnt - cG / cCnt) / 255.0), -0.18f, 0.18f);
+            neckDb = clampf(static_cast<float>((nB / nCnt - cB / cCnt) / 255.0), -0.18f, 0.18f);
+            hasNeckBridge = true;
+        }
+    }
+
     for (int y = 0; y < h; ++y) {
         uint8_t* row = rgba + static_cast<size_t>(y) * strideBytes;
         float ny = y * invH;
@@ -1478,6 +1509,15 @@ void RelightAndBlend::applyProGradeAndFx(
                             b = b * (1.f - wLift) + (avg + 0.03f) * wLift;
                         }
                     }
+                }
+                if (hasNeckBridge && ny > fcy + fr * 0.50f && ny < fcy + fr * 1.18f && std::fabs(dx) < fr * 0.72f) {
+                    float vy = (ny - (fcy + fr * 0.50f)) / std::max(0.02f, fr * 0.68f);
+                    float bell = std::sin(clampf(vy, 0.f, 1.f) * 3.1415926f);
+                    float hx = 1.0f - smoothstep(fr * 0.32f, fr * 0.72f, std::fabs(dx));
+                    float nw = bell * hx * clampf(fx.neckBridge, 0.f, 1.f) * 0.70f;
+                    r = clampf(r + neckDr * nw, 0.f, 1.f);
+                    g = clampf(g + neckDg * nw, 0.f, 1.f);
+                    b = clampf(b + neckDb * nw, 0.f, 1.f);
                 }
             }
 
@@ -1623,6 +1663,52 @@ void RelightAndBlend::applyBrushStroke(
                 row[x * 4 + 0] = bRow[bx * 4 + 0];
                 row[x * 4 + 1] = bRow[bx * 4 + 1];
                 row[x * 4 + 2] = bRow[bx * 4 + 2];
+            }
+        }
+    }
+}
+
+void RelightAndBlend::blurBystanderFaces(
+    ImageView& workImg,
+    const float* boxesXyxy,
+    int count) {
+
+    if (!workImg.valid() || !boxesXyxy || count <= 0) return;
+    const int w = workImg.width, h = workImg.height, strideBytes = workImg.stride;
+    uint8_t* rgba = workImg.data;
+    for (int i = 0; i < count; ++i) {
+        const float bx0 = boxesXyxy[i * 4 + 0];
+        const float by0 = boxesXyxy[i * 4 + 1];
+        const float bx1 = boxesXyxy[i * 4 + 2];
+        const float by1 = boxesXyxy[i * 4 + 3];
+        const float bw = bx1 - bx0;
+        const float bh = by1 - by0;
+        if (bw < 12.f || bh < 12.f) continue;
+
+        const float cx = 0.5f * (bx0 + bx1);
+        const float cy = 0.5f * (by0 + by1);
+        const float rx = std::max(8.f, bw * 0.62f);
+        const float ry = std::max(8.f, bh * 0.68f);
+        const int x0 = std::max(0, static_cast<int>(cx - rx));
+        const int x1 = std::min(w - 1, static_cast<int>(cx + rx));
+        const int y0 = std::max(0, static_cast<int>(cy - ry));
+        const int y1 = std::min(h - 1, static_cast<int>(cy + ry));
+        const int block = std::max(8, static_cast<int>(std::min(bw, bh) / 7.f));
+
+        for (int y = y0; y <= y1; ++y) {
+            const float dy = (y - cy) / ry;
+            uint8_t* row = rgba + static_cast<size_t>(y) * strideBytes;
+            const int sy = std::min(h - 1, (y / block) * block + block / 2);
+            const uint8_t* bRow = rgba + static_cast<size_t>(sy) * strideBytes;
+            for (int x = x0; x <= x1; ++x) {
+                const float dx = (x - cx) / rx;
+                const float d2 = dx * dx + dy * dy;
+                if (d2 >= 1.0f) continue;
+                const float alpha = 1.0f - smoothstep(0.55f, 1.0f, d2);
+                const int sx = std::min(w - 1, (x / block) * block + block / 2);
+                row[x * 4 + 0] = clampU8(row[x * 4 + 0] * (1.f - alpha) + bRow[sx * 4 + 0] * alpha);
+                row[x * 4 + 1] = clampU8(row[x * 4 + 1] * (1.f - alpha) + bRow[sx * 4 + 1] * alpha);
+                row[x * 4 + 2] = clampU8(row[x * 4 + 2] * (1.f - alpha) + bRow[sx * 4 + 2] * alpha);
             }
         }
     }

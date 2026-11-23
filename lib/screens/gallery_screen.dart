@@ -1,12 +1,14 @@
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import '../services/engine_bridge.dart';
+import '../widgets/inline_video_player.dart';
 import '../widgets/zoom_lightbox.dart';
 
 class GalleryVaultScreen extends StatefulWidget {
   final AppSettingsModel settings;
   final Future<void> Function(Map<String, dynamic> patch) onUpdateSettings;
   final ValueChanged<StudioSnapshot> onSendPhotoToStudio;
+  final VoidCallback? onSendVideoToEditor;
   final VoidCallback onJumpToStudio;
 
   const GalleryVaultScreen({
@@ -14,6 +16,7 @@ class GalleryVaultScreen extends StatefulWidget {
     required this.settings,
     required this.onUpdateSettings,
     required this.onSendPhotoToStudio,
+    this.onSendVideoToEditor,
     required this.onJumpToStudio,
   });
 
@@ -29,6 +32,8 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
   String _searchQuery = '';
   bool _loading = true;
   bool _unlocked = false;
+  bool _selectMode = false;
+  final Set<String> _selectedIds = {};
   final TextEditingController _pinCtrl = TextEditingController();
   final TextEditingController _searchCtrl = TextEditingController();
 
@@ -113,7 +118,108 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
   }
 
   Future<void> _openItem(VaultItemModel item) async {
-    if (item.type == 'video' || item.type == 'gif') {
+    if (_selectMode) {
+      setState(() {
+        if (_selectedIds.contains(item.id)) {
+          _selectedIds.remove(item.id);
+        } else {
+          _selectedIds.add(item.id);
+        }
+      });
+      return;
+    }
+    if (item.type == 'video') {
+      await showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        builder: (ctx) {
+          final cs = Theme.of(ctx).colorScheme;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.movie_rounded, color: cs.primary),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  InlineVideoPlayer(
+                    source: item.filePath,
+                    height: 220,
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () async {
+                          final res = await EngineBridge.sendVaultVideoToEditor(item.id);
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          if (res['ok'] == true) {
+                            widget.onSendVideoToEditor?.call();
+                          } else if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(res['error']?.toString() ?? 'Could not load video')),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.movie_edit, size: 17),
+                        label: const Text('Edit in Video Studio'),
+                      ),
+                      FilledButton.tonalIcon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          _exportItem(item);
+                        },
+                        icon: const Icon(Icons.save_alt_rounded, size: 17),
+                        label: const Text('Export'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          EngineBridge.shareVaultItem(item.id);
+                        },
+                        icon: const Icon(Icons.share_rounded, size: 17),
+                        label: const Text('Share'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(ctx);
+                          EngineBridge.playVaultVideo(item.id);
+                        },
+                        icon: const Icon(Icons.open_in_new_rounded, size: 17),
+                        label: const Text('External'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+      return;
+    }
+    if (item.type == 'gif') {
       final res = await EngineBridge.playVaultVideo(item.id);
       if (!mounted) return;
       if (res['ok'] != true) {
@@ -135,6 +241,52 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _batchExportSelected() async {
+    if (_selectedIds.isEmpty) return;
+    int okCount = 0;
+    for (final id in _selectedIds.toList()) {
+      final res = await EngineBridge.exportVaultToGallery(id);
+      if (res['ok'] == true) okCount++;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Exported $okCount/${_selectedIds.length} items to Device Gallery')),
+    );
+    setState(() {
+      _selectMode = false;
+      _selectedIds.clear();
+    });
+  }
+
+  Future<void> _batchShareZipSelected() async {
+    if (_selectedIds.isEmpty) return;
+    final res = await EngineBridge.exportVaultZip(_selectedIds.toList());
+    if (!mounted) return;
+    if (res['ok'] != true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res['error']?.toString() ?? 'ZIP export failed')),
+      );
+    } else {
+      setState(() {
+        _selectMode = false;
+        _selectedIds.clear();
+      });
+    }
+  }
+
+  Future<void> _batchTrashSelected() async {
+    if (_selectedIds.isEmpty) return;
+    for (final id in _selectedIds.toList()) {
+      await EngineBridge.setVaultTrashed(id, true);
+    }
+    if (!mounted) return;
+    setState(() {
+      _selectMode = false;
+      _selectedIds.clear();
+    });
+    refresh();
   }
 
   Future<void> _showItemDetailsMenu(VaultItemModel it) async {
@@ -310,8 +462,34 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('App Gallery'),
+        title: Text(_selectMode ? '${_selectedIds.length} Selected' : 'App Gallery'),
         actions: [
+          IconButton(
+            tooltip: _selectMode ? 'Cancel Selection' : 'Multi-Select',
+            icon: Icon(_selectMode ? Icons.close_rounded : Icons.checklist_rounded),
+            onPressed: () {
+              setState(() {
+                _selectMode = !_selectMode;
+                if (!_selectMode) _selectedIds.clear();
+              });
+            },
+          ),
+          if (_selectMode)
+            IconButton(
+              tooltip: 'Select All Visible',
+              icon: const Icon(Icons.select_all_rounded),
+              onPressed: () {
+                setState(() {
+                  if (_selectedIds.length == filtered.length) {
+                    _selectedIds.clear();
+                  } else {
+                    _selectedIds
+                      ..clear()
+                      ..addAll(filtered.map((e) => e.id));
+                  }
+                });
+              },
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 4),
             child: Center(
@@ -488,9 +666,16 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
                             final isPartial = it.status == 'partial';
                             final isVideo = it.type == 'video';
                             final isGif = it.type == 'gif';
+                            final isSelected = _selectedIds.contains(it.id);
                             return RepaintBoundary(
                               child: Card(
                                 clipBehavior: Clip.antiAlias,
+                                shape: isSelected
+                                    ? RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                        side: BorderSide(color: cs.primary, width: 2.5),
+                                      )
+                                    : null,
                                 child: InkWell(
                                   onTap: () => _openItem(it),
                                   onLongPress: () => _showItemDetailsMenu(it),
@@ -636,6 +821,18 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
                                                   }
                                                 },
                                               ),
+                                            if (it.type == 'video')
+                                              IconButton(
+                                                tooltip: 'Edit in Video Studio',
+                                                visualDensity: VisualDensity.compact,
+                                                icon: const Icon(Icons.movie_edit, size: 18),
+                                                onPressed: () async {
+                                                  final res = await EngineBridge.sendVaultVideoToEditor(it.id);
+                                                  if (res['ok'] == true) {
+                                                    widget.onSendVideoToEditor?.call();
+                                                  }
+                                                },
+                                              ),
                                             IconButton(
                                               tooltip: 'Move to Trash',
                                               visualDensity: VisualDensity.compact,
@@ -657,6 +854,39 @@ class GalleryVaultScreenState extends State<GalleryVaultScreen> {
                         ),
                       ),
           ),
+          if (_selectMode && _selectedIds.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHigh,
+                border: Border(top: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.4))),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: _batchExportSelected,
+                      icon: const Icon(Icons.save_alt_rounded, size: 17),
+                      label: const Text('Export'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: _batchShareZipSelected,
+                      icon: const Icon(Icons.folder_zip_rounded, size: 17),
+                      label: const Text('Share ZIP'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    tooltip: 'Move Selected to Trash',
+                    onPressed: _batchTrashSelected,
+                    icon: Icon(Icons.delete_outline_rounded, color: cs.error),
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );

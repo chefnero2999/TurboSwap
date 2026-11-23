@@ -208,15 +208,43 @@ object AudioMixerEngine {
         endUs: Long,
         targetDurationUs: Long,
         opts: AudioMixOptions,
-        outAudioMp4: File
+        outAudioMp4: File,
+        extraClips: List<Triple<Uri, Long, Long>> = emptyList()
     ): Boolean {
-        val orig = if (opts.originalVolume > 0.01f) decodeToMono44100(context, videoUri, startUs, endUs) else null
+        val rate = 44100
+        var orig = if (opts.originalVolume > 0.01f) decodeToMono44100(context, videoUri, startUs, endUs) else null
+        if (opts.originalVolume > 0.01f && extraClips.isNotEmpty()) {
+            val combined = ArrayList<Short>(44100 * 15)
+            val mainDurSamples = (((endUs - startUs).coerceAtLeast(0L) / 1_000_000.0) * rate).toInt()
+            if (orig != null && orig.samples.isNotEmpty()) {
+                for (s in orig.samples) combined.add(s)
+                if (orig.samples.size < mainDurSamples) {
+                    repeat(mainDurSamples - orig.samples.size) { combined.add(0) }
+                }
+            } else {
+                repeat(mainDurSamples) { combined.add(0) }
+            }
+            for ((clipUri, cStart, cEnd) in extraClips) {
+                val cPcm = decodeToMono44100(context, clipUri, cStart, cEnd)
+                val cDurSamples = (((cEnd - cStart).coerceAtLeast(0L) / 1_000_000.0) * rate).toInt()
+                if (cPcm != null && cPcm.samples.isNotEmpty()) {
+                    for (s in cPcm.samples) combined.add(s)
+                    if (cPcm.samples.size < cDurSamples) {
+                        repeat(cDurSamples - cPcm.samples.size) { combined.add(0) }
+                    }
+                } else {
+                    repeat(cDurSamples) { combined.add(0) }
+                }
+            }
+            if (combined.isNotEmpty()) {
+                orig = PcmData(combined.toShortArray(), rate, 1)
+            }
+        }
         val bgm = opts.bgmUri?.let {
             try { decodeToMono44100(context, Uri.parse(it), 0L, 0L) } catch (_: Throwable) { null }
         }
         if (orig == null && bgm == null) return false
 
-        val rate = 44100
         val outLen = ((targetDurationUs / 1_000_000.0) * rate).toInt().coerceAtLeast(1024)
         val mixed = ShortArray(outLen)
 

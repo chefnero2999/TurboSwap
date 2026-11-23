@@ -168,4 +168,10 @@ object NativeEngine {
         rotationDegrees: Int,
         outBmp: Bitmap
     ): Boolean
+
+    external fun nativeBlurBystanderFaces(
+        bmp: Bitmap,
+        boxesXyxy: FloatArray,
+        count: Int
+    ): Boolean
 }

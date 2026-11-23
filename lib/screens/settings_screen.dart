@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/engine_bridge.dart';
 import '../theme/app_theme.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   final AppSettingsModel settings;
   final ModelsSnapshot models;
   final Color? dynamicSeed;
@@ -20,6 +20,26 @@ class SettingsScreen extends StatelessWidget {
     required this.onRefreshModels,
   });
 
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  bool _matches(String keywords) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return keywords.toLowerCase().contains(q);
+  }
+
   String _fmtBytes(int bytes) {
     if (bytes <= 0) return '0 MB';
     return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
@@ -30,7 +50,7 @@ class SettingsScreen extends StatelessWidget {
     final res = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(settings.vaultPinSet ? 'Update or Remove Vault PIN' : 'Set Vault PIN'),
+        title: Text(widget.settings.vaultPinSet ? 'Update or Remove Vault PIN' : 'Set Vault PIN'),
         content: TextField(
           controller: ctrl,
           keyboardType: TextInputType.number,
@@ -43,7 +63,7 @@ class SettingsScreen extends StatelessWidget {
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          if (settings.vaultPinSet)
+          if (widget.settings.vaultPinSet)
             TextButton(
               onPressed: () => Navigator.pop(ctx, ''),
               child: const Text('Disable PIN'),
@@ -62,7 +82,7 @@ class SettingsScreen extends StatelessWidget {
       return;
     }
     await EngineBridge.setVaultPin(res);
-    await onUpdateSettings({});
+    await widget.onUpdateSettings({});
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(res.isEmpty ? 'Vault PIN removed' : 'Vault PIN updated')),
@@ -72,15 +92,64 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final settings = widget.settings;
+    final models = widget.models;
+    final dynamicSeed = widget.dynamicSeed;
+    final onUpdateSettings = widget.onUpdateSettings;
+    final onOpenOnboarding = widget.onOpenOnboarding;
+    final onRefreshModels = widget.onRefreshModels;
     final cs = Theme.of(context).colorScheme;
     final isDark = settings.themeMode != 'light';
+
+    final showPower = _matches('power thermal eco balanced max turbo ort cache nnapi big core pinning battery wifi download');
+    final showAppearance = _matches('appearance theme mode dark light obsidian accent color material you palette');
+    final showFonts = _matches('typography font family plus jakarta poppins space grotesk outfit inter');
+    final showPipeline = _matches('neural pipeline performance swapper masker restorer hififace hyperswap simswap xseg bisenet gfpgan gpen threads preview resolution');
+    final showCodecs = _matches('photo video export codec png jpeg quality h264 hevc h265 bitrate mbps');
+    final showStudioDefaults = _matches('default studio parameters anti mosaic identity blend skin color match 3d relight feather hd restore mask expand gaze eye preserve occlusion');
+    final showVideoDefaults = _matches('video engine defaults adaptive neural turbo 3d keyframe interval resolution fps cap live preview metrics face recognition partial auto ducking bgm blurred pad');
+    final showVaultSecurity = _matches('vault privacy security pin passcode biometric fingerprint device lock');
+    final showStorage = _matches('storage setup preview cache clear app gallery purge onboarding walkthrough');
+    final anyMatch = showPower || showAppearance || showFonts || showPipeline || showCodecs || showStudioDefaults || showVideoDefaults || showVaultSecurity || showStorage;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
         children: [
+          TextField(
+            controller: _searchCtrl,
+            onChanged: (v) => setState(() => _query = v),
+            decoration: InputDecoration(
+              hintText: 'Search settings (e.g. PIN, HEVC, NNAPI, Feather, Font)...',
+              prefixIcon: const Icon(Icons.search_rounded, size: 20),
+              suffixIcon: _query.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 18),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _query = '');
+                      },
+                    )
+                  : null,
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+          ),
+          const SizedBox(height: 14),
+          if (!anyMatch)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40),
+              child: Center(
+                child: Text(
+                  'No settings match "$_query"',
+                  style: TextStyle(color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
           // 1. Power & Thermal Profile (v0.13.0)
+          if (showPower) ...[
           _SectionTitle(title: 'Power & Thermal Profile', icon: Icons.bolt_rounded),
           const SizedBox(height: 8),
           Card(
@@ -155,8 +224,10 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          ],
 
           // 2. Appearance: Theme & Accents
+          if (showAppearance) ...[
           _SectionTitle(title: 'Appearance & Theme', icon: Icons.palette_rounded),
           const SizedBox(height: 8),
           Card(
@@ -194,7 +265,7 @@ class SettingsScreen extends StatelessWidget {
                     spacing: 10,
                     runSpacing: 10,
                     children: AppTheme.accents.map((acc) {
-                      final color = (acc.id == 'dynamic' && dynamicSeed != null) ? dynamicSeed! : acc.color;
+                      final color = (acc.id == 'dynamic' && dynamicSeed != null) ? dynamicSeed : acc.color;
                       final selected = settings.accentId == acc.id;
                       return GestureDetector(
                         onTap: () => onUpdateSettings({'accentId': acc.id}),
@@ -238,8 +309,10 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          ],
 
           // 3. App-Wide Typography
+          if (showFonts) ...[
           _SectionTitle(title: 'Typography (Offline Bundled Fonts)', icon: Icons.font_download_rounded),
           const SizedBox(height: 8),
           Card(
@@ -269,8 +342,10 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          ],
 
           // 4. Neural Pipeline & Performance
+          if (showPipeline) ...[
           _SectionTitle(title: 'Neural Pipeline & Performance', icon: Icons.tune_rounded),
           const SizedBox(height: 8),
           Card(
@@ -349,8 +424,10 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          ],
 
           // 5. Export Format & Video Codec
+          if (showCodecs) ...[
           _SectionTitle(title: 'Photo & Video Export Codecs', icon: Icons.save_alt_rounded),
           const SizedBox(height: 8),
           Card(
@@ -425,8 +502,10 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          ],
 
           // 6. Default Studio Tuning
+          if (showStudioDefaults) ...[
           _SectionTitle(title: 'Default Studio Parameters', icon: Icons.display_settings_rounded),
           const SizedBox(height: 8),
           Card(
@@ -522,8 +601,10 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          ],
 
           // 7. Video Engine Defaults
+          if (showVideoDefaults) ...[
           _SectionTitle(title: 'Video Engine Defaults', icon: Icons.movie_creation_rounded),
           const SizedBox(height: 8),
           Card(
@@ -616,8 +697,10 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          ],
 
           // 8. Vault Privacy & Security (v0.13.0)
+          if (showVaultSecurity) ...[
           _SectionTitle(title: 'Vault Privacy & Security', icon: Icons.security_rounded),
           const SizedBox(height: 8),
           Card(
@@ -644,8 +727,10 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
+          ],
 
           // 9. Storage & Setup
+          if (showStorage) ...[
           _SectionTitle(title: 'Storage & Setup', icon: Icons.cleaning_services_rounded),
           const SizedBox(height: 8),
           Card(
@@ -696,6 +781,7 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
+          ],
         ],
       ),
     );

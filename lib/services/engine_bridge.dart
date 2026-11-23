@@ -48,6 +48,7 @@ class AppSettingsModel {
   final bool defaultAudioDucking;
   final bool defaultBlurredPad;
   final String studioLastFilter;
+  final String studioRecipesJson;
 
   const AppSettingsModel({
     this.themeMode = 'dark',
@@ -96,6 +97,7 @@ class AppSettingsModel {
     this.defaultAudioDucking = true,
     this.defaultBlurredPad = true,
     this.studioLastFilter = 'none',
+    this.studioRecipesJson = '[]',
   });
 
   factory AppSettingsModel.fromMap(Map<dynamic, dynamic> m) {
@@ -146,6 +148,7 @@ class AppSettingsModel {
       defaultAudioDucking: m['defaultAudioDucking'] != false,
       defaultBlurredPad: m['defaultBlurredPad'] != false,
       studioLastFilter: m['studioLastFilter']?.toString() ?? 'none',
+      studioRecipesJson: m['studioRecipesJson']?.toString() ?? '[]',
     );
   }
 }
@@ -791,6 +794,43 @@ class EngineBridge {
     return StudioSnapshot.fromMap(m ?? const {});
   }
 
+  static Future<StudioSnapshot> undoClearTarget() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('undoClearTarget');
+    return StudioSnapshot.fromMap(m ?? const {});
+  }
+
+  static Future<Map<dynamic, dynamic>> generate3UpSwapperGrid({
+    required bool hdRestore,
+    required bool keepOcclusion,
+    required double identityBlend,
+    required double skinMatch,
+    required double relight,
+    required double feather,
+    required double antiMosaic,
+    required double restoreStrength,
+    double maskExpand = 0.0,
+    double gazePreserve = 0.0,
+    int? targetIndex,
+  }) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'generate3UpSwapperGrid',
+      {
+        'hdRestore': hdRestore,
+        'keepOcclusion': keepOcclusion,
+        'identityBlend': identityBlend,
+        'skinMatch': skinMatch,
+        'relight': relight,
+        'feather': feather,
+        'antiMosaic': antiMosaic,
+        'restoreStrength': restoreStrength,
+        'maskExpand': maskExpand,
+        'gazePreserve': gazePreserve,
+        if (targetIndex != null) 'targetIndex': targetIndex,
+      },
+    );
+    return m ?? const {'ok': false};
+  }
+
   static Future<StudioSnapshot> selectTargetIndex(int index) async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
       'selectTargetIndex',
@@ -1067,6 +1107,11 @@ class EngineBridge {
     return m ?? const {};
   }
 
+  static Future<Map<dynamic, dynamic>> undoClearVideo() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('undoClearVideo');
+    return m ?? const {};
+  }
+
   static Future<Map<dynamic, dynamic>> addExtraVideoClip() async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('addExtraVideoClip');
     return m ?? const {'cancelled': true};
@@ -1182,6 +1227,10 @@ class EngineBridge {
     String captionText = '',
     String captionPosition = 'bottom',
     bool watermarkEnabled = false,
+    bool privacyBlurBystanders = false,
+    bool portraitBokeh = false,
+    double bokehStrength = 0.65,
+    bool identityReLock = true,
     double origAudioVol = 1.0,
     String? bgmUri,
     double bgmVol = 0.35,
@@ -1241,6 +1290,10 @@ class EngineBridge {
         'captionText': captionText,
         'captionPosition': captionPosition,
         'watermarkEnabled': watermarkEnabled,
+        'privacyBlurBystanders': privacyBlurBystanders,
+        'portraitBokeh': portraitBokeh,
+        'bokehStrength': bokehStrength,
+        'identityReLock': identityReLock,
         'origAudioVol': origAudioVol,
         if (bgmUri != null) 'bgmUri': bgmUri,
         'bgmVol': bgmVol,
@@ -1355,6 +1408,16 @@ class EngineBridge {
       return StudioSnapshot.fromMap(m!['snapshot'] as Map);
     }
     return null;
+  }
+
+  static Future<Map<dynamic, dynamic>> sendVaultVideoToEditor(String id) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('sendVaultVideoToEditor', {'id': id});
+    return m ?? const {'ok': false};
+  }
+
+  static Future<Map<dynamic, dynamic>> exportVaultZip(List<String> ids) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('exportVaultZip', {'ids': ids});
+    return m ?? const {'ok': false};
   }
 
   // --- Studio Upgrades: Enhance-Only, Personas, Group Face Assignment & Share ---

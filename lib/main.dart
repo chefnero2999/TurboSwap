@@ -24,7 +24,7 @@ class TurboSwapApp extends StatefulWidget {
 }
 
 class _TurboSwapAppState extends State<TurboSwapApp>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with WidgetsBindingObserver {
   AppSettingsModel _settings = const AppSettingsModel();
   Color? _dynamicSeed;
 
@@ -41,12 +41,9 @@ class _TurboSwapAppState extends State<TurboSwapApp>
   bool _loading = true;
   bool _showOnboarding = false;
   int _tabIndex = 0;
+  bool _tabSwipeLocked = false;
+  late final PageController _pageCtrl = PageController(initialPage: 0);
 
-  late final AnimationController _tabAnim = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 165),
-    value: 1.0,
-  );
   final GlobalKey<GalleryVaultScreenState> _galleryKey = GlobalKey<GalleryVaultScreenState>();
   final GlobalKey<VideoSwapScreenState> _videoKey = GlobalKey<VideoSwapScreenState>();
   StreamSubscription<Map<dynamic, dynamic>>? _eventSub;
@@ -75,8 +72,10 @@ class _TurboSwapAppState extends State<TurboSwapApp>
         _studio = StudioSnapshot.fromMap(pending['studio'] as Map);
         _tabIndex = 0;
       });
+      if (_pageCtrl.hasClients) _pageCtrl.jumpToPage(0);
     } else if (sharedType == 'video') {
       setState(() => _tabIndex = 1);
+      if (_pageCtrl.hasClients) _pageCtrl.jumpToPage(1);
       _videoKey.currentState?.refresh();
     } else if (tab != null && tab >= 0 && tab <= 5) {
       _switchTab(tab);
@@ -145,23 +144,36 @@ class _TurboSwapAppState extends State<TurboSwapApp>
       _showOnboarding = false;
       _tabIndex = openTab;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_pageCtrl.hasClients) _pageCtrl.jumpToPage(openTab);
+    });
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _eventSub?.cancel();
-    _tabAnim.dispose();
+    _pageCtrl.dispose();
     super.dispose();
+  }
+
+  void _onTabSideEffects(int idx) {
+    if (idx == 2) _galleryKey.currentState?.refresh();
+    if (idx == 3 || idx == 4) _refreshModels();
   }
 
   void _switchTab(int idx) {
     if (idx == _tabIndex) return;
     HapticFeedback.selectionClick();
     setState(() => _tabIndex = idx);
-    _tabAnim.forward(from: 0.0);
-    if (idx == 2) _galleryKey.currentState?.refresh();
-    if (idx == 3 || idx == 4) _refreshModels();
+    if (_pageCtrl.hasClients) {
+      _pageCtrl.animateToPage(
+        idx,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    }
+    _onTabSideEffects(idx);
   }
 
   @override
@@ -221,72 +233,92 @@ class _TurboSwapAppState extends State<TurboSwapApp>
       );
     } else {
       final pages = [
-        StudioScreen(
-          settings: _settings,
-          studio: _studio,
-          capabilities: _capabilities,
-          coreModelsReady: _models.coreReady,
-          onStudioChanged: (snap) => setState(() => _studio = snap),
-          onOpenModelsHub: () => _switchTab(3),
-          onVaultUpdated: () => _galleryKey.currentState?.refresh(),
+        _KeepAlivePage(
+          child: StudioScreen(
+            settings: _settings,
+            studio: _studio,
+            capabilities: _capabilities,
+            coreModelsReady: _models.coreReady,
+            onStudioChanged: (snap) => setState(() => _studio = snap),
+            onOpenModelsHub: () => _switchTab(3),
+            onVaultUpdated: () => _galleryKey.currentState?.refresh(),
+            onUpdateSettings: _updateSettings,
+            onTabSwipeLockChanged: (locked) {
+              if (_tabSwipeLocked != locked) setState(() => _tabSwipeLocked = locked);
+            },
+          ),
         ),
-        VideoSwapScreen(
-          key: _videoKey,
-          settings: _settings,
-          studio: _studio,
-          coreModelsReady: _models.coreReady,
-          onOpenGallery: () {
-            _galleryKey.currentState?.refresh();
-            _switchTab(2);
-          },
-          onVaultUpdated: () => _galleryKey.currentState?.refresh(),
-          onSendFrameToStudio: (snap) {
-            setState(() => _studio = snap);
-            _switchTab(0);
-          },
+        _KeepAlivePage(
+          child: VideoSwapScreen(
+            key: _videoKey,
+            settings: _settings,
+            studio: _studio,
+            coreModelsReady: _models.coreReady,
+            onOpenGallery: () {
+              _galleryKey.currentState?.refresh();
+              _switchTab(2);
+            },
+            onVaultUpdated: () => _galleryKey.currentState?.refresh(),
+            onSendFrameToStudio: (snap) {
+              setState(() => _studio = snap);
+              _switchTab(0);
+            },
+            onTabSwipeLockChanged: (locked) {
+              if (_tabSwipeLocked != locked) setState(() => _tabSwipeLocked = locked);
+            },
+          ),
         ),
-        GalleryVaultScreen(
-          key: _galleryKey,
-          settings: _settings,
-          onUpdateSettings: _updateSettings,
-          onSendPhotoToStudio: (snap) {
-            setState(() => _studio = snap);
-            _switchTab(0);
-          },
-          onJumpToStudio: () => _switchTab(0),
+        _KeepAlivePage(
+          child: GalleryVaultScreen(
+            key: _galleryKey,
+            settings: _settings,
+            onUpdateSettings: _updateSettings,
+            onSendPhotoToStudio: (snap) {
+              setState(() => _studio = snap);
+              _switchTab(0);
+            },
+            onSendVideoToEditor: () {
+              _videoKey.currentState?.refresh();
+              _switchTab(1);
+            },
+            onJumpToStudio: () => _switchTab(0),
+          ),
         ),
-        ModelsHubScreen(
-          snapshot: _models,
-          settings: _settings,
-          onRefresh: _refreshModels,
-          onUpdateSettings: _updateSettings,
+        _KeepAlivePage(
+          child: ModelsHubScreen(
+            snapshot: _models,
+            settings: _settings,
+            onRefresh: _refreshModels,
+            onUpdateSettings: _updateSettings,
+          ),
         ),
-        SettingsScreen(
-          settings: _settings,
-          models: _models,
-          dynamicSeed: _dynamicSeed,
-          onUpdateSettings: _updateSettings,
-          onOpenOnboarding: () => setState(() => _showOnboarding = true),
-          onRefreshModels: _refreshModels,
+        _KeepAlivePage(
+          child: SettingsScreen(
+            settings: _settings,
+            models: _models,
+            dynamicSeed: _dynamicSeed,
+            onUpdateSettings: _updateSettings,
+            onOpenOnboarding: () => setState(() => _showOnboarding = true),
+            onRefreshModels: _refreshModels,
+          ),
         ),
-        const AboutScreen(),
+        const _KeepAlivePage(child: AboutScreen()),
       ];
 
-      final curvedTab = CurvedAnimation(parent: _tabAnim, curve: Curves.easeOutCubic);
-
       home = Scaffold(
-        body: FadeTransition(
-          opacity: Tween<double>(begin: 0.72, end: 1.0).animate(curvedTab),
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0.0, 0.01),
-              end: Offset.zero,
-            ).animate(curvedTab),
-            child: IndexedStack(
-              index: _tabIndex,
-              children: pages,
-            ),
-          ),
+        body: PageView(
+          controller: _pageCtrl,
+          physics: _tabSwipeLocked
+              ? const NeverScrollableScrollPhysics()
+              : const BouncingScrollPhysics(),
+          onPageChanged: (idx) {
+            if (_tabIndex != idx) {
+              HapticFeedback.selectionClick();
+              setState(() => _tabIndex = idx);
+              _onTabSideEffects(idx);
+            }
+          },
+          children: pages,
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _tabIndex,
@@ -340,5 +372,25 @@ class _TurboSwapAppState extends State<TurboSwapApp>
       theme: theme,
       home: home,
     );
+  }
+}
+
+class _KeepAlivePage extends StatefulWidget {
+  final Widget child;
+  const _KeepAlivePage({required this.child});
+
+  @override
+  State<_KeepAlivePage> createState() => _KeepAlivePageState();
+}
+
+class _KeepAlivePageState extends State<_KeepAlivePage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

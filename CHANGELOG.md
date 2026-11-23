@@ -10,6 +10,12 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [0.15.0] - Build 19 — 2026-11-22 (Darkroom Studio FX, Inline Video Player, Bystander Privacy & Swipeable Tabs)
+### What's New
+- **Photo Studio Darkroom & Polish:** Aligned Pro Color Grade & Film FX indices (`Clarity`, `Vignette`, `Film Grain`), added **Specular De-Shine** (`p[13]`) and C++ **Neck & Chest Tone Bridge** (`p[23]`), upgraded the **Touch-Up Brush** to continuous drag painting with a live preview ring, added **3-Up Swapper Comparison Grid**, a **Visual History Strip**, **Saved Studio Recipes**, and a 5-second **Undo Clear** SnackBar.
+- **Video Studio Pro Upgrades:** Added hardware **Inline Trimmed-Loop Video Player** (`PlatformView`), C++ **Privacy Blur Bystanders** (`nativeBlurBystanderFaces`), **Portrait Bokeh** background blur, **ArcFace Drift Re-Lock**, stitched audio concat in `AudioMixerEngine`, and 5-second **Undo Clear**.
+- **Vault, Navigation & Settings:** Added **Swipe Left/Right Tab Navigation** (automatically locked during Brush, Rescue, and Split gestures), Vault **Multi-Select** batch export & **Share ZIP**, inline Vault video player with one-tap **Edit in Video Studio**, and **Instant Settings Search**.
+
 ## [0.14.0] - Build 18 — 2026-11-22 (Video Pro Playback, Captions, Multi-Clip Stitcher, Studio Brush Fix & Zero-Warning Clean Build)
 ### What's New
 - **Video Pro Playback, Captions & Watermark:** Added **Reverse** and **Boomerang** ping-pong export modes, customizable video **Text/Caption Overlay** (`Top` / `Center` / `Bottom` pill styling), and an optional corner **TurboSwap Watermark** toggle.

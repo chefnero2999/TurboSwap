@@ -119,6 +119,9 @@ object SwapController {
     @Volatile var lastOptions: GenerateOptions = GenerateOptions()
     @Volatile var lastHardwareReport: HardwareReport? = null
 
+    private var clearedTargetsBackup: List<TargetSlot> = emptyList()
+    private var clearedActiveIdxBackup: Int = 0
+
     private var seqCounter = 0L
     private fun nextId(prefix: String): String = "${prefix}_${++seqCounter}_${System.currentTimeMillis()}"
 
@@ -950,13 +953,139 @@ object SwapController {
 
     fun clearTarget(context: Context, index: Int): Map<String, Any?> {
         if (index < 0) {
+            if (targetItems.isNotEmpty()) {
+                clearedTargetsBackup = targetItems.toList()
+                clearedActiveIdxBackup = activeTargetIndex
+            }
             targetItems.clear()
             activeTargetIndex = 0
         } else if (index in targetItems.indices) {
+            clearedTargetsBackup = targetItems.toList()
+            clearedActiveIdxBackup = activeTargetIndex
             targetItems.removeAt(index)
             activeTargetIndex = activeTargetIndex.coerceIn(0, (targetItems.size - 1).coerceAtLeast(0))
         }
         return getStudioSnapshot()
+    }
+
+    fun undoClearTarget(): Map<String, Any?> {
+        if (clearedTargetsBackup.isNotEmpty()) {
+            targetItems.clear()
+            targetItems.addAll(clearedTargetsBackup)
+            activeTargetIndex = clearedActiveIdxBackup.coerceIn(0, (targetItems.size - 1).coerceAtLeast(0))
+            clearedTargetsBackup = emptyList()
+        }
+        return getStudioSnapshot()
+    }
+
+    suspend fun generate3UpSwapperGrid(
+        context: Context,
+        options: GenerateOptions,
+        targetIndex: Int = activeTargetIndex
+    ): Map<String, Any?> = withContext(Dispatchers.Default) {
+        val slot = targetItems.getOrNull(targetIndex)
+            ?: return@withContext mapOf("ok" to false, "error" to "Pick a Target photo first")
+        if (!prepareFusedSourceInternal(null, context)) {
+            return@withContext mapOf("ok" to false, "error" to "Add at least 1 Source photo first")
+        }
+        val settings = AppSettings.load(context)
+        val effMasker = NeuralFaceEngine.effectiveModelId(settings, isVideo = false, kind = "masker")
+        val effRestorer = NeuralFaceEngine.effectiveModelId(settings, isVideo = false, kind = "restorer")
+
+        val installed = listOf("hififace", "hyperswap_1a", "simswap_256")
+            .filter { ModelHubManager.resolveInstalledFile(context, it) != null }
+        val candidates = (installed + listOf("geometric_3d")).distinct().take(3)
+        val panelBmps = mutableListOf<Bitmap>()
+        val panelLabels = mutableListOf<String>()
+        val panelPaths = mutableListOf<String>()
+        val panelTimes = mutableListOf<Double>()
+
+        val kps = slot.kps5
+        for (modelId in candidates) {
+            val t0 = System.nanoTime()
+            val outBmp = slot.bitmap.copy(Bitmap.Config.ARGB_8888, true)
+            var label = modelId
+            var ok = false
+            if (modelId != "geometric_3d" && NeuralFaceEngine.isReady && kps != null) {
+                val patch = NeuralFaceEngine.runSwapPatch(
+                    dstBmp = slot.bitmap,
+                    dstKps5 = kps,
+                    identityBlend = options.identityBlend,
+                    useOcclusionMask = options.keepOcclusion,
+                    preferredSwapper = modelId,
+                    preferredMasker = effMasker
+                )
+                if (patch != null) {
+                    val br = NativeEngine.nativeBlendNeuralPatchEx(
+                        slot.bitmap, outBmp, patch.patchRgbNchw, patch.patchMask, patch.occKeepMask,
+                        patch.patchSize, patch.mats12, options.skinMatch, options.relight,
+                        if (options.hdRestore) 1.15f else 0.90f, options.feather,
+                        if (options.keepOcclusion) 0.88f else 0.25f, 0.22f,
+                        options.antiMosaic, options.maskExpand, false, 0
+                    )
+                    if (br[0] > 0.5f) {
+                        if (options.hdRestore && NeuralFaceEngine.hasRestorer) {
+                            NeuralFaceEngine.runFaceRestore(outBmp, kps, options.restoreStrength, effRestorer)
+                        }
+                        ok = true
+                        label = when (modelId) {
+                            "hififace" -> "HiFiFace 256"
+                            "hyperswap_1a" -> "HyperSwap 1A"
+                            "simswap_256" -> "SimSwap 256"
+                            else -> modelId.uppercase()
+                        }
+                    }
+                }
+            }
+            if (!ok) {
+                NativeEngine.nativePrepareTarget(
+                    slot.bitmap, slot.lmResult.packed103x3, slot.lmResult.confidence, false, null, null, 0f
+                )
+                NativeEngine.nativeGenerate(
+                    slot.bitmap, outBmp, options.skinMatch, options.relight, 1.0f, options.feather, 0.82f
+                )
+                label = "Turbo 3D"
+            }
+            val ms = (System.nanoTime() - t0) / 1_000_000.0
+            val pPath = writePreviewJpeg(context, outBmp, "3up_${modelId}_${System.currentTimeMillis()}.jpg")
+            panelBmps.add(outBmp)
+            panelLabels.add(label)
+            panelPaths.add(pPath)
+            panelTimes.add(ms)
+        }
+
+        // Compose 3-column labeled comparison sheet
+        val cellH = minOf(720, slot.bitmap.height)
+        val cellW = (slot.bitmap.width * (cellH.toFloat() / slot.bitmap.height.coerceAtLeast(1))).roundToInt().coerceAtLeast(120)
+        val pad = 8
+        val footerH = 44
+        val totalW = cellW * panelBmps.size + pad * (panelBmps.size + 1)
+        val gridBmp = Bitmap.createBitmap(totalW, cellH + footerH, Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(gridBmp)
+        c.drawColor(android.graphics.Color.parseColor("#0B0F19"))
+        val txtP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.parseColor("#00E5CC")
+            textSize = 20f
+            isFakeBoldText = true
+        }
+        for (i in panelBmps.indices) {
+            val x = pad + i * (cellW + pad)
+            val scaled = Bitmap.createScaledBitmap(panelBmps[i], cellW, cellH, true)
+            c.drawBitmap(scaled, x.toFloat(), 0f, null)
+            scaled.recycle()
+            c.drawText("${panelLabels[i]} · ${panelTimes[i].roundToInt()}ms", x + 10f, cellH + 30f, txtP)
+        }
+        val gridPath = writePreviewJpeg(context, gridBmp, "3up_grid_${System.currentTimeMillis()}.jpg")
+        gridBmp.recycle()
+        panelBmps.forEach { it.recycle() }
+
+        mapOf(
+            "ok" to true,
+            "gridPath" to gridPath,
+            "panelPaths" to panelPaths,
+            "panelLabels" to panelLabels,
+            "panelTimesMs" to panelTimes
+        )
     }
 
     suspend fun autoCrossSwapFaces(
