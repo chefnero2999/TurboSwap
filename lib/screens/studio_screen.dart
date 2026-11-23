@@ -902,14 +902,38 @@ class _StudioScreenState extends State<StudioScreen> {
     });
   }
 
+  Offset _mapViewportToImageNorm(Offset localPos, Size boxSize) {
+    final inv = Matrix4.tryInvert(_zoomCtrl.value);
+    final scenePos = inv != null ? MatrixUtils.transformPoint(inv, localPos) : localPos;
+    final target = widget.studio.activeTarget;
+    final imgW = target?.width.toDouble() ?? 0.0;
+    final imgH = target?.height.toDouble() ?? 0.0;
+    if (imgW > 0 && imgH > 0) {
+      final scale = (boxSize.width / imgW < boxSize.height / imgH)
+          ? boxSize.width / imgW
+          : boxSize.height / imgH;
+      final drawW = imgW * scale;
+      final drawH = imgH * scale;
+      final offX = (boxSize.width - drawW) * 0.5;
+      final offY = (boxSize.height - drawH) * 0.5;
+      return Offset(
+        ((scenePos.dx - offX) / drawW).clamp(0.0, 1.0),
+        ((scenePos.dy - offY) / drawH).clamp(0.0, 1.0),
+      );
+    }
+    return Offset(
+      (scenePos.dx / boxSize.width).clamp(0.0, 1.0),
+      (scenePos.dy / boxSize.height).clamp(0.0, 1.0),
+    );
+  }
+
   Future<void> _handleBrushTap(Offset localPos, Size boxSize) async {
     if (!_brushMode || _busy || boxSize.width <= 0 || boxSize.height <= 0) return;
-    final cxNorm = (localPos.dx / boxSize.width).clamp(0.0, 1.0);
-    final cyNorm = (localPos.dy / boxSize.height).clamp(0.0, 1.0);
+    final norm = _mapViewportToImageNorm(localPos, boxSize);
     final activeIdx = widget.studio.activeTargetIndex;
     final res = await EngineBridge.applyStudioBrushStroke(
-      cxNorm: cxNorm,
-      cyNorm: cyNorm,
+      cxNorm: norm.dx,
+      cyNorm: norm.dy,
       radiusPx: _brushRadius,
       mode: _brushType,
       strength: 0.85,
@@ -929,10 +953,7 @@ class _StudioScreenState extends State<StudioScreen> {
 
   Future<void> _handleRescueTap(Offset localPos, Size boxSize) async {
     if (!_rescueMode || boxSize.width <= 0 || boxSize.height <= 0) return;
-    final norm = Offset(
-      (localPos.dx / boxSize.width).clamp(0.0, 1.0),
-      (localPos.dy / boxSize.height).clamp(0.0, 1.0),
-    );
+    final norm = _mapViewportToImageNorm(localPos, boxSize);
     setState(() => _rescuePts.add(norm));
     if (_rescuePts.length == 3) {
       final pts6 = <double>[

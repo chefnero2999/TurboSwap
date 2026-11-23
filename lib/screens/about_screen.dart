@@ -67,7 +67,7 @@ class _AboutScreenState extends State<AboutScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'v${_info['versionName'] ?? '0.13.0'} · Build ${_info['versionCode'] ?? 17}',
+                                    'v${_info['versionName'] ?? '0.14.0'} · Build ${_info['versionCode'] ?? 18}',
                                     style: TextStyle(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w700,

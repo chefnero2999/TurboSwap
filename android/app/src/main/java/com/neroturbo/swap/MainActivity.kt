@@ -50,6 +50,7 @@ class MainActivity : FlutterActivity() {
         private const val REQ_PICK_VIDEO = 7003
         private const val REQ_PICK_AUDIO = 7004
         private const val REQ_PICK_TSVAULT = 7005
+        private const val REQ_PICK_EXTRA_VIDEO = 7006
     }
 
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -61,6 +62,7 @@ class MainActivity : FlutterActivity() {
     private var pendingOnnxResult: MethodChannel.Result? = null
     private var pendingOnnxSlotId: String? = null
     private var pendingVideoResult: MethodChannel.Result? = null
+    private var pendingExtraVideoResult: MethodChannel.Result? = null
     private var pendingAudioResult: MethodChannel.Result? = null
     private var pendingVaultImportResult: MethodChannel.Result? = null
     private var pendingVaultImportPass: String = ""
@@ -200,7 +202,9 @@ class MainActivity : FlutterActivity() {
                 "getSettings" -> result.success(AppSettings.load(applicationContext).toMap())
 
                 "updateSettings" -> {
-                    val patch = call.arguments as? Map<String, Any?> ?: emptyMap()
+                    val patch = (call.arguments as? Map<*, *>)?.entries
+                        ?.mapNotNull { (k, v) -> (k as? String)?.let { it to v } }
+                        ?.toMap() ?: emptyMap()
                     result.success(AppSettings.update(applicationContext, patch).toMap())
                 }
 
@@ -465,6 +469,22 @@ class MainActivity : FlutterActivity() {
                     }, REQ_PICK_VIDEO)
                 }
 
+                "addExtraVideoClip" -> {
+                    if (pendingExtraVideoResult != null) { result.error("BUSY", "Video picker already open", null); return@setMethodCallHandler }
+                    pendingExtraVideoResult = result
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE); type = "video/*"
+                    }, REQ_PICK_EXTRA_VIDEO)
+                }
+
+                "clearExtraVideoClips" -> result.success(VideoSwapEngine.clearExtraClips())
+
+                "sendVideoFrameToStudio" -> {
+                    val ms = (call.argument<Number>("timeMs") ?: 0).toLong()
+                    uiScope.launch { result.success(VideoSwapEngine.sendFrameToStudio(applicationContext, ms)) }
+                }
+
                 "pickBgmAudio" -> {
                     if (pendingAudioResult != null) { result.error("BUSY", "Audio picker already open", null); return@setMethodCallHandler }
                     pendingAudioResult = result
@@ -546,6 +566,10 @@ class MainActivity : FlutterActivity() {
                         halation = (call.argument<Double>("halation") ?: 0.0).toFloat(),
                         glitchFx = (call.argument<Double>("glitchFx") ?: 0.0).toFloat(),
                         kenBurnsZoom = (call.argument<Double>("kenBurnsZoom") ?: 0.0).toFloat(),
+                        playbackMode = call.argument<String>("playbackMode") ?: "normal",
+                        captionText = call.argument<String>("captionText") ?: "",
+                        captionPosition = call.argument<String>("captionPosition") ?: "bottom",
+                        watermarkEnabled = call.argument<Boolean>("watermarkEnabled") ?: false,
                         audioMix = AudioMixOptions(
                             originalVolume = (call.argument<Double>("origAudioVol") ?: 1.0).toFloat(),
                             bgmUri = call.argument<String>("bgmUri"),
@@ -902,6 +926,22 @@ class MainActivity : FlutterActivity() {
                     res.success(out + mapOf("cancelled" to false))
                 } catch (t: Throwable) {
                     res.success(mapOf("cancelled" to false, "ready" to false, "error" to (t.message ?: "Video read error")))
+                }
+            }
+            return
+        }
+
+        if (requestCode == REQ_PICK_EXTRA_VIDEO) {
+            val res = pendingExtraVideoResult ?: return
+            pendingExtraVideoResult = null
+            val uri: Uri? = if (resultCode == Activity.RESULT_OK) data?.data else null
+            if (uri == null) { res.success(mapOf("cancelled" to true)); return }
+            uiScope.launch {
+                try {
+                    val out = VideoSwapEngine.addExtraClip(applicationContext, uri)
+                    res.success(out + mapOf("cancelled" to false))
+                } catch (t: Throwable) {
+                    res.success(mapOf("cancelled" to false, "ready" to false, "error" to (t.message ?: "Clip read error")))
                 }
             }
             return

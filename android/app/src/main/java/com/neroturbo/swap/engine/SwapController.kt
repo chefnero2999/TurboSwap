@@ -882,18 +882,12 @@ object SwapController {
             ?: return@withContext mapOf("ok" to false, "error" to "No active target")
         val settings = AppSettings.load(context)
 
-        var exportBmp: Bitmap? = null
-        // If user is viewing an undo/redo history snapshot, check if it differs from slot.resultPath
-        if (!overrideResultPath.isNullOrBlank() && overrideResultPath != slot.resultPath) {
+        val resolvedExportBmp: Bitmap = (if (!overrideResultPath.isNullOrBlank() && overrideResultPath != slot.resultPath) {
             val f = File(overrideResultPath)
-            if (f.exists()) {
-                exportBmp = android.graphics.BitmapFactory.decodeFile(f.absolutePath)
-            }
-        }
-        if (exportBmp == null) {
-            val previewBmp = slot.resultBitmap
+            if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.absolutePath) else null
+        } else null) ?: run {
+            var bmp = slot.resultBitmap
                 ?: return@withContext mapOf("ok" to false, "error" to "Generate a swap first")
-            exportBmp = previewBmp
 
             val fullDst = decodeBitmap(context, slot.uri, MAX_EXPORT_SIDE)
             if (fullDst.width > slot.bitmap.width || fullDst.height > slot.bitmap.height) {
@@ -910,13 +904,13 @@ object SwapController {
                 }
                 if (scaledFaceKps.isNotEmpty() && NeuralFaceEngine.isReady) {
                     val (fullOut, _) = runSwapOnTargetBitmap(fullDst, scaledFaceKps, lastOptions, settings, 0f)
-                    if (fullOut != null) exportBmp = fullOut
+                    if (fullOut != null) bmp = fullOut
                 }
             }
+            bmp
         }
 
-        var finalBmp = exportBmp
-            ?: return@withContext mapOf("ok" to false, "error" to "Failed to load export bitmap")
+        var finalBmp: Bitmap = resolvedExportBmp
 
         if (lastOptions.upscale4x && NeuralFaceEngine.hasUpscaler) {
             NeuralFaceEngine.runSpanUpscale(finalBmp)?.let { finalBmp = it }

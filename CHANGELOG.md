@@ -10,6 +10,12 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [0.14.0] - Build 18 — 2026-11-22 (Video Pro Playback, Captions, Multi-Clip Stitcher, Studio Brush Fix & Zero-Warning Clean Build)
+### What's New
+- **Video Pro Playback, Captions & Watermark:** Added **Reverse** and **Boomerang** ping-pong export modes, customizable video **Text/Caption Overlay** (`Top` / `Center` / `Bottom` pill styling), and an optional corner **TurboSwap Watermark** toggle.
+- **Multi-Clip Stitcher, Frame Stepper & Studio Bridge:** Added sequential **Multi-Clip Stitcher** (`+ Add Clip` to append extra clips onto your export), frame-by-frame timeline stepper (`◀ 1f` / `1f ▶`), and one-tap **Frame → Studio** extraction to send any video frame directly into Photo Studio.
+- **Fixes & Memory Optimization:** Fixed Video cut-out segment logic so marked cut segments are cleanly excluded rather than kept alone; fixed Photo Studio Touch-Up Brush & 3-Point Rescue `BoxFit.contain` + zoom-aware coordinate mapping; upgraded `SPAN ×4` tiled upscaling to auto-downscale `>1024px` inputs within a `4096px` ceiling while pre-allocating a single output buffer; and eliminated all Kotlin compiler warnings.
+
 ## [0.13.0] - Build 17 — 2026-11-22 (Offline Video Pro Editor, Studio FX & Brush, Deep Engine Optimization & Encrypted Vault)
 ### What's New
 - **Swiss-Knife Offline Video Editor + Face Swap:** Added Editor-Only (no swap) mode, audio waveform visualization, frame scrub preview, segment cut-outs, freeze-frame holds, aspect ratio presets (`9:16`, `16:9`, `1:1`, `4:5`) with Face Auto-Zoom & blurred canvas pad, rotate/flip, split-screen Before/After, speed & speed-ramp curves, Ken Burns zoom, 24-param Pro Color Grade & retro VHS/halation/glitch FX, offline `AudioMixerEngine` (BGM mixing, auto-ducking, 3-band EQ, Voice FX, WSOLA-lite speed), HEVC H.265 codec & animated GIF89a export, 2s quick preview snippets, and background render foreground progress notifications.

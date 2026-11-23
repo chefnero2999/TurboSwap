@@ -240,6 +240,10 @@ class _TurboSwapAppState extends State<TurboSwapApp>
             _switchTab(2);
           },
           onVaultUpdated: () => _galleryKey.currentState?.refresh(),
+          onSendFrameToStudio: (snap) {
+            setState(() => _studio = snap);
+            _switchTab(0);
+          },
         ),
         GalleryVaultScreen(
           key: _galleryKey,

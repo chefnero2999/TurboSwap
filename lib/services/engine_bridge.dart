@@ -1067,6 +1067,24 @@ class EngineBridge {
     return m ?? const {};
   }
 
+  static Future<Map<dynamic, dynamic>> addExtraVideoClip() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('addExtraVideoClip');
+    return m ?? const {'cancelled': true};
+  }
+
+  static Future<Map<dynamic, dynamic>> clearExtraVideoClips() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('clearExtraVideoClips');
+    return m ?? const {};
+  }
+
+  static Future<Map<dynamic, dynamic>> sendVideoFrameToStudio(int timeMs) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'sendVideoFrameToStudio',
+      {'timeMs': timeMs},
+    );
+    return m ?? const {'ok': false};
+  }
+
   static Future<Map<dynamic, dynamic>> pickBgmAudio() async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('pickBgmAudio');
     return m ?? const {'cancelled': true};
@@ -1160,6 +1178,10 @@ class EngineBridge {
     double halation = 0.0,
     double glitchFx = 0.0,
     double kenBurnsZoom = 0.0,
+    String playbackMode = 'normal',
+    String captionText = '',
+    String captionPosition = 'bottom',
+    bool watermarkEnabled = false,
     double origAudioVol = 1.0,
     String? bgmUri,
     double bgmVol = 0.35,
@@ -1215,6 +1237,10 @@ class EngineBridge {
         'halation': halation,
         'glitchFx': glitchFx,
         'kenBurnsZoom': kenBurnsZoom,
+        'playbackMode': playbackMode,
+        'captionText': captionText,
+        'captionPosition': captionPosition,
+        'watermarkEnabled': watermarkEnabled,
         'origAudioVol': origAudioVol,
         if (bgmUri != null) 'bgmUri': bgmUri,
         'bgmVol': bgmVol,

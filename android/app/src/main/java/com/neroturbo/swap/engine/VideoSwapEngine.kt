@@ -5,11 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
@@ -119,7 +121,12 @@ data class VideoSwapOptions(
     val halation: Float = 0f,
     val glitchFx: Float = 0f,
     val kenBurnsZoom: Float = 0f,
-    val audioMix: AudioMixOptions = AudioMixOptions()
+    val audioMix: AudioMixOptions = AudioMixOptions(),
+    // v0.14.0 Pro Editor & Playback extensions
+    val playbackMode: String = "normal",   // "normal" | "reverse" | "boomerang"
+    val captionText: String = "",
+    val captionPosition: String = "bottom", // "top" | "center" | "bottom"
+    val watermarkEnabled: Boolean = false
 )
 
 private class TemporalKpsSmoother {
@@ -363,12 +370,35 @@ object VideoSwapEngine {
     @Volatile var lastVideoFormat: String = "mp4"
 
     val videoSources: MutableList<SourceSlot> = mutableListOf()
+    val extraClips: MutableList<VideoInspectInfo> = mutableListOf()
     private var seqCounter = 0L
 
     @Volatile var livePreviewEnabled: Boolean = true
     @Volatile var showMetricsEnabled: Boolean = true
     @Volatile var faceRecMetricEnabled: Boolean = false
     @Volatile private var cancelRequested: Boolean = false
+
+    suspend fun addExtraClip(context: Context, uri: Uri): Map<String, Any?> = withContext(Dispatchers.IO) {
+        val prev = currentVideo
+        val info = inspectVideoInternal(context, uri)
+        currentVideo = prev
+        if (info != null && extraClips.size < 4) {
+            extraClips.add(info)
+        }
+        getStatusSnapshot()
+    }
+
+    fun clearExtraClips(): Map<String, Any?> {
+        extraClips.clear()
+        return getStatusSnapshot()
+    }
+
+    suspend fun sendFrameToStudio(context: Context, timeMs: Long): Map<String, Any?> = withContext(Dispatchers.Default) {
+        val path = extractFrameThumbnail(context, timeMs)
+            ?: return@withContext mapOf("ok" to false, "error" to "Could not extract frame")
+        val snap = SwapController.addTargetsFromUris(context, listOf(Uri.fromFile(File(path))), replaceExisting = false)
+        mapOf("ok" to true, "snapshot" to snap)
+    }
 
     suspend fun addVideoSourcesFromUris(
         context: Context,
@@ -404,51 +434,59 @@ object VideoSwapEngine {
     fun clearVideo(): Map<String, Any?> {
         if (activeJob?.isActive == true) cancelProcessing()
         currentVideo = null
+        extraClips.clear()
         lastOutputFile = null
         lastVaultItemId = null
         return getStatusSnapshot()
     }
 
+    private fun inspectVideoInternal(context: Context, uri: Uri): VideoInspectInfo? {
+        val retriever = MediaMetadataRetriever()
+        var rawW = 0; var rawH = 0; var rot = 0; var durationMs = 0L; var fps = 30f; var hasAudio = false
+        val thumbFile = File(File(context.cacheDir, "previews").apply { mkdirs() }, "vid_thumb_${System.currentTimeMillis()}.jpg")
+        try {
+            retriever.setDataSource(context, uri)
+            rawW = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            rawH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frameBmp ->
+                if (rawW == 0 || rawH == 0) { rawW = frameBmp.width; rawH = frameBmp.height }
+                FileOutputStream(thumbFile).use { frameBmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            }
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            try { retriever.release() } catch (_: Throwable) {}
+        }
+
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(context, uri, null)
+            for (i in 0 until extractor.trackCount) {
+                val fmt = extractor.getTrackFormat(i)
+                val mime = fmt.getString(MediaFormat.KEY_MIME) ?: ""
+                if (mime.startsWith("video/")) {
+                    if (fmt.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                        fps = fmt.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat().coerceIn(5f, 120f)
+                    }
+                    if (fmt.containsKey(MediaFormat.KEY_ROTATION)) rot = fmt.getInteger(MediaFormat.KEY_ROTATION)
+                } else if (mime.startsWith("audio/")) hasAudio = true
+            }
+        } finally {
+            try { extractor.release() } catch (_: Throwable) {}
+        }
+
+        val uprightW = if (rot == 90 || rot == 270) rawH else rawW
+        val uprightH = if (rot == 90 || rot == 270) rawW else rawH
+        return VideoInspectInfo(uri, uprightW, uprightH, rot, durationMs, fps, hasAudio,
+            if (thumbFile.exists()) thumbFile.absolutePath else "")
+    }
+
     suspend fun inspectVideo(context: Context, uri: Uri): Map<String, Any?> =
         withContext(Dispatchers.IO) {
-            val retriever = MediaMetadataRetriever()
-            var rawW = 0; var rawH = 0; var rot = 0; var durationMs = 0L; var fps = 30f; var hasAudio = false
-            val thumbFile = File(File(context.cacheDir, "previews").apply { mkdirs() }, "vid_thumb_${System.currentTimeMillis()}.jpg")
-            try {
-                retriever.setDataSource(context, uri)
-                rawW = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-                rawH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-                rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-                durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frameBmp ->
-                    if (rawW == 0 || rawH == 0) { rawW = frameBmp.width; rawH = frameBmp.height }
-                    FileOutputStream(thumbFile).use { frameBmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-                }
-            } finally {
-                try { retriever.release() } catch (_: Throwable) {}
-            }
-
-            val extractor = MediaExtractor()
-            try {
-                extractor.setDataSource(context, uri, null)
-                for (i in 0 until extractor.trackCount) {
-                    val fmt = extractor.getTrackFormat(i)
-                    val mime = fmt.getString(MediaFormat.KEY_MIME) ?: ""
-                    if (mime.startsWith("video/")) {
-                        if (fmt.containsKey(MediaFormat.KEY_FRAME_RATE)) {
-                            fps = fmt.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat().coerceIn(5f, 120f)
-                        }
-                        if (fmt.containsKey(MediaFormat.KEY_ROTATION)) rot = fmt.getInteger(MediaFormat.KEY_ROTATION)
-                    } else if (mime.startsWith("audio/")) hasAudio = true
-                }
-            } finally {
-                try { extractor.release() } catch (_: Throwable) {}
-            }
-
-            val uprightW = if (rot == 90 || rot == 270) rawH else rawW
-            val uprightH = if (rot == 90 || rot == 270) rawW else rawH
-            val info = VideoInspectInfo(uri, uprightW, uprightH, rot, durationMs, fps, hasAudio,
-                if (thumbFile.exists()) thumbFile.absolutePath else "")
+            val info = inspectVideoInternal(context, uri)
+                ?: return@withContext mapOf("ready" to false, "error" to "Could not read video")
             currentVideo = info
             info.toMap()
         }
@@ -482,6 +520,7 @@ object VideoSwapEngine {
         return mapOf(
             "running" to (activeJob?.isActive == true),
             "video" to vid?.toMap(),
+            "extraClips" to extraClips.map { it.toMap() },
             "videoSources" to videoSources.map { mapOf("id" to it.id, "path" to it.previewPath, "ready" to (it.kps5 != null)) },
             "studioSourceCount" to studioSources.count { it.kps5 != null },
             "studioSideCount" to SwapController.sideItems.count { it.kps5 != null },
@@ -676,6 +715,56 @@ object VideoSwapEngine {
         c.drawBitmap(srcBmp, m, Paint(Paint.FILTER_BITMAP_FLAG))
     }
 
+    private fun drawCaptionAndWatermark(bmp: Bitmap, options: VideoSwapOptions) {
+        val text = options.captionText.trim()
+        if (text.isEmpty() && !options.watermarkEnabled) return
+        val c = Canvas(bmp)
+        val w = bmp.width.toFloat()
+        val h = bmp.height.toFloat()
+
+        if (text.isNotEmpty()) {
+            val textSizePx = (h * 0.044f).coerceIn(20f, 56f)
+            val txtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                this.textSize = textSizePx
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+                setShadowLayer(4f, 0f, 2f, Color.argb(180, 0, 0, 0))
+            }
+            val padX = textSizePx * 0.7f
+            val padY = textSizePx * 0.42f
+            val tw = txtPaint.measureText(text).coerceAtMost(w * 0.88f)
+            val cy = when (options.captionPosition) {
+                "top" -> h * 0.12f
+                "center" -> h * 0.50f
+                else -> h * 0.86f
+            }
+            val bgRect = RectF(
+                w * 0.5f - tw * 0.5f - padX,
+                cy - textSizePx * 0.78f - padY,
+                w * 0.5f + tw * 0.5f + padX,
+                cy + textSizePx * 0.30f + padY
+            )
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(150, 12, 16, 26)
+            }
+            c.drawRoundRect(bgRect, textSizePx * 0.45f, textSizePx * 0.45f, bgPaint)
+            c.drawText(text, w * 0.5f, cy, txtPaint)
+        }
+
+        if (options.watermarkEnabled) {
+            val wmSize = (h * 0.025f).coerceIn(14f, 26f)
+            val wmPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(175, 255, 255, 255)
+                textSize = wmSize
+                textAlign = Paint.Align.RIGHT
+                isFakeBoldText = true
+                setShadowLayer(3f, 0f, 1f, Color.argb(160, 0, 0, 0))
+            }
+            c.drawText("TurboSwap", w - wmSize * 0.9f, h - wmSize * 0.9f, wmPaint)
+        }
+    }
+
     private suspend fun CoroutineScope.runVideoSwapPipeline(
         context: Context,
         vid: VideoInspectInfo,
@@ -722,6 +811,11 @@ object VideoSwapEngine {
         val effectiveDurationMs = (trimEndMs - trimStartMs).coerceAtLeast(400L)
 
         val isGifExport = (options.exportFormat == "gif")
+        val isRevOrBoomerang = (options.playbackMode == "reverse" || options.playbackMode == "boomerang")
+        val revFramesDir = if (isRevOrBoomerang) {
+            File(context.cacheDir, "rev_frames_${System.currentTimeMillis()}").apply { mkdirs() }
+        } else null
+        val revFrameFiles = if (isRevOrBoomerang) ArrayList<File>(200) else null
         val outDir = File(context.cacheDir, "video_out").apply { mkdirs() }
         outDir.listFiles()?.forEach { if (it.isFile) it.delete() }
         val outFile = File(outDir, "TurboSwap_${System.currentTimeMillis()}.${if (isGifExport) "gif" else "mp4"}")
@@ -870,7 +964,7 @@ object VideoSwapEngine {
                                             }
                                         }
                                     } catch (_: Throwable) { muxAudioTrack = -1 }
-                                } else if (audioTrack >= 0 && audioFmt != null && abs(options.speed - 1.0f) < 0.03f && options.audioMix.originalVolume > 0.02f) {
+                                } else if (!isRevOrBoomerang && audioTrack >= 0 && audioFmt != null && abs(options.speed - 1.0f) < 0.03f && options.audioMix.originalVolume > 0.02f) {
                                     try { muxAudioTrack = mx.addTrack(audioFmt) } catch (_: Throwable) { muxAudioTrack = -1 }
                                 }
                                 mx.start()
@@ -939,8 +1033,8 @@ object VideoSwapEngine {
                         val isEos = (decInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
                         val rawPtsUs = decInfo.presentationTimeUs
                         val pastEnd = (trimEndUs > 0L && rawPtsUs > trimEndUs)
-                        val inCutSeg = cutSegmentsUs.isEmpty() || cutSegmentsUs.any { rawPtsUs in it.first..it.second }
-                        val inTrimWindow = (rawPtsUs >= trimStartUs) && !pastEnd && inCutSeg
+                        val inCutOut = cutSegmentsUs.isNotEmpty() && cutSegmentsUs.any { rawPtsUs in it.first..it.second }
+                        val inTrimWindow = (rawPtsUs >= trimStartUs) && !pastEnd && !inCutOut
                         val keepFrame = !isEos && decInfo.size > 0 && inTrimWindow &&
                             (minFrameIntervalUs == 0L || (rawPtsUs - lastKeptPtsUs) >= (minFrameIntervalUs * 9L / 10L))
 
@@ -1028,9 +1122,10 @@ object VideoSwapEngine {
                                         val needKeyframeDetect = !hasCachedPatch || sceneCut ||
                                             framesSinceKeyframe >= effKf || !options.opticalFlowTracking || !hasPrevFrame
                                         var rawKps: FloatArray? = null
-                                        if (!needKeyframeDetect && lastKnownKps != null) {
+                                        val prevKps = lastKnownKps
+                                        if (!needKeyframeDetect && prevKps != null) {
                                             val flowKps = FloatArray(10)
-                                            val flowConf = NativeEngine.nativeTrackKps5OpticalFlow(prevDecBmp, decBmp, lastKnownKps!!, flowKps)
+                                            val flowConf = NativeEngine.nativeTrackKps5OpticalFlow(prevDecBmp, decBmp, prevKps, flowKps)
                                             if (flowConf >= 0.55f) {
                                                 rawKps = flowKps
                                             }
@@ -1061,19 +1156,21 @@ object VideoSwapEngine {
                                                     motionShift = max(motionShift, hypot((smoothedKps[i * 2] - kfKps[i * 2]).toDouble(), (smoothedKps[i * 2 + 1] - kfKps[i * 2 + 1]).toDouble()).toFloat())
                                                 }
                                             }
-                                            val isMorph = (options.dualFaceMode == "morph_ab" && embA != null && embB != null)
+                                            val eA = embA
+                                            val eB = embB
+                                            val isMorph = (options.dualFaceMode == "morph_ab" && eA != null && eB != null)
                                             val needNeuralKeyframe = !hasCachedPatch || sceneCut || isMorph ||
                                                 framesSinceKeyframe >= effKf || (motionShift / eyeDist) > 0.08f
 
                                             if (needNeuralKeyframe) {
                                                 logicTag = if (isMorph) "Identity Morph A→B" else if (sceneCut) "Scene-Cut Keyframe" else "Neural Keyframe"
-                                                val activeEmb = if (isMorph && embA != null && embB != null) {
+                                                val activeEmb = if (options.dualFaceMode == "morph_ab" && eA != null && eB != null) {
                                                     val mt = when (options.morphCurve) {
                                                         "ease_in_out" -> progressT * progressT * (3f - 2f * progressT)
                                                         "pingpong" -> if (progressT < 0.5f) progressT * 2f else (1f - progressT) * 2f
                                                         else -> progressT
                                                     }
-                                                    NeuralFaceEngine.blendEmbeddings(embA, embB, mt)
+                                                    NeuralFaceEngine.blendEmbeddings(eA, eB, mt)
                                                 } else null
 
                                                 if (faceRecMetricEnabled && !isMorph) {
@@ -1173,6 +1270,9 @@ object VideoSwapEngine {
                                     origOut.recycle()
                                 }
 
+                                // Optional Text Caption & Corner Watermark
+                                drawCaptionAndWatermark(finalOutBmp, options)
+
                                 val te0 = System.nanoTime()
                                 // Compute PTS with Speed / Speed Ramp
                                 val effSpd = when (options.speedRampCurve) {
@@ -1180,11 +1280,22 @@ object VideoSwapEngine {
                                     "pulse" -> options.speed * (0.75f + 0.5f * abs(sin(progressT * PI * 2.0)).toFloat())
                                     else -> options.speed
                                 }.coerceIn(0.4f, 2.5f)
-                                val relPtsUs = (max(0L, rawPtsUs - firstKeptRawPtsUs) / effSpd).toLong()
+                                val stepUs = (1_000_000L / targetFps.coerceAtLeast(1f) / effSpd).toLong().coerceAtLeast(16_666L)
+                                val relPtsUs = if (cutSegmentsUs.isNotEmpty()) {
+                                    lastEncodedPtsUs + stepUs
+                                } else {
+                                    (max(0L, rawPtsUs - firstKeptRawPtsUs) / effSpd).toLong()
+                                }
                                 val ptsUs = max(relPtsUs, lastEncodedPtsUs + 16_666L)
                                 lastEncodedPtsUs = ptsUs
 
-                                if (isGifExport) {
+                                if (isRevOrBoomerang) {
+                                    if (revFramesDir != null && revFrameFiles != null && revFrameFiles.size < 200) {
+                                        val rf = File(revFramesDir, "f_${revFrameFiles.size}.jpg")
+                                        FileOutputStream(rf).use { finalOutBmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                                        revFrameFiles.add(rf)
+                                    }
+                                } else if (isGifExport) {
                                     if (gifFrames != null && gifFrames.size < 160) {
                                         gifFrames.add(finalOutBmp.copy(Bitmap.Config.ARGB_8888, false))
                                     }
@@ -1198,7 +1309,6 @@ object VideoSwapEngine {
                                     ) {
                                         freezeInjected = true
                                         val holdFrames = ((options.freezeHoldMs / 1000.0) * targetFps).roundToInt().coerceIn(2, 120)
-                                        val stepUs = (1_000_000L / targetFps.toLong()).coerceAtLeast(16_666L)
                                         for (hf in 0 until holdFrames) {
                                             lastEncodedPtsUs += stepUs
                                             eglSurface?.drawBitmap(finalOutBmp, lastEncodedPtsUs, options.vhsRetro, options.halation, options.glitchFx)
@@ -1266,6 +1376,127 @@ object VideoSwapEngine {
 
                         if (isEos || pastEnd) {
                             decodeDone = true
+                            // Flush Reverse or Boomerang buffered frames
+                            if (isRevOrBoomerang && revFrameFiles != null && revFrameFiles.isNotEmpty() && !cancelRequested) {
+                                val ordered = if (options.playbackMode == "boomerang") {
+                                    val revTail = if (revFrameFiles.size > 2) revFrameFiles.subList(1, revFrameFiles.size - 1).asReversed() else emptyList()
+                                    revFrameFiles + revTail
+                                } else {
+                                    revFrameFiles.asReversed()
+                                }
+                                val revStepUs = (1_000_000L / (targetFps.coerceAtLeast(1f) * options.speed.coerceIn(0.4f, 2.5f))).toLong().coerceAtLeast(16_666L)
+                                var revPts = 0L
+                                for ((idx, rf) in ordered.withIndex()) {
+                                    if (cancelRequested || !isActive) break
+                                    val bmp = BitmapFactory.decodeFile(rf.absolutePath) ?: continue
+                                    if (isGifExport) {
+                                        if (gifFrames != null && gifFrames.size < 160) {
+                                            gifFrames.add(bmp)
+                                        } else {
+                                            bmp.recycle()
+                                        }
+                                    } else {
+                                        eglSurface?.drawBitmap(bmp, revPts, options.vhsRetro, options.halation, options.glitchFx)
+                                        drainEncoder(false)
+                                        bmp.recycle()
+                                        lastEncodedPtsUs = revPts
+                                        revPts += revStepUs
+                                    }
+                                    if (idx % 6 == 0) {
+                                        emitEvent(mapOf(
+                                            "status" to "running",
+                                            "frame" to (idx + 1),
+                                            "totalFrames" to ordered.size,
+                                            "progress" to (0.5 + 0.5 * ((idx + 1).toDouble() / ordered.size.coerceAtLeast(1))).coerceIn(0.0, 0.99),
+                                            "logic" to if (options.playbackMode == "boomerang") "Boomerang Flush" else "Reverse Flush"
+                                        ))
+                                    }
+                                }
+                                processedFrames = ordered.size
+                            }
+
+                            // Sequential Multi-Clip Stitcher (normal playback, non-GIF, non-2s-preview)
+                            if (!isRevOrBoomerang && !isGifExport && extraClips.isNotEmpty() && !options.previewSnippet2s && !cancelRequested) {
+                                val stitchStepUs = (1_000_000L / (targetFps.coerceAtLeast(1f) * options.speed.coerceIn(0.4f, 2.5f))).toLong().coerceAtLeast(16_666L)
+                                val totalClipSteps = extraClips.sumOf { c -> ((c.durationMs / 1000.0) * targetFps).roundToInt().coerceIn(1, 360) }
+                                var stitchedCount = 0
+                                for (clip in extraClips) {
+                                    if (cancelRequested || !isActive) break
+                                    val mmrClip = MediaMetadataRetriever()
+                                    try {
+                                        mmrClip.setDataSource(context, clip.uri)
+                                        val clipDurUs = clip.durationMs * 1000L
+                                        val frameStepSrcUs = (1_000_000L / targetFps.coerceAtLeast(1f)).toLong().coerceAtLeast(16_666L)
+                                        var tUs = 0L
+                                        var clipFrames = 0
+                                        while (tUs < clipDurUs && clipFrames < 360 && !cancelRequested && isActive) {
+                                            val rawClipBmp = mmrClip.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                                            if (rawClipBmp != null) {
+                                                val scaledClip = if (rawClipBmp.width != decW || rawClipBmp.height != decH) {
+                                                    Bitmap.createScaledBitmap(rawClipBmp, decW, decH, true).also { rawClipBmp.recycle() }
+                                                } else rawClipBmp
+                                                var outClipBmp = scaledClip
+                                                if (!options.editorOnlyNoSwap) {
+                                                    if (useNeural) {
+                                                        val kps5 = HybridLandmarkBridge.detectVideoFastRoi(scaledClip, null)
+                                                            ?: HybridLandmarkBridge.detectAnchors(scaledClip, 0).kps5
+                                                        if (kps5 != null) {
+                                                            val patch = NeuralFaceEngine.runSwapPatchWithRawEmbedding(
+                                                                scaledClip, kps5, null, options.identityBlend,
+                                                                options.keepOcclusion, false, effSwapper, effMasker
+                                                            )
+                                                            if (patch != null) {
+                                                                val bRes = NativeEngine.nativeBlendNeuralPatchEx(
+                                                                    scaledClip, swapOutBmp, patch.patchRgbNchw, patch.patchMask, patch.occKeepMask,
+                                                                    patch.patchSize, patch.mats12, options.skinMatch, options.relight, 1.0f,
+                                                                    options.feather, if (options.keepOcclusion) 0.88f else 0.25f, 0.18f,
+                                                                    options.antiMosaic, options.maskExpand, options.fast4TapShader, 0
+                                                                )
+                                                                if (bRes[0] > 0.5f) outClipBmp = swapOutBmp
+                                                            }
+                                                        }
+                                                    } else {
+                                                        val lmRes = HybridLandmarkBridge.detectAnchors(scaledClip, 0)
+                                                        if (lmRes.confidence > 0.25f) {
+                                                            val prep = NativeEngine.nativePrepareTarget(scaledClip, lmRes.packed103x3, 0.85f, false, null, null, 0f)
+                                                            if (prep[0] > 0.5f) {
+                                                                val gen = NativeEngine.nativeGenerate(scaledClip, swapOutBmp, options.skinMatch, options.relight, 1.0f, options.feather, 0.82f)
+                                                                if (gen[0] > 0.5f) outClipBmp = swapOutBmp
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                if (hasProGrade) {
+                                                    NativeEngine.nativeApplyProGrade(outClipBmp, options.gradeParams24, null, 0.25f, processedFrames)
+                                                }
+                                                renderCanvasTransform(outClipBmp, finalOutBmp, options, null, 0.5f)
+                                                drawCaptionAndWatermark(finalOutBmp, options)
+                                                lastEncodedPtsUs += stitchStepUs
+                                                eglSurface?.drawBitmap(finalOutBmp, lastEncodedPtsUs, options.vhsRetro, options.halation, options.glitchFx)
+                                                drainEncoder(false)
+                                                scaledClip.recycle()
+                                                processedFrames++
+                                                stitchedCount++
+                                                clipFrames++
+                                                if (stitchedCount % 4 == 0) {
+                                                    emitEvent(mapOf(
+                                                        "status" to "running",
+                                                        "frame" to processedFrames,
+                                                        "totalFrames" to (estimatedTotalFrames + totalClipSteps),
+                                                        "progress" to (0.85 + 0.14 * (stitchedCount.toDouble() / totalClipSteps.coerceAtLeast(1))).coerceIn(0.0, 0.99),
+                                                        "logic" to "Multi-Clip Stitch"
+                                                    ))
+                                                }
+                                            }
+                                            tUs += frameStepSrcUs
+                                        }
+                                    } catch (_: Throwable) {
+                                    } finally {
+                                        try { mmrClip.release() } catch (_: Throwable) {}
+                                    }
+                                }
+                            }
+
                             if (!isGifExport) drainEncoder(true)
                         }
                     } else if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER) {
@@ -1299,7 +1530,8 @@ object VideoSwapEngine {
             }
 
             val hasPlayableOutput = processedFrames >= 2 && muxerStarted
-            if (hasPlayableOutput && muxAudioTrack >= 0 && firstKeptRawPtsUs >= 0L) {
+            val allowAudioMux = !isRevOrBoomerang || customAudioFile != null
+            if (hasPlayableOutput && allowAudioMux && muxAudioTrack >= 0 && firstKeptRawPtsUs >= 0L) {
                 if (customAudioFile == null) {
                     audioExtractor.setDataSource(context, vid.uri, null)
                     audioExtractor.selectTrack(audioTrack)
@@ -1378,6 +1610,7 @@ object VideoSwapEngine {
             try { muxer?.stop(); muxer?.release() } catch (_: Throwable) {}
             try { extractor.release() } catch (_: Throwable) {}
             try { audioExtractor.release() } catch (_: Throwable) {}
+            try { revFramesDir?.deleteRecursively() } catch (_: Throwable) {}
         }
     }
 

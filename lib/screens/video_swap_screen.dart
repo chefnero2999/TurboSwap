@@ -11,6 +11,7 @@ class VideoSwapScreen extends StatefulWidget {
   final bool coreModelsReady;
   final VoidCallback onVaultUpdated;
   final VoidCallback onOpenGallery;
+  final void Function(StudioSnapshot snap)? onSendFrameToStudio;
 
   const VideoSwapScreen({
     super.key,
@@ -19,6 +20,7 @@ class VideoSwapScreen extends StatefulWidget {
     required this.coreModelsReady,
     required this.onVaultUpdated,
     required this.onOpenGallery,
+    this.onSendFrameToStudio,
   });
 
   @override
@@ -48,8 +50,9 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
   int _freezeAtMs = -1;
   int _freezeHoldMs = 1500;
 
-  // Multi-source list dedicated to Video tab
+  // Multi-source list & stitched extra clips dedicated to Video tab
   List<Map<String, dynamic>> _videoSources = const [];
+  List<Map<String, dynamic>> _extraClips = const [];
 
   // Core Render controls
   late String _mode;
@@ -89,13 +92,17 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
   bool _temporalOccReuse = true;
   bool _fast4TapShader = true;
 
-  // Color Grade & Retro FX
+  // Color Grade & Retro FX + Overlay / Playback Mode
   final List<double> _gradeParams = List<double>.filled(24, 0.0);
   String _gradePreset = 'none';
   double _vhsRetro = 0.0;
   double _halation = 0.0;
   double _glitchFx = 0.0;
   double _kenBurnsZoom = 0.0;
+  String _playbackMode = 'normal'; // 'normal' | 'reverse' | 'boomerang'
+  final TextEditingController _captionCtrl = TextEditingController();
+  String _captionPosition = 'bottom'; // 'top' | 'center' | 'bottom'
+  bool _watermarkEnabled = false;
 
   // Audio Studio
   double _origAudioVol = 1.0;
@@ -224,9 +231,13 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
     final rawSrcs = (m['videoSources'] as List<dynamic>? ?? const [])
         .map((e) => Map<String, dynamic>.from(e as Map))
         .toList();
+    final rawClips = (m['extraClips'] as List<dynamic>? ?? const [])
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
     setState(() {
       _running = m['running'] == true;
       _videoSources = rawSrcs;
+      _extraClips = rawClips;
       _outputPath = m['outputPath']?.toString();
       if (vid != null) {
         _vidW = (vid['width'] as num?)?.toInt() ?? 0;
@@ -258,6 +269,7 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
   @override
   void dispose() {
     _sub?.cancel();
+    _captionCtrl.dispose();
     super.dispose();
   }
 
@@ -317,6 +329,60 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
     final p = await EngineBridge.extractVideoFrameThumb(timeMs);
     if (!mounted || p == null) return;
     setState(() => _scrubThumbPath = p);
+  }
+
+  Future<void> _stepFrame(int deltaFrames) async {
+    if (_running || _durationMs <= 0) return;
+    _haptic();
+    final stepMs = (1000.0 / (_vidFps > 1 ? _vidFps : 30.0)).round().clamp(16, 100);
+    final nextMs = (_scrubMs + deltaFrames * stepMs).clamp(0, _durationMs);
+    await _scrubPreview(nextMs);
+  }
+
+  Future<void> _sendFrameToStudio() async {
+    if (_running || _durationMs <= 0) return;
+    _haptic();
+    final res = await EngineBridge.sendVideoFrameToStudio(_scrubMs);
+    if (!mounted) return;
+    if (res['ok'] == true && res['snapshot'] is Map) {
+      final snap = StudioSnapshot.fromMap(res['snapshot'] as Map);
+      widget.onSendFrameToStudio?.call(snap);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Frame @ ${_fmtDur(_scrubMs)} sent to Photo Studio')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res['error']?.toString() ?? 'Could not extract frame')),
+      );
+    }
+  }
+
+  Future<void> _addExtraClip() async {
+    if (_running) return;
+    final res = await EngineBridge.addExtraVideoClip();
+    if (!mounted || res['cancelled'] == true) return;
+    if (res['ready'] == true && res['extraClips'] is List) {
+      setState(() {
+        _extraClips = (res['extraClips'] as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      });
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res['error']?.toString() ?? 'Could not add extra clip')),
+      );
+    }
+  }
+
+  Future<void> _clearExtraClips() async {
+    if (_running) return;
+    final res = await EngineBridge.clearExtraVideoClips();
+    if (!mounted) return;
+    setState(() {
+      _extraClips = (res['extraClips'] as List? ?? const [])
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
+    });
   }
 
   Future<void> _pickSources({bool replace = false}) async {
@@ -439,6 +505,10 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
       halation: _halation,
       glitchFx: _glitchFx,
       kenBurnsZoom: _kenBurnsZoom,
+      playbackMode: _playbackMode,
+      captionText: _captionCtrl.text.trim(),
+      captionPosition: _captionPosition,
+      watermarkEnabled: _watermarkEnabled,
       origAudioVol: _origAudioVol,
       bgmUri: _bgmUri,
       bgmVol: _bgmVol,
@@ -895,7 +965,7 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: [
-                          for (final df in [('single', 'Single Face'), ('dual', 'Dual Faces'), ('cross', 'Cross-Swap'), ('morph', 'Morph Blend')])
+                          for (final df in [('single', 'Single Face'), ('dual_2person', 'Dual Faces'), ('cross_ab', 'Cross-Swap'), ('morph_ab', 'Morph Blend')])
                             Padding(
                               padding: const EdgeInsets.only(right: 6),
                               child: ChoiceChip(
@@ -966,6 +1036,32 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                           Text(_fmtDur(_scrubMs), style: TextStyle(fontSize: 11.2, color: cs.primary)),
                         ],
                       ),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: _running ? null : () => _stepFrame(-1),
+                            icon: const Icon(Icons.chevron_left_rounded, size: 17),
+                            label: const Text('1f'),
+                            style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _running ? null : () => _stepFrame(1),
+                            icon: const Icon(Icons.chevron_right_rounded, size: 17),
+                            label: const Text('1f'),
+                            style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                          ),
+                          FilledButton.tonalIcon(
+                            onPressed: _running ? null : _sendFrameToStudio,
+                            icon: const Icon(Icons.photo_camera_back_rounded, size: 15),
+                            label: const Text('Frame → Studio'),
+                            style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         physics: const BouncingScrollPhysics(),
@@ -1042,6 +1138,47 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                           ],
                         ),
                       ],
+                      const Divider(height: 18),
+                      Row(
+                        children: [
+                          Icon(Icons.playlist_add_rounded, size: 16, color: cs.primary),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _extraClips.isEmpty
+                                  ? 'Multi-Clip Stitcher (Optional)'
+                                  : 'Stitched Clips (+${_extraClips.length})',
+                              style: const TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          if (_extraClips.isNotEmpty)
+                            TextButton(
+                              onPressed: _running ? null : _clearExtraClips,
+                              child: const Text('Clear'),
+                            ),
+                          OutlinedButton.icon(
+                            onPressed: _running ? null : _addExtraClip,
+                            icon: const Icon(Icons.add_rounded, size: 15),
+                            label: const Text('Add Clip'),
+                            style: OutlinedButton.styleFrom(visualDensity: VisualDensity.compact),
+                          ),
+                        ],
+                      ),
+                      if (_extraClips.isNotEmpty)
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            for (int i = 0; i < _extraClips.length; i++)
+                              Chip(
+                                label: Text(
+                                  'Clip ${i + 2}: ${_fmtDur((_extraClips[i]['durationMs'] as num?)?.toInt() ?? 0)}',
+                                  style: const TextStyle(fontSize: 11),
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                          ],
+                        ),
                     ],
                   ],
                 ),
@@ -1133,12 +1270,58 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                             selected: (_speed - sp).abs() < 0.05,
                             onSelected: _running ? null : (_) => setState(() => _speed = sp),
                           ),
-                        for (final rc in [('flat', 'Flat'), ('ease', 'Ease Ramp'), ('bullet', 'Bullet Time')])
+                        for (final rc in [('flat', 'Flat'), ('ease_in_out', 'Ease Ramp'), ('pulse', 'Bullet Time')])
                           ChoiceChip(
                             label: Text(rc.$2, style: const TextStyle(fontSize: 11)),
                             selected: _speedRampCurve == rc.$1,
                             onSelected: _running ? null : (_) => setState(() => _speedRampCurve = rc.$1),
                           ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Text('Playback Mode', style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final pm in [('normal', 'Normal'), ('reverse', 'Reverse ◀'), ('boomerang', 'Boomerang ⇄')])
+                          ChoiceChip(
+                            label: Text(pm.$2, style: const TextStyle(fontSize: 11.2)),
+                            selected: _playbackMode == pm.$1,
+                            onSelected: _running ? null : (_) => setState(() => _playbackMode = pm.$1),
+                          ),
+                      ],
+                    ),
+                    const Divider(height: 18),
+                    const Text('Caption Overlay & Watermark', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _captionCtrl,
+                      enabled: !_running,
+                      maxLength: 60,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: 'Add video text overlay (optional)...',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        counterText: '',
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final cp in [('top', 'Top'), ('center', 'Center'), ('bottom', 'Bottom')])
+                          ChoiceChip(
+                            label: Text(cp.$2, style: const TextStyle(fontSize: 11.2)),
+                            selected: _captionPosition == cp.$1,
+                            onSelected: _running ? null : (_) => setState(() => _captionPosition = cp.$1),
+                          ),
+                        FilterChip(
+                          label: const Text('TurboSwap Watermark', style: TextStyle(fontSize: 11.2)),
+                          selected: _watermarkEnabled,
+                          onSelected: _running ? null : (v) => setState(() => _watermarkEnabled = v),
+                        ),
                       ],
                     ),
                     const Divider(height: 18),

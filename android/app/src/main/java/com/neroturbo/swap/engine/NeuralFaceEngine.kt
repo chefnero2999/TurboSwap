@@ -1062,10 +1062,20 @@ object NeuralFaceEngine {
     fun runSpanUpscale(bmp: Bitmap): Bitmap? = synchronized(lock) {
         val ortEnv = env ?: return null
         val span = spanSession ?: return null
-        val w = bmp.width
-        val h = bmp.height
-        // Guard memory on mobile: only run 4x upscale if output <= 4096
-        if (w * 4 > 4096 || h * 4 > 4096) return null
+        var srcBmp = bmp
+        // Guard memory on 4 GB mobile devices: cap input so 4x output never exceeds 4096px
+        val maxIn = 1024
+        if (srcBmp.width > maxIn || srcBmp.height > maxIn) {
+            val s = min(maxIn.toFloat() / srcBmp.width, maxIn.toFloat() / srcBmp.height)
+            srcBmp = Bitmap.createScaledBitmap(
+                srcBmp,
+                (srcBmp.width * s).toInt().coerceAtLeast(64),
+                (srcBmp.height * s).toInt().coerceAtLeast(64),
+                true
+            )
+        }
+        val w = srcBmp.width
+        val h = srcBmp.height
 
         val tile = 128
         val pad = 8
@@ -1074,11 +1084,12 @@ object NeuralFaceEngine {
         val outH = h * scale
         val outPixels = IntArray(outW * outH)
         val inPixels = IntArray(w * h)
-        bmp.getPixels(inPixels, 0, w, 0, 0, w, h)
+        srcBmp.getPixels(inPixels, 0, w, 0, 0, w, h)
 
         val inName = span.inputNames.firstOrNull() ?: "input"
         val step = tile - pad * 2
         val tileFloat = FloatArray(3 * tile * tile)
+        val outArr = FloatArray(3 * (tile * scale) * (tile * scale))
         val plane = tile * tile
 
         var ty = 0
@@ -1102,7 +1113,6 @@ object NeuralFaceEngine {
                 val tTensor = createFloatOrFp16Tensor(
                     ortEnv, span, inName, FloatBuffer.wrap(tileFloat), longArrayOf(1, 3, tile.toLong(), tile.toLong())
                 )
-                val outArr = FloatArray(3 * (tile * scale) * (tile * scale))
                 tTensor.use { tt ->
                     span.run(mapOf(inName to tt)).use { res ->
                         readTensorAsFloats(res[0] as OnnxTensor, outArr, outArr.size)
