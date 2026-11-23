@@ -1,0 +1,4 @@
+{
+  "android-sdk": "/var/tmp/android-env/sdk",
+  "jdk-dir": "/var/tmp/android-env/jdk-17"
+}

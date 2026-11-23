@@ -1,0 +1,10 @@
+releases/
+uploads/
+build/
+.dart_tool/
+.dartServer/
+android/.gradle/
+android/app/build/
+android/app/.cxx/
+android/build/
+*.apk

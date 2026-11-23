@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TurboSwap v0.13.0 — 116-Feature & Optimization Selector</title>
+<style>
+  :root {
+    --bg: #090c12;
+    --card: #121824;
+    --card2: #192233;
+    --border: #253045;
+    --text: #eef3fb;
+    --muted: #93a4be;
+    --teal: #14b8a6;
+    --cyan: #0ea5e9;
+    --amber: #f59e0b;
+    --violet: #8b5cf6;
+    --green: #10b981;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 16px 14px 44px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.42;
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; }
+  .hero {
+    background: linear-gradient(135deg, rgba(20,184,166,0.16), rgba(14,165,233,0.10));
+    border: 1px solid rgba(20,184,166,0.35);
+    border-radius: 18px;
+    padding: 16px 18px;
+    margin-bottom: 12px;
+  }
+  .hero h1 { margin: 0 0 5px; font-size: 19px; }
+  .hero p { margin: 0; color: var(--muted); font-size: 12.8px; }
+  .toolbar {
+    position: sticky;
+    top: 8px;
+    z-index: 20;
+    background: rgba(9,12,18,0.94);
+    backdrop-filter: blur(10px);
+    padding: 10px 12px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
+    margin-bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+  input.search {
+    flex: 1;
+    min-width: 190px;
+    padding: 8px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #0b1018;
+    color: var(--text);
+    font-size: 12.5px;
+    outline: none;
+  }
+  button {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--card2);
+    color: var(--text);
+    padding: 7px 11px;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  button:active { transform: scale(0.97); }
+  button.primary { background: var(--teal); color: #041311; border-color: transparent; }
+  button.accent { background: rgba(14,165,233,0.18); border-color: rgba(14,165,233,0.45); color: #7dd3fc; }
+  button.pill.active { background: rgba(20,184,166,0.22); border-color: var(--teal); color: #5eead4; }
+  .counter { margin-left: auto; font-size: 12.5px; font-weight: 800; color: var(--teal); }
+  .section {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 13px 15px;
+    margin-bottom: 13px;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .section-head h2 { margin: 0; font-size: 15px; font-weight: 800; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+    gap: 8px;
+  }
+  label.item {
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+    padding: 9px 10px;
+    border-radius: 11px;
+    background: var(--card2);
+    border: 1px solid var(--border);
+    cursor: pointer;
+  }
+  label.item.checked {
+    border-color: rgba(20,184,166,0.55);
+    background: rgba(20,184,166,0.10);
+  }
+  label.item input {
+    margin-top: 2px;
+    accent-color: var(--teal);
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+  .item-body { flex: 1; min-width: 0; }
+  .item-top { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin-bottom: 2px; }
+  .code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; font-weight: 800; color: var(--teal); }
+  .tag { font-size: 9.8px; font-weight: 800; padding: 1px 6px; border-radius: 999px; }
+  .tag.locked { background: rgba(16,185,129,0.18); color: #6ee7b7; }
+  .tag.speed { background: rgba(14,165,233,0.18); color: #7dd3fc; }
+  .tag.pro { background: rgba(139,92,246,0.20); color: #c4b5fd; }
+  .tag.new { background: rgba(245,158,11,0.18); color: #fcd34d; }
+  .title { font-size: 12.7px; font-weight: 700; display: block; }
+  .desc { font-size: 11.4px; color: var(--muted); display: block; margin-top: 2px; }
+  .output-box {
+    background: var(--card);
+    border: 1px solid rgba(20,184,166,0.45);
+    border-radius: 16px;
+    padding: 13px 15px;
+    margin-top: 16px;
+  }
+  .output-box h3 { margin: 0 0 8px; font-size: 14px; }
+  textarea {
+    width: 100%;
+    min-height: 120px;
+    background: #080b10;
+    color: #d7f7f2;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px;
+    font-family: ui-monospace, SFMono-Regular, monospace;
+    font-size: 11.5px;
+    resize: vertical;
+  }
+  .copied { color: var(--green); font-size: 12px; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>TurboSwap v0.13.0 — 116-Feature & Optimization Picker</h1>
+    <p>All first <b>46 items</b> are pre-locked. Tick any of the <b>70 new extras</b> (tagged <span class="tag new">NEW</span>), then click <b>Copy Selection</b> and paste into chat with <b>"go ahead, build"</b>.</p>
+  </div>
+
+  <div class="toolbar">
+    <div class="row">
+      <button class="primary" onclick="applyPreset('locked')">Locked (46)</button>
+      <button class="accent" onclick="applyPreset('power')">Power Swiss-Knife (~85)</button>
+      <button class="accent" onclick="applyPreset('all')">Select All (116)</button>
+      <button onclick="copySummary()">Copy Selection</button>
+      <span id="copiedMsg" class="copied"></span>
+      <span id="countBadge" class="counter">0 / 116 selected</span>
+    </div>
+    <div class="row">
+      <input id="searchBox" class="search" type="text" placeholder="Search features (e.g. LUT, bokeh, thermal, optical, crop)..." oninput="render()" />
+      <button class="pill active" id="f_all" onclick="setCat('all')">All</button>
+      <button class="pill" id="f_O" onclick="setCat('O')">Engine (25)</button>
+      <button class="pill" id="f_V" onclick="setCat('V')">Video (36)</button>
+      <button class="pill" id="f_S" onclick="setCat('S')">Studio (36)</button>
+      <button class="pill" id="f_G" onclick="setCat('G')">Vault & UI (19)</button>
+    </div>
+  </div>
+
+  <div id="sections"></div>
+
+  <div class="output-box">
+    <h3>Ready-to-Send Build Selection (Copy & Paste into Chat)</h3>
+    <textarea id="outText" readonly></textarea>
+  </div>
+</div>
+
+<script>
+const DATA = [
+  { key:"O", name:"A. Deep Engine & Video Speed Optimizations (O1–O25)", items:[
+    { id:"O1", locked:true, tag:"locked", tagLabel:"Locked", title:"Zero-Copy SurfaceTexture → FBO → Encoder", desc:"Decode to OES texture & render straight to MediaCodec InputSurface." },
+    { id:"O2", locked:true, tag:"locked", tagLabel:"Locked", title:"Cropped-ROI ML Kit Tracker (160–192px)", desc:"Track predicted face crop instead of full frame; 2.5× faster & sharper." },
+    { id:"O3", locked:true, tag:"locked", tagLabel:"Locked", title:"GPU-Resident Neural Patch Cache", desc:"Keep 256×256 patch & mask in EGL across 3–6 frame intervals." },
+    { id:"O4", locked:true, tag:"locked", tagLabel:"Locked", title:"Expression & Scene-Cut Smart Keyframes", desc:"Refresh keyframe early on blink, mouth delta, or scene cut." },
+    { id:"O5", locked:true, tag:"locked", tagLabel:"Locked", title:"Dual-Thread Async Decode + Track Pipeline", desc:"Overlap Frame N+1 decode/track while Frame N blends/encodes." },
+    { id:"O6", locked:true, tag:"locked", tagLabel:"Locked", title:"C++ Sparse Optical Flow Micro-Tracker", desc:"Lucas-Kanade intermediate kps5 tracking (<2 ms) between ML Kit checks." },
+    { id:"O7", locked:true, tag:"locked", tagLabel:"Locked", title:"ORT .ort Graph Cache + Big-Core Pinning", desc:"Faster model boot & pin inference to performance cores." },
+    { id:"O8", locked:true, tag:"locked", tagLabel:"Locked", title:"Half-Precision RGBA16F / RGB10_A2 FBOs", desc:"Halve GPU pyramid memory bandwidth on Adreno/Mali." },
+    { id:"O9", locked:true, tag:"locked", tagLabel:"Locked", title:"ROI-Only GLES Blending Scissor", desc:"Shade only face ROI pixels; pass background straight through." },
+    { id:"O10", locked:true, tag:"locked", tagLabel:"Locked", title:"Pre-Warm EGL/ORT + Trim Strip Cache", desc:"Pre-decode timeline frames while trimming for instant start." },
+    { id:"O11", locked:false, tag:"new", tagLabel:"NEW · Speed", title:"Dynamic Keyframe Auto-Tuner", desc:"Auto-stretch skip to 6 frames on calm shots & drop to 1–2 on fast turns." },
+    { id:"O12", locked:false, tag:"new", tagLabel:"NEW · Shader", title:"4-Tap Hardware-Bilinear Mitchell Shader", desc:"3× faster bicubic patch lookup inside kNeuralWarpFS." },
+    { id:"O13", locked:false, tag:"new", tagLabel:"NEW · Speed", title:"Pre-Computed SDF Mask Feathering", desc:"Bake smooth edge SDF once per keyframe instead of per-frame loops." },
+    { id:"O14", locked:false, tag:"new", tagLabel:"NEW · RAM", title:"Zero-Allocation Direct ByteBuffer Ring Pool", desc:"Reuse 3 pre-allocated video buffers for zero GC stutter." },
+    { id:"O15", locked:false, tag:"new", tagLabel:"NEW · 4GB", title:"Smart Model Warm-Idle Unloader", desc:"Unload unused GPEN-512/SPAN during video swaps to keep RAM <380MB." },
+    { id:"O16", locked:false, tag:"new", tagLabel:"NEW · Cool", title:"Adaptive Thermal FPS Governor", desc:"Read Android thermal status to pace frames smoothly before OS throttling." },
+    { id:"O17", locked:false, tag:"new", tagLabel:"NEW · NEON", title:"Fused NEON YUV→RGB + Tracker Crop", desc:"Generate tracker crop inside the same YUV pass (-3 ms/frame)." },
+    { id:"O18", locked:false, tag:"new", tagLabel:"NEW · -35%", title:"Temporal BiSeNet/XSeg Mask Reuse", desc:"Reuse occlusion mask across 2 keyframes when pose delta <4%." },
+    { id:"O19", locked:false, tag:"new", tagLabel:"NEW · Speed", title:"Locked Video Identity Vector", desc:"Skip extra ArcFace passes when Face Rec metric overlay is off." },
+    { id:"O20", locked:false, tag:"new", tagLabel:"NEW · Size", title:"Optional Hardware HEVC (H.265) Encoder", desc:"~40% smaller MP4 files at equal quality on supported devices." },
+    { id:"O21", locked:false, tag:"new", tagLabel:"NEW · 0ms", title:"Splash-Time GLSL Shader Pre-Compile", desc:"Eliminate first-frame GLSL compilation stall." },
+    { id:"O22", locked:false, tag:"new", tagLabel:"NEW · Crisp", title:"ROI-Scoped Skin Pore High-Pass Cache", desc:"Extract target skin pore grain strictly inside face ROI." },
+    { id:"O23", locked:false, tag:"new", tagLabel:"NEW · Batch", title:"Studio Batch Background Pre-Decode", desc:"Decode & detect Target N+1 while Target N is swapping." },
+    { id:"O24", locked:false, tag:"new", tagLabel:"NEW · 4×", title:"Memory-Safe Tiled SPAN ×4 Upscaler", desc:"512×512 overlap tiles so 4× upscale never OOMs on 4 GB phones." },
+    { id:"O25", locked:false, tag:"new", tagLabel:"NEW · -8ms", title:"Async MediaCodec.Callback Surface Loop", desc:"Event-driven decode/encode replacing 10ms polling sleeps." }
+  ]},
+  { key:"V", name:"B. Video Tab & Swiss-Knife Video Editor (V1–V36)", items:[
+    { id:"V1", locked:true, tag:"locked", tagLabel:"Locked", title:"Clear Video + Save to App Gallery Button", desc:"One-tap Clear Video & dedicated Save to App Gallery action." },
+    { id:"V2", locked:true, tag:"locked", tagLabel:"Locked", title:"True Turbo 3D Fix (Clean From Frame 1)", desc:"Fix missing nativePrepareSource + affine pre-norm + clean eyes." },
+    { id:"V3", locked:true, tag:"locked", tagLabel:"Locked", title:"Speed, Crop, Rotate, Flip & Audio Mute/Fade", desc:"0.5×–2× speed, 9:16/16:9/1:1/4:5 crop, rotate/flip, audio fade." },
+    { id:"V4", locked:true, tag:"locked", tagLabel:"Locked", title:"Video Color Grading + Temporal Color EMA", desc:"Brightness/Contrast/Saturation/Warmth/Vignette + flicker lock." },
+    { id:"V5", locked:true, tag:"locked", tagLabel:"Locked", title:"Multi-Face Target Lock (Video)", desc:"Tap which face in a group video to track and swap." },
+    { id:"V6", locked:true, tag:"locked", tagLabel:"Locked", title:"Dual-Face / 2-Person Video Swap", desc:"Assign Source A to Person 1 & Source B/Persona to Person 2." },
+    { id:"V7", locked:true, tag:"locked", tagLabel:"Locked", title:"Smart Face-Centered Auto-Zoom Framing", desc:"Auto-track swapped face inside 9:16 Reels/Shorts crops." },
+    { id:"V8", locked:true, tag:"locked", tagLabel:"Locked", title:"Export Split-Screen Before/After MP4", desc:"Render side-by-side or wipe compare video directly." },
+    { id:"V9", locked:true, tag:"locked", tagLabel:"Locked", title:"Custom Audio / BGM Replacer", desc:"Replace or mix video audio with any MP3/AAC file." },
+    { id:"V10", locked:true, tag:"locked", tagLabel:"Locked", title:"Visual Thumbnail Trim Strip + Frame Grabber", desc:"Scrub thumbnails & send any frame to Studio or Gallery." },
+    { id:"V11", locked:true, tag:"locked", tagLabel:"Locked", title:"Reverse Video / Boomerang Loop Export", desc:"Reverse clip or bounce forward+backward seamlessly." },
+    { id:"V12", locked:true, tag:"locked", tagLabel:"Locked", title:"Instant 2-Second Preview Snippet", desc:"Test 2s around scrubber timestamp before full export." },
+    { id:"V13", locked:true, tag:"locked", tagLabel:"Locked", title:"GIF / Animated WebP Loop Export", desc:"Export short 3s–5s swaps as lightweight GIF/WebP." },
+    { id:"V14", locked:true, tag:"locked", tagLabel:"Locked", title:"Optional Corner Watermark Toggle", desc:"Subtle TurboSwap badge (off by default)." },
+    { id:"V15", locked:false, tag:"new", tagLabel:"NEW · Cut", title:"Multi-Segment Cut / Split & Join (4 Clips)", desc:"Cut out middle sections or stitch multiple trimmed clips." },
+    { id:"V16", locked:false, tag:"new", tagLabel:"NEW · Trim", title:"Frame-by-Frame Precision Stepper (◀1f / 1f▶)", desc:"Step exact single frames to set frame-accurate trim points." },
+    { id:"V17", locked:false, tag:"new", tagLabel:"NEW · FX", title:"Swap Morph Reveal Curve (Fade In/Out)", desc:"Smoothly morph Original → Swapped over 0.5s–2s." },
+    { id:"V18", locked:false, tag:"new", tagLabel:"NEW · Stabilize", title:"Electronic Roll Horizon Stabilization", desc:"Auto-level subtle camera tilt using tracked eye-line angle." },
+    { id:"V19", locked:false, tag:"new", tagLabel:"NEW · LUT", title:"Cinematic Video LUTs (Teal&Orange/Kodak/Noir)", desc:"One-tap film color presets on exported video." },
+    { id:"V20", locked:false, tag:"new", tagLabel:"NEW · Cinema", title:"Cinema Letterbox Bars (2.39:1 / 1.85:1)", desc:"Optional widescreen theatrical framing bars." },
+    { id:"V21", locked:false, tag:"new", tagLabel:"NEW · PiP", title:"Picture-in-Picture Original Corner Cam", desc:"Small corner window showing original face beside swapped output." },
+    { id:"V22", locked:false, tag:"new", tagLabel:"NEW · Tone", title:"Video Clarity, Sharpen & Vignette Sliders", desc:"Fine-tune final video crispness and edge vignette." },
+    { id:"V23", locked:false, tag:"new", tagLabel:"NEW · Privacy", title:"Privacy Blur Non-Target Faces in Video", desc:"Automatically blur background bystanders while swapping main face." },
+    { id:"V24", locked:false, tag:"new", tagLabel:"NEW · Audio", title:"Pitch-Preserved Audio Speed Scaling", desc:"Natural voice pitch at 0.5× or 1.5× speed (or fun pitch mode)." },
+    { id:"V25", locked:false, tag:"new", tagLabel:"NEW · Audio", title:"Audio Gain (0%–200%) & Noise Gate", desc:"Boost quiet dialogue or attenuate background hiss." },
+    { id:"V26", locked:false, tag:"new", tagLabel:"NEW · Text", title:"Burned-In Title / Lower-Third Banner", desc:"Optional clean title caption overlay on video export." },
+    { id:"V27", locked:false, tag:"new", tagLabel:"NEW · FX", title:"Motion-Trail / Ghost Echo FX", desc:"Creative speed-ramp trail effect on movement." },
+    { id:"V28", locked:false, tag:"new", tagLabel:"NEW · Preview", title:"Live Trimmed-Loop Pre-Swap Player", desc:"Loop trimmed [start..end] video inline before swapping." },
+    { id:"V29", locked:false, tag:"new", tagLabel:"NEW · Export", title:"Social Presets (Reels / YT / WhatsApp <16MB)", desc:"One-tap resolution, FPS & bitrate presets." },
+    { id:"V30", locked:false, tag:"new", tagLabel:"NEW · Queue", title:"Video Batch Queue (2–5 Videos Sequential)", desc:"Queue multiple clips with the same source identity hands-free." },
+    { id:"V31", locked:false, tag:"new", tagLabel:"NEW · Angle", title:"Pose-Adaptive Source Angle Auto-Matcher", desc:"Pick frontal vs side-angle source automatically by frame yaw." },
+    { id:"V32", locked:false, tag:"new", tagLabel:"NEW · Smooth", title:"Graceful Extreme-Angle Pose Fade (>75°)", desc:"Smoothly fade blend on extreme turns instead of stretching." },
+    { id:"V33", locked:false, tag:"new", tagLabel:"NEW · Bokeh", title:"Portrait Video Background Blur", desc:"Soft background bokeh behind subject across video frames." },
+    { id:"V34", locked:false, tag:"new", tagLabel:"NEW · Debug", title:"Optional Telemetry HUD Burn-In", desc:"Burn Frame #, ArcFace % & Mode badge onto test renders." },
+    { id:"V35", locked:false, tag:"new", tagLabel:"NEW · 60fps", title:"Smooth Frame-Blended Slow-Mo Export", desc:"Interpolated 24/30/60fps slow-motion output." },
+    { id:"V36", locked:false, tag:"new", tagLabel:"NEW · Safe", title:"Pause / Interrupt Checkpoint Resume", desc:"Resume long video swaps from last keyframe if paused." }
+  ]},
+  { key:"S", name:"C. Studio Tab (Photo) Pro Features (S1–S36)", items:[
+    { id:"S1", locked:true, tag:"locked", tagLabel:"Locked", title:"Clear Target Button", desc:"Clear target queue cleanly while keeping sources & personas." },
+    { id:"S2", locked:true, tag:"locked", tagLabel:"Locked", title:"Instant Post-Swap Tone & Color Lab", desc:"Brightness/Contrast/Saturation/Warmth/Sharpness without ONNX." },
+    { id:"S3", locked:true, tag:"locked", tagLabel:"Locked", title:"Mask Expand/Erode, Gaze & Beard Preserve", desc:"Fine jawline fit, eye/mouth preservation, facial hair shield." },
+    { id:"S4", locked:true, tag:"locked", tagLabel:"Locked", title:"Background Portrait Bokeh & B&W Pop", desc:"Blur or desaturate background using BiSeNet matte." },
+    { id:"S5", locked:true, tag:"locked", tagLabel:"Locked", title:"Target Transform, Group Checkboxes & Recipes", desc:"Rotate/flip/crop target, per-face toggle, save custom recipes." },
+    { id:"S6", locked:true, tag:"locked", tagLabel:"Locked", title:"Subtle Face Polish (Jaw, Eye Clarity, Teeth)", desc:"Optional post-swap micro-refinement (default 0%)." },
+    { id:"S7", locked:true, tag:"locked", tagLabel:"Locked", title:"Studio Lighting Presets (Rembrandt / Golden)", desc:"One-tap CIELAB lighting styles matched onto swapped face." },
+    { id:"S8", locked:true, tag:"locked", tagLabel:"Locked", title:"Lip / Cheek Tint & Smile Match Slider", desc:"Blend target lip/cheek warmth cleanly." },
+    { id:"S9", locked:true, tag:"locked", tagLabel:"Locked", title:"Hold-Drag 3× Magnifying Inspector Loupe", desc:"Pixel-level Original vs Swapped circular loupe." },
+    { id:"S10", locked:true, tag:"locked", tagLabel:"Locked", title:"A/B Model Compare on Split Slider", desc:"Compare HiFiFace vs HyperSwap (or Preset A vs B)." },
+    { id:"S11", locked:true, tag:"locked", tagLabel:"Locked", title:"One-Tap Headshot / Avatar (1:1 & 4:5) Maker", desc:"Auto-center portrait crop with optional bokeh." },
+    { id:"S12", locked:true, tag:"locked", tagLabel:"Locked", title:"Custom Before/After Collage Card Designer", desc:"Side-by-side / top-bottom layout with ArcFace % badge." },
+    { id:"S13", locked:true, tag:"locked", tagLabel:"Locked", title:"Finger Brush Mask Touch-Up", desc:"Paint over bangs/glasses/edges to force-keep or reveal." },
+    { id:"S14", locked:true, tag:"locked", tagLabel:"Locked", title:"Source Quality & Pose Diagnostics Badge", desc:"Rate blur, lighting & head angle on loaded sources." },
+    { id:"S15", locked:false, tag:"new", tagLabel:"NEW · Skin", title:"Specular De-Shine & Under-Eye Smoothing", desc:"Remove harsh forehead/nose glare without plastic blur." },
+    { id:"S16", locked:false, tag:"new", tagLabel:"NEW · Shape", title:"Skull Structure Blend (Source vs Target)", desc:"Dial facial bone structure vs target head shape." },
+    { id:"S17", locked:false, tag:"new", tagLabel:"NEW · Tint", title:"Eyebrow & Hairline Tint Harmonizer", desc:"Match swapped brow tone to target hair color." },
+    { id:"S18", locked:false, tag:"new", tagLabel:"NEW · Eyes", title:"Eye Color / Iris Selector", desc:"Keep Target Iris, Source Iris, or 50/50 blend." },
+    { id:"S19", locked:false, tag:"new", tagLabel:"NEW · Morph", title:"Dual-Source Live Identity Mixer (0–100%)", desc:"Morph two loaded Sources into a custom hybrid face." },
+    { id:"S20", locked:false, tag:"new", tagLabel:"NEW · 2-Pass", title:"Double-Pass Neural Refinement Mode", desc:"Light 2nd neural pass (0.35 weight) for tricky angles." },
+    { id:"S21", locked:false, tag:"new", tagLabel:"NEW · LUT", title:"12 Studio Film Filters (Portra/Fuji/Leica)", desc:"Pro photography color profiles post-swap." },
+    { id:"S22", locked:false, tag:"new", tagLabel:"NEW · Skin", title:"Face-Only Warmth & Tint Shift", desc:"Adjust skin temperature independently from background." },
+    { id:"S23", locked:false, tag:"new", tagLabel:"NEW · HDR", title:"Face Shadow Lift & Highlight Recovery", desc:"Rescue backlit or harshly lit target portraits." },
+    { id:"S24", locked:false, tag:"new", tagLabel:"NEW · Lens", title:"Radial Tilt-Shift Blur & Pro Vignette", desc:"DSLR depth-of-field and edge framing." },
+    { id:"S25", locked:false, tag:"new", tagLabel:"NEW · Nudge", title:"Micro-Nudge Post-Swap (±4px / ±5% / ±3°)", desc:"Fine manual alignment shift after generation." },
+    { id:"S26", locked:false, tag:"new", tagLabel:"NEW · Privacy", title:"Auto Privacy Blur Unselected Group Faces", desc:"Blur/mosaic bystanders in group photos." },
+    { id:"S27", locked:false, tag:"new", tagLabel:"NEW · Frame", title:"Polaroid / Gallery Borders & Caption Text", desc:"Clean borders & optional label for sharing." },
+    { id:"S28", locked:false, tag:"new", tagLabel:"NEW · Safe", title:"Privacy EXIF / GPS Metadata Stripper", desc:"Clean GPS & camera tags automatically on export." },
+    { id:"S29", locked:false, tag:"new", tagLabel:"NEW · Order", title:"Pipeline Order Selector (Restore vs Upscale)", desc:"Choose Swap→GPEN→SPAN vs SPAN Pre-Sharpen→Swap." },
+    { id:"S30", locked:false, tag:"new", tagLabel:"NEW · Undo+", title:"Quick History Strip (Last 5 Generations)", desc:"Tap between your last 5 swaps on the same photo." },
+    { id:"S31", locked:false, tag:"new", tagLabel:"NEW · Group", title:"Auto-Zoom Canvas to Selected Face Chip", desc:"Tap any face chip in a crowd shot to zoom straight to it." },
+    { id:"S32", locked:false, tag:"new", tagLabel:"NEW · Fast", title:"Pinned Favorite Sources Quick-Tray", desc:"Top 6 favorite identities ready in 1 tap." },
+    { id:"S33", locked:false, tag:"new", tagLabel:"NEW · Yaw", title:"Live Head Yaw Meter + Side-Face Hint", desc:"Shows detected yaw angle and suggests rescue/side-face." },
+    { id:"S34", locked:false, tag:"new", tagLabel:"NEW · PNG", title:"Transparent PNG Face-Cutout Sticker Export", desc:"Export swapped head cutout with alpha transparency." },
+    { id:"S35", locked:false, tag:"new", tagLabel:"NEW · Light", title:"3D Lighting Direction Mini-Sphere Preview", desc:"Visualize extracted CIELAB/SH light angle." },
+    { id:"S36", locked:false, tag:"new", tagLabel:"NEW · Batch", title:"Batch Contact-Sheet Grid & .ZIP Export", desc:"Export multi-target batches as a grid or ZIP archive." }
+  ]},
+  { key:"G", name:"D. Navigation, App Gallery, Models & Settings (G1–G19)", items:[
+    { id:"G1", locked:true, tag:"locked", tagLabel:"Locked", title:"Swipe Left/Right Tab Switching", desc:"Smooth PageView swipe synced with NavigationBar; yields to zoom/split/trim." },
+    { id:"G2", locked:true, tag:"locked", tagLabel:"Locked", title:"Remove Interaction/Smoothness Toggles", desc:"Remove Settings section while keeping animations & haptics ON." },
+    { id:"G3", locked:true, tag:"locked", tagLabel:"Locked", title:"Deep Engine & Quality Settings", desc:"XNNPACK/NNAPI/NEON, threads, tracker, bitrate, mask/sharpen defaults." },
+    { id:"G4", locked:true, tag:"locked", tagLabel:"Locked", title:"Gallery Favorites ⭐, Rename & Sort", desc:"Star favorites, rename items, sort by date/size/type." },
+    { id:"G5", locked:true, tag:"locked", tagLabel:"Locked", title:"Gallery Multi-Select Batch Export/Delete", desc:"Long-press to batch export, share, or delete Vault items." },
+    { id:"G6", locked:true, tag:"locked", tagLabel:"Locked", title:"Built-In Inline Video Player in Gallery", desc:"Play & scrub swapped/partial MP4s right inside App Gallery." },
+    { id:"G7", locked:true, tag:"locked", tagLabel:"Locked", title:"Live RAM / Provider / Thermal Status Pill", desc:"Shows active EP, memory footprint, and thermal guard." },
+    { id:"G8", locked:true, tag:"locked", tagLabel:"Locked", title:"Export/Import Personas & Recipes Bundle", desc:"Backup/restore Identity Vault & custom recipes." },
+    { id:"G9", locked:false, tag:"new", tagLabel:"NEW · Vault", title:"Gallery Custom Collections / Folders", desc:"Organize creations into Work, Drafts, Favorites, etc." },
+    { id:"G10", locked:false, tag:"new", tagLabel:"NEW · Info", title:"Gallery Detailed Recipe & Telemetry Sheet", desc:"Inspect model, ArcFace %, render time, and parameters per item." },
+    { id:"G11", locked:false, tag:"new", tagLabel:"NEW · Re-Edit", title:"One-Tap 'Re-Edit Recipe in Studio'", desc:"Reload any Vault photo's exact settings back into Studio." },
+    { id:"G12", locked:false, tag:"new", tagLabel:"NEW · Lock", title:"Biometric / PIN Lock on App Gallery", desc:"Keep private App Vault behind fingerprint/PIN." },
+    { id:"G13", locked:false, tag:"new", tagLabel:"NEW · Auto", title:"Vault Auto-Cleanup Policy", desc:"Optional Never / 30 Days / Max 2 GB auto-pruning." },
+    { id:"G14", locked:false, tag:"new", tagLabel:"NEW · Bench", title:"Models Hub Live Device Speed Benchmark", desc:"Benchmark HiFiFace vs HyperSwap vs SimSwap vs Turbo 3D FPS." },
+    { id:"G15", locked:false, tag:"new", tagLabel:"NEW · Packs", title:"Models Hub 1-Tap Bundle Packs", desc:"Speed Pack (~85MB), Max Realism (~260MB), or Complete Pack." },
+    { id:"G16", locked:false, tag:"new", tagLabel:"NEW · Reach", title:"One-Handed Floating Quick Dock", desc:"Optional thumb-reach quick Swap / Compare / Save dock." },
+    { id:"G17", locked:false, tag:"new", tagLabel:"NEW · Config", title:"Full App Config Export & Factory Reset", desc:"Backup all settings or reset clean." },
+    { id:"G18", locked:false, tag:"new", tagLabel:"NEW · OLED", title:"Pure OLED Black Theme (#000000)", desc:"True-black surface mode for AMOLED battery savings." },
+    { id:"G19", locked:false, tag:"new", tagLabel:"NEW · Type", title:"Custom Hue Wheel & Font Size Scale", desc:"Pick custom accent hue and 90%–115% UI text scale." }
+  ]}
+];
+
+const selected = new Set();
+let activeCat = 'all';
+const POWER = ["O11","O12","O14","O15","O17","O18","O19","O21","O23","O24","V15","V16","V17","V19","V22","V23","V28","V29","V31","V32","S15","S16","S18","S19","S21","S22","S23","S25","S26","S28","S30","S31","S33","G9","G10","G11","G14","G15","G18"];
+
+function setCat(c) {
+  activeCat = c;
+  ['all','O','V','S','G'].forEach(k => {
+    document.getElementById('f_' + k).classList.toggle('active', k === c);
+  });
+  render();
+}
+
+function applyPreset(mode) {
+  selected.clear();
+  for (const sec of DATA) {
+    for (const it of sec.items) {
+      if (mode === 'all') selected.add(it.id);
+      else if (mode === 'locked' && it.locked) selected.add(it.id);
+      else if (mode === 'power' && (it.locked || POWER.includes(it.id))) selected.add(it.id);
+    }
+  }
+  render();
+}
+
+function toggleItem(id) {
+  if (selected.has(id)) selected.delete(id);
+  else selected.add(id);
+  render();
+}
+
+function render() {
+  const q = (document.getElementById('searchBox').value || '').trim().toLowerCase();
+  const host = document.getElementById('sections');
+  host.innerHTML = '';
+  let total = 0;
+  for (const sec of DATA) total += sec.items.length;
+
+  for (const sec of DATA) {
+    if (activeCat !== 'all' && sec.key !== activeCat) continue;
+    const filtered = sec.items.filter(it =>
+      !q || it.id.toLowerCase().includes(q) || it.title.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q)
+    );
+    if (!filtered.length) continue;
+
+    const div = document.createElement('div');
+    div.className = 'section';
+    div.innerHTML = `<div class="section-head"><h2>${sec.name}</h2></div>`;
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    for (const it of filtered) {
+      const isOn = selected.has(it.id);
+      const lbl = document.createElement('label');
+      lbl.className = 'item' + (isOn ? ' checked' : '');
+      lbl.innerHTML = `
+        <input type="checkbox" ${isOn ? 'checked' : ''} onchange="toggleItem('${it.id}')" />
+        <span class="item-body">
+          <span class="item-top">
+            <span class="code">${it.id}</span>
+            <span class="tag ${it.tag}">${it.tagLabel}</span>
+          </span>
+          <span class="title">${it.title}</span>
+          <span class="desc">${it.desc}</span>
+        </span>`;
+      grid.appendChild(lbl);
+    }
+    div.appendChild(grid);
+    host.appendChild(div);
+  }
+  document.getElementById('countBadge').textContent = `${selected.size} / ${total} selected`;
+  const ids = [];
+  for (const sec of DATA) for (const it of sec.items) if (selected.has(it.id)) ids.push(it.id);
+  document.getElementById('outText').value =
+    `Lock & build these ${ids.length} v0.13.0 items:\n` + ids.join(', ') + `\n\nGo ahead, build`;
+}
+
+function copySummary() {
+  const ta = document.getElementById('outText');
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (_) {}
+  if (!ok && navigator.clipboard) {
+    navigator.clipboard.writeText(ta.value).catch(() => {});
+  }
+  const msg = document.getElementById('copiedMsg');
+  msg.textContent = 'Copied!';
+  setTimeout(() => { msg.textContent = ''; }, 2400);
+}
+
+applyPreset('locked');
+</script>
+</body>
+</html>

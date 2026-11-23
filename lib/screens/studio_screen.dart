@@ -1,0 +1,1738 @@
+import 'dart:io';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import '../services/engine_bridge.dart';
+import '../widgets/zoom_lightbox.dart';
+
+class _HistoryEntry {
+  final int targetIndex;
+  final String resultPath;
+  final SwapTelemetry? telemetry;
+  final bool hdRestore;
+  final bool keepOcclusion;
+  final bool swapAllFaces;
+  final double identityBlend;
+  final double antiMosaic;
+  final double skinMatch;
+  final double relight;
+  final double feather;
+  final double restoreStrength;
+
+  const _HistoryEntry({
+    required this.targetIndex,
+    required this.resultPath,
+    required this.telemetry,
+    required this.hdRestore,
+    required this.keepOcclusion,
+    required this.swapAllFaces,
+    required this.identityBlend,
+    required this.antiMosaic,
+    required this.skinMatch,
+    required this.relight,
+    required this.feather,
+    required this.restoreStrength,
+  });
+}
+
+class StudioScreen extends StatefulWidget {
+  final AppSettingsModel settings;
+  final StudioSnapshot studio;
+  final EngineCapabilities capabilities;
+  final bool coreModelsReady;
+  final ValueChanged<StudioSnapshot> onStudioChanged;
+  final VoidCallback onOpenModelsHub;
+  final VoidCallback onVaultUpdated;
+
+  const StudioScreen({
+    super.key,
+    required this.settings,
+    required this.studio,
+    required this.capabilities,
+    required this.coreModelsReady,
+    required this.onStudioChanged,
+    required this.onOpenModelsHub,
+    required this.onVaultUpdated,
+  });
+
+  @override
+  State<StudioScreen> createState() => _StudioScreenState();
+}
+
+class _StudioScreenState extends State<StudioScreen> {
+  final TransformationController _zoomCtrl = TransformationController();
+  final ValueNotifier<double> _splitNotifier = ValueNotifier<double>(0.5);
+
+  late bool _hdRestore;
+  late bool _keepOcclusion;
+  late double _identityBlend;
+  late double _antiMosaic;
+  late double _skinMatch;
+  late double _relight;
+  late double _feather;
+  late double _restoreStrength;
+
+  bool _swapAllFaces = false;
+  bool _upscale4x = false;
+  String _batchMode = 'fused'; // 'fused' | 'oneToOne'
+  String _activePreset = 'balanced'; // 'balanced' | 'natural' | 'crisp' | 'identity'
+
+  bool _busy = false;
+  String? _statusMsg;
+  bool _splitCompare = true;
+  bool _peekOriginal = false;
+  bool _showTuning = false;
+  bool _showTelemetry = false;
+
+  // 3-point rescue state
+  bool _rescueMode = false;
+  final List<Offset> _rescuePts = [];
+
+  // Undo / Redo history stack
+  final List<_HistoryEntry> _history = [];
+  int _historyCursor = -1;
+
+  // Active displayed result path override (driven by Undo/Redo or active target)
+  final Map<int, String> _activeResultByTarget = {};
+  SwapTelemetry? _lastTelemetry;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncFromSettingsDefaults();
+  }
+
+  void _syncFromSettingsDefaults() {
+    final s = widget.settings;
+    _hdRestore = s.defaultHdRestore;
+    _keepOcclusion = s.defaultKeepOcclusion;
+    _identityBlend = s.defaultIdentityBlend;
+    _antiMosaic = s.defaultAntiMosaic;
+    _skinMatch = s.defaultSkinMatch;
+    _relight = s.defaultRelight;
+    _feather = s.defaultFeather;
+    _restoreStrength = s.defaultRestoreStrength;
+  }
+
+  @override
+  void dispose() {
+    _zoomCtrl.dispose();
+    _splitNotifier.dispose();
+    super.dispose();
+  }
+
+  void _haptic() {
+    if (widget.settings.hapticsEnabled) HapticFeedback.selectionClick();
+  }
+
+  void _applyQuickPreset(String preset) {
+    _haptic();
+    setState(() {
+      _activePreset = preset;
+      switch (preset) {
+        case 'natural':
+          _hdRestore = true;
+          _keepOcclusion = true;
+          _identityBlend = 0.92;
+          _skinMatch = 0.97;
+          _relight = 0.92;
+          _feather = 0.84;
+          _antiMosaic = 0.72;
+          _restoreStrength = 0.58;
+          break;
+        case 'crisp':
+          _hdRestore = true;
+          _keepOcclusion = true;
+          _identityBlend = 1.0;
+          _skinMatch = 0.90;
+          _relight = 0.82;
+          _feather = 0.74;
+          _antiMosaic = 0.55;
+          _restoreStrength = 0.88;
+          break;
+        case 'identity':
+          _hdRestore = true;
+          _keepOcclusion = false;
+          _identityBlend = 1.0;
+          _skinMatch = 0.86;
+          _relight = 0.78;
+          _feather = 0.72;
+          _antiMosaic = 0.60;
+          _restoreStrength = 0.76;
+          break;
+        default: // 'balanced' — exact tuned Studio defaults!
+          _syncFromSettingsDefaults();
+      }
+    });
+  }
+
+  bool get _canUndo => _historyCursor > 0;
+  bool get _canRedo => _historyCursor >= 0 && _historyCursor < _history.length - 1;
+
+  void _applyHistoryEntry(_HistoryEntry e) {
+    setState(() {
+      _activeResultByTarget[e.targetIndex] = e.resultPath;
+      _lastTelemetry = e.telemetry;
+      _hdRestore = e.hdRestore;
+      _keepOcclusion = e.keepOcclusion;
+      _swapAllFaces = e.swapAllFaces;
+      _identityBlend = e.identityBlend;
+      _antiMosaic = e.antiMosaic;
+      _skinMatch = e.skinMatch;
+      _relight = e.relight;
+      _feather = e.feather;
+      _restoreStrength = e.restoreStrength;
+    });
+    if (e.targetIndex != widget.studio.activeTargetIndex) {
+      EngineBridge.selectTargetIndex(e.targetIndex).then(widget.onStudioChanged);
+    }
+  }
+
+  void _undo() {
+    if (!_canUndo) return;
+    _historyCursor--;
+    _applyHistoryEntry(_history[_historyCursor]);
+  }
+
+  void _redo() {
+    if (!_canRedo) return;
+    _historyCursor++;
+    _applyHistoryEntry(_history[_historyCursor]);
+  }
+
+  Future<void> _pickImages(String role, {bool multiple = true, bool replace = false}) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _statusMsg = 'Analyzing ${role == 'side' ? 'side face' : role}...';
+    });
+    try {
+      final res = await EngineBridge.pickAndAnalyzeImages(role, multiple: multiple, replace: replace);
+      if (res['cancelled'] == true) {
+        setState(() => _statusMsg = null);
+        return;
+      }
+      final snap = StudioSnapshot.fromMap(res);
+      widget.onStudioChanged(snap);
+      if (role == 'target') {
+        _rescuePts.clear();
+        _rescueMode = snap.activeTarget?.needsManualRescue == true;
+      }
+      setState(() => _statusMsg = res['error']?.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _generateSingle() async {
+    if (_busy) return;
+    final activeIdx = widget.studio.activeTargetIndex;
+    setState(() {
+      _busy = true;
+      _statusMsg = _swapAllFaces ? 'Swapping all faces...' : 'Generating neural swap...';
+    });
+    try {
+      final res = await EngineBridge.generate(
+        hdRestore: _hdRestore,
+        keepOcclusion: _keepOcclusion,
+        identityBlend: _identityBlend,
+        skinMatch: _skinMatch,
+        relight: _relight,
+        feather: _feather,
+        antiMosaic: _antiMosaic,
+        restoreStrength: _restoreStrength,
+        swapAllFaces: _swapAllFaces,
+        upscale4x: _upscale4x,
+        targetIndex: activeIdx,
+      );
+      if (res['ok'] == true) {
+        final path = res['resultPath']?.toString() ?? '';
+        final tel = res['telemetry'] is Map
+            ? SwapTelemetry.fromMap(res['telemetry'] as Map<dynamic, dynamic>)
+            : null;
+        if (res['snapshot'] is Map) {
+          widget.onStudioChanged(StudioSnapshot.fromMap(res['snapshot'] as Map<dynamic, dynamic>));
+        }
+        if (path.isNotEmpty) {
+          if (_historyCursor < _history.length - 1) {
+            _history.removeRange(_historyCursor + 1, _history.length);
+          }
+          _history.add(_HistoryEntry(
+            targetIndex: activeIdx,
+            resultPath: path,
+            telemetry: tel,
+            hdRestore: _hdRestore,
+            keepOcclusion: _keepOcclusion,
+            swapAllFaces: _swapAllFaces,
+            identityBlend: _identityBlend,
+            antiMosaic: _antiMosaic,
+            skinMatch: _skinMatch,
+            relight: _relight,
+            feather: _feather,
+            restoreStrength: _restoreStrength,
+          ));
+          _historyCursor = _history.length - 1;
+          _activeResultByTarget[activeIdx] = path;
+        }
+        setState(() {
+          _lastTelemetry = tel;
+          _statusMsg = null;
+        });
+        widget.onVaultUpdated();
+      } else {
+        setState(() => _statusMsg = res['error']?.toString() ?? 'Swap failed');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _generateBatch() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _statusMsg = 'Running batch swap (${widget.studio.targets.length} targets)...';
+    });
+    try {
+      final res = await EngineBridge.generateBatch(
+        batchMode: _batchMode,
+        hdRestore: _hdRestore,
+        keepOcclusion: _keepOcclusion,
+        identityBlend: _identityBlend,
+        skinMatch: _skinMatch,
+        relight: _relight,
+        feather: _feather,
+        antiMosaic: _antiMosaic,
+        restoreStrength: _restoreStrength,
+        swapAllFaces: _swapAllFaces,
+        upscale4x: _upscale4x,
+      );
+      if (res['snapshot'] is Map) {
+        final snap = StudioSnapshot.fromMap(res['snapshot'] as Map<dynamic, dynamic>);
+        widget.onStudioChanged(snap);
+        for (final t in snap.targets) {
+          if (t.resultPath != null) {
+            _activeResultByTarget[t.index] = t.resultPath!;
+          }
+        }
+      }
+      final tel = res['telemetry'] is Map
+          ? SwapTelemetry.fromMap(res['telemetry'] as Map<dynamic, dynamic>)
+          : _lastTelemetry;
+      final processed = (res['processed'] as num?)?.toInt() ?? 0;
+      final total = (res['total'] as num?)?.toInt() ?? 0;
+      final ms = ((res['batchMs'] as num?)?.toDouble() ?? 0) / 1000.0;
+      setState(() {
+        _lastTelemetry = tel;
+        _statusMsg = 'Batch complete: $processed/$total in ${ms.toStringAsFixed(2)}s';
+      });
+      if (processed > 0) widget.onVaultUpdated();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _enhanceOnly() async {
+    if (_busy) return;
+    _haptic();
+    final activeIdx = widget.studio.activeTargetIndex;
+    setState(() {
+      _busy = true;
+      _statusMsg = _upscale4x ? 'Enhancing & 4× upscaling...' : 'Running HD face restore...';
+    });
+    try {
+      final res = await EngineBridge.enhanceActiveTarget(
+        restoreStrength: _restoreStrength,
+        upscale4x: _upscale4x,
+      );
+      if (!mounted) return;
+      if (res['ok'] == true) {
+        final path = res['resultPath']?.toString() ?? '';
+        if (res['snapshot'] is Map) {
+          widget.onStudioChanged(StudioSnapshot.fromMap(res['snapshot'] as Map<dynamic, dynamic>));
+        }
+        if (path.isNotEmpty) {
+          _activeResultByTarget[activeIdx] = path;
+        }
+        setState(() {
+          _lastTelemetry = res['telemetry'] is Map
+              ? SwapTelemetry.fromMap(res['telemetry'] as Map<dynamic, dynamic>)
+              : _lastTelemetry;
+          _statusMsg = null;
+        });
+        widget.onVaultUpdated();
+      } else {
+        setState(() => _statusMsg = res['error']?.toString() ?? 'Enhance failed');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openPersonaSheet() async {
+    final personas = await EngineBridge.listPersonas();
+    if (!mounted) return;
+    final ctrl = TextEditingController();
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: StatefulBuilder(
+            builder: (ctx, setSheetState) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.badge_rounded, color: cs.primary),
+                      const SizedBox(width: 8),
+                      const Text('Saved Face Personas', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                      const Spacer(),
+                      if (widget.studio.activePersonaId != null)
+                        TextButton(
+                          onPressed: () async {
+                            final snap = await EngineBridge.applyPersona(null);
+                            widget.onStudioChanged(snap);
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          child: const Text('Clear Active'),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (widget.studio.sources.isNotEmpty)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: ctrl,
+                            decoration: const InputDecoration(
+                              hintText: 'Save current source(s) as...',
+                              isDense: true,
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: () async {
+                            final res = await EngineBridge.savePersona(ctrl.text.trim());
+                            if (!ctx.mounted) return;
+                            if (res['ok'] == true) {
+                              Navigator.pop(ctx);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Saved Persona to Identity Vault')),
+                              );
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(res['error']?.toString() ?? 'Could not save')),
+                              );
+                            }
+                          },
+                          child: const Text('Save'),
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 12),
+                  if (personas.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Center(
+                        child: Text(
+                          'No saved personas yet. Load Source(s) and tap Save above.',
+                          style: TextStyle(fontSize: 12.2, color: cs.onSurfaceVariant),
+                        ),
+                      ),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 260),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: personas.length,
+                        itemBuilder: (_, i) {
+                          final p = personas[i];
+                          final active = widget.studio.activePersonaId == p.id;
+                          return ListTile(
+                            leading: CircleAvatar(
+                              backgroundImage: p.avatarPath.isNotEmpty && File(p.avatarPath).existsSync()
+                                  ? FileImage(File(p.avatarPath))
+                                  : null,
+                              child: p.avatarPath.isEmpty ? const Icon(Icons.face_rounded) : null,
+                            ),
+                            title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text('${p.sourceCount} fused source(s)'),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FilledButton.tonal(
+                                  onPressed: () async {
+                                    final snap = await EngineBridge.applyPersona(p.id);
+                                    widget.onStudioChanged(snap);
+                                    if (ctx.mounted) Navigator.pop(ctx);
+                                  },
+                                  child: Text(active ? 'Active' : 'Use'),
+                                ),
+                                IconButton(
+                                  icon: Icon(Icons.delete_outline_rounded, color: cs.error, size: 19),
+                                  onPressed: () async {
+                                    await EngineBridge.deletePersona(p.id);
+                                    final updated = await EngineBridge.listPersonas();
+                                    setSheetState(() {
+                                      personas
+                                        ..clear()
+                                        ..addAll(updated);
+                                    });
+                                  },
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _openZoomLightbox(TargetItemInfo target, String resultPath) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ZoomLightboxPage(
+          resultPath: resultPath,
+          origPath: target.path,
+          title: 'Target ${target.index + 1} Result',
+          subtitle: '${target.width}×${target.height}',
+          onExportGallery: _quickSaveCurrent,
+          onShare: () => EngineBridge.shareStudioResult(targetIndex: target.index, mode: 'card'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _quickSaveCurrent() async {
+    if (_busy) return;
+    final idx = widget.studio.activeTargetIndex;
+    final overridePath = _activeResultByTarget[idx];
+    setState(() {
+      _busy = true;
+      _statusMsg = 'Exporting full resolution to Gallery...';
+    });
+    try {
+      final res = await EngineBridge.saveFullRes(targetIndex: idx, overridePath: overridePath);
+      if (!mounted) return;
+      if (res['ok'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Saved ${res['width']}×${res['height']} to Pictures/TurboSwap')),
+        );
+        setState(() => _statusMsg = null);
+      } else {
+        setState(() => _statusMsg = res['error']?.toString() ?? 'Save failed');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveAllBatch() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _statusMsg = 'Saving all ${widget.studio.targets.length} targets to Gallery...';
+    });
+    try {
+      final res = await EngineBridge.saveAllToGallery(_batchMode);
+      if (!mounted) return;
+      final count = (res['savedCount'] as num?)?.toInt() ?? 0;
+      final tot = (res['total'] as num?)?.toInt() ?? 0;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Exported $count/$tot images to Pictures/TurboSwap')),
+      );
+      setState(() => _statusMsg = null);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _clearAll() async {
+    if (_busy) return;
+    final snap = await EngineBridge.clearAll();
+    widget.onStudioChanged(snap);
+    setState(() {
+      _history.clear();
+      _historyCursor = -1;
+      _activeResultByTarget.clear();
+      _lastTelemetry = null;
+      _rescuePts.clear();
+      _rescueMode = false;
+      _statusMsg = null;
+      _zoomCtrl.value = Matrix4.identity();
+    });
+  }
+
+  Future<void> _handleRescueTap(Offset localPos, Size boxSize) async {
+    if (!_rescueMode || boxSize.width <= 0 || boxSize.height <= 0) return;
+    final norm = Offset(
+      (localPos.dx / boxSize.width).clamp(0.0, 1.0),
+      (localPos.dy / boxSize.height).clamp(0.0, 1.0),
+    );
+    setState(() => _rescuePts.add(norm));
+    if (_rescuePts.length == 3) {
+      final pts6 = <double>[
+        _rescuePts[0].dx, _rescuePts[0].dy,
+        _rescuePts[1].dx, _rescuePts[1].dy,
+        _rescuePts[2].dx, _rescuePts[2].dy,
+      ];
+      setState(() {
+        _busy = true;
+        _statusMsg = 'Solving 3-point pose...';
+      });
+      final snap = await EngineBridge.applyManualRescue(pts6, 0.35);
+      widget.onStudioChanged(snap);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _rescueMode = false;
+        _rescuePts.clear();
+        _statusMsg = snap.targetReady ? '3-point alignment locked' : 'Could not fit 3 points';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final studio = widget.studio;
+    final activeTarget = studio.activeTarget;
+    final activeResultPath = activeTarget != null
+        ? (_activeResultByTarget[activeTarget.index] ?? activeTarget.resultPath)
+        : null;
+    final hasResult = activeResultPath != null && File(activeResultPath).existsSync();
+    final hasBatch = studio.targets.length > 1;
+    final hasAnyMedia = studio.sources.isNotEmpty || studio.sides.isNotEmpty || studio.targets.isNotEmpty;
+
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.asset('assets/brand_logo.png', width: 28, height: 28),
+            ),
+            const SizedBox(width: 10),
+            const Text('TurboSwap'),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Undo',
+            onPressed: _canUndo && !_busy ? _undo : null,
+            icon: const Icon(Icons.undo_rounded, size: 21),
+          ),
+          IconButton(
+            tooltip: 'Redo',
+            onPressed: _canRedo && !_busy ? _redo : null,
+            icon: const Icon(Icons.redo_rounded, size: 21),
+          ),
+          IconButton(
+            tooltip: 'Clear All',
+            onPressed: hasAnyMedia && !_busy ? _clearAll : null,
+            icon: const Icon(Icons.delete_sweep_rounded, size: 21),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: ListView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 28),
+        children: [
+          if (!widget.coreModelsReady) ...[
+            Card(
+              color: cs.errorContainer.withValues(alpha: 0.45),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    Icon(Icons.cloud_download_rounded, color: cs.error),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Core neural models missing. Download in Models Hub for neural swaps.',
+                        style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: widget.onOpenModelsHub,
+                      child: const Text('Models'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+
+          // 1. Interactive Preview Viewport
+          _buildViewportCard(cs, activeTarget, activeResultPath, hasResult),
+          const SizedBox(height: 12),
+
+          // 2. Target Queue Strip
+          _buildTargetQueueStrip(cs, studio),
+          const SizedBox(height: 12),
+
+          // 3. Multi-Source & Side-Face Decks
+          _buildSourceDecks(cs, studio),
+          const SizedBox(height: 12),
+
+          // 4. Primary Action Row (Generate / Batch / Quick Save / Save All)
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: FilledButton.icon(
+                  onPressed: (!_busy && studio.srcReady && studio.targetReady)
+                      ? (hasBatch ? _generateBatch : _generateSingle)
+                      : null,
+                  icon: _busy
+                      ? const SizedBox(
+                          width: 17,
+                          height: 17,
+                          child: CircularProgressIndicator(strokeWidth: 2.2),
+                        )
+                      : Icon(hasBatch ? Icons.auto_awesome_motion_rounded : Icons.auto_awesome_rounded, size: 19),
+                  label: Text(
+                    _busy
+                        ? 'Working...'
+                        : (hasBatch ? 'Batch Swap (${studio.targets.length})' : 'Generate Swap'),
+                  ),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                ),
+              ),
+              if (hasResult) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  flex: 2,
+                  child: FilledButton.tonalIcon(
+                    onPressed: _busy ? null : _quickSaveCurrent,
+                    icon: const Icon(Icons.save_alt_rounded, size: 18),
+                    label: const Text('Quick Save'),
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          if (hasBatch) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: (!_busy && studio.srcReady && studio.targetReady) ? _generateSingle : null,
+                    icon: const Icon(Icons.crop_original_rounded, size: 17),
+                    label: const Text('Swap Current Only'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: (!_busy && studio.targets.any((t) => t.resultPath != null)) ? _saveAllBatch : null,
+                    icon: const Icon(Icons.download_done_rounded, size: 17),
+                    label: const Text('Save All Batch'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (activeTarget != null) ...[
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: !_busy ? _enhanceOnly : null,
+                    icon: const Icon(Icons.auto_fix_normal_rounded, size: 16),
+                    label: const Text('Enhance Only'),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: !_busy ? _openPersonaSheet : null,
+                    icon: const Icon(Icons.badge_rounded, size: 16),
+                    label: Text(
+                      studio.activePersonaName != null ? 'Persona: ${studio.activePersonaName}' : 'Personas',
+                    ),
+                  ),
+                  if (hasResult) ...[
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => EngineBridge.shareStudioResult(
+                        targetIndex: activeTarget.index,
+                        mode: 'card',
+                      ),
+                      icon: const Icon(Icons.compare_rounded, size: 16),
+                      label: const Text('Share Card'),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => EngineBridge.shareStudioResult(
+                        targetIndex: activeTarget.index,
+                        mode: 'result',
+                      ),
+                      icon: const Icon(Icons.share_rounded, size: 16),
+                      label: const Text('Share'),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+
+          if (_statusMsg != null && _statusMsg!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(_statusMsg!, style: TextStyle(fontSize: 12.2, color: cs.onSurfaceVariant)),
+            ),
+          ],
+
+          const SizedBox(height: 12),
+
+          // 5. Focused Studio Modes & Tunable Settings
+          _buildControlsCard(cs),
+
+          // 6. Live Stage Telemetry
+          if (_lastTelemetry != null) ...[
+            const SizedBox(height: 10),
+            _buildTelemetryCard(cs, _lastTelemetry!),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildViewportCard(
+    ColorScheme cs,
+    TargetItemInfo? target,
+    String? resultPath,
+    bool hasResult,
+  ) {
+    final targetPath = target?.path;
+    final hasTarget = targetPath != null && File(targetPath).existsSync();
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          AspectRatio(
+            aspectRatio: 1.08,
+            child: Container(
+              color: cs.surfaceContainerLowest,
+              child: !hasTarget
+                  ? InkWell(
+                      onTap: _busy ? null : () => _pickImages('target', multiple: true),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(16),
+                              decoration: BoxDecoration(
+                                color: cs.primary.withValues(alpha: 0.14),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(Icons.add_photo_alternate_rounded, size: 34, color: cs.primary),
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Tap to Pick Target Photo(s)',
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Supports single portraits, group shots & multi-target batches',
+                              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final size = Size(constraints.maxWidth, constraints.maxHeight);
+                        return GestureDetector(
+                          onTapUp: _rescueMode ? (d) => _handleRescueTap(d.localPosition, size) : null,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              InteractiveViewer(
+                                transformationController: _zoomCtrl,
+                                minScale: 1.0,
+                                maxScale: 6.0,
+                                panEnabled: !_rescueMode,
+                                child: SizedBox(
+                                  width: size.width,
+                                  height: size.height,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      Image.file(
+                                        File(targetPath),
+                                        key: ValueKey('tgt_$targetPath'),
+                                        gaplessPlayback: true,
+                                        fit: BoxFit.contain,
+                                      ),
+                                      if (hasResult && !_peekOriginal)
+                                        _splitCompare
+                                            ? ClipRect(
+                                                clipper: ScreenAlignedSplitClipper(
+                                                  splitFraction: _splitNotifier,
+                                                  transformController: _zoomCtrl,
+                                                  viewportSize: size,
+                                                ),
+                                                child: Image.file(
+                                                  File(resultPath!),
+                                                  key: ValueKey('res_$resultPath'),
+                                                  gaplessPlayback: true,
+                                                  fit: BoxFit.contain,
+                                                ),
+                                              )
+                                            : Image.file(
+                                                File(resultPath!),
+                                                key: ValueKey('res_$resultPath'),
+                                                gaplessPlayback: true,
+                                                fit: BoxFit.contain,
+                                              ),
+                                      if (!_rescueMode && target != null && target.faces.length > 1)
+                                        ..._buildFaceOverlayBoxes(cs, target, size),
+                                    ],
+                                  ),
+                                ),
+                              ),
+
+                              // Split Compare Draggable Divider (screen-aligned via ValueNotifier — zero batch/zoom drift!)
+                              if (hasResult && _splitCompare && !_peekOriginal)
+                                ValueListenableBuilder<double>(
+                                  valueListenable: _splitNotifier,
+                                  builder: (context, splitVal, _) {
+                                    return Positioned(
+                                      left: (size.width * splitVal).clamp(16.0, size.width - 16.0) - 18,
+                                      top: 0,
+                                      bottom: 0,
+                                      width: 36,
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onHorizontalDragUpdate: (d) {
+                                          _splitNotifier.value =
+                                              (_splitNotifier.value + d.delta.dx / size.width).clamp(0.05, 0.95);
+                                        },
+                                        child: Stack(
+                                          alignment: Alignment.center,
+                                          children: [
+                                            Container(width: 2, color: Colors.white.withValues(alpha: 0.92)),
+                                            Container(
+                                              width: 26,
+                                              height: 26,
+                                              decoration: BoxDecoration(
+                                                color: cs.primary,
+                                                shape: BoxShape.circle,
+                                                border: Border.all(color: Colors.white, width: 2),
+                                              ),
+                                              child: const Icon(Icons.compare_arrows_rounded, size: 15, color: Colors.white),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+
+                              // 3-Point Rescue Markers
+                              if (_rescueMode) ...[
+                                for (int i = 0; i < _rescuePts.length; i++)
+                                  Positioned(
+                                    left: _rescuePts[i].dx * size.width - 10,
+                                    top: _rescuePts[i].dy * size.height - 10,
+                                    child: Container(
+                                      width: 20,
+                                      height: 20,
+                                      decoration: BoxDecoration(
+                                        color: cs.primary,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: Colors.white, width: 2),
+                                      ),
+                                      child: Center(
+                                        child: Text(
+                                          '${i + 1}',
+                                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                Positioned(
+                                  top: 10,
+                                  left: 10,
+                                  right: 10,
+                                  child: Center(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.72),
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        switch (_rescuePts.length) {
+                                          0 => '3-Point Rescue: Tap Left Eye',
+                                          1 => '3-Point Rescue: Tap Nose Tip',
+                                          _ => '3-Point Rescue: Tap Left Mouth Corner',
+                                        },
+                                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+
+                              // Top Left Queue Pill
+                              if (target != null && !_rescueMode)
+                                Positioned(
+                                  top: 10,
+                                  left: 10,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(alpha: 0.62),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      'Target ${target.index + 1}/${widget.studio.targets.length} · ${hasResult ? (_peekOriginal ? 'Original' : 'Swapped') : (target.ready ? 'Aligned' : 'Needs Rescue')}',
+                                      style: const TextStyle(color: Colors.white, fontSize: 11.2, fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                ),
+
+                              // Top Right Floating Quick Save & Hold-to-Peek
+                              Positioned(
+                                top: 10,
+                                right: 10,
+                                child: Row(
+                                  children: [
+                                    if (hasResult)
+                                      GestureDetector(
+                                        onTapDown: (_) => setState(() => _peekOriginal = true),
+                                        onTapUp: (_) => setState(() => _peekOriginal = false),
+                                        onTapCancel: () => setState(() => _peekOriginal = false),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.62),
+                                            borderRadius: BorderRadius.circular(999),
+                                          ),
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.visibility_rounded, size: 14, color: Colors.white),
+                                              SizedBox(width: 4),
+                                              Text('Peek', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    if (hasResult) ...[
+                                      const SizedBox(width: 6),
+                                      GestureDetector(
+                                        onTap: () => setState(() => _splitCompare = !_splitCompare),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                          decoration: BoxDecoration(
+                                            color: (_splitCompare ? cs.primary : Colors.black).withValues(alpha: 0.78),
+                                            borderRadius: BorderRadius.circular(999),
+                                          ),
+                                          child: Text(
+                                            _splitCompare ? 'Split' : 'Full',
+                                            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                                          ),
+                                        ),
+                                      ),
+                                      if (target != null) ...[
+                                        const SizedBox(width: 6),
+                                        GestureDetector(
+                                          onTap: () => _openZoomLightbox(target, resultPath!),
+                                          child: Container(
+                                            padding: const EdgeInsets.all(6),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black.withValues(alpha: 0.68),
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(Icons.fullscreen_rounded, size: 16, color: Colors.white),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ),
+
+          // Bottom Viewport Bar
+          if (hasTarget)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              color: cs.surfaceContainerHigh,
+              child: Row(
+                children: [
+                  Text(
+                    '${target!.width}×${target.height}${target.faces.length > 1 ? ' · ${target.faces.length} faces' : ''}',
+                    style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant, fontWeight: FontWeight.w600),
+                  ),
+                  const Spacer(),
+                  if (target.needsManualRescue || _rescueMode)
+                    TextButton.icon(
+                      onPressed: () => setState(() {
+                        _rescueMode = !_rescueMode;
+                        _rescuePts.clear();
+                      }),
+                      icon: const Icon(Icons.my_location_rounded, size: 15),
+                      label: Text(_rescueMode ? 'Cancel Rescue' : '3-Pt Rescue'),
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    ),
+                  TextButton.icon(
+                    onPressed: () => setState(() => _zoomCtrl.value = Matrix4.identity()),
+                    icon: const Icon(Icons.fit_screen_rounded, size: 15),
+                    label: const Text('Reset Zoom'),
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildFaceOverlayBoxes(ColorScheme cs, TargetItemInfo target, Size boxSize) {
+    final imgW = target.width.toDouble();
+    final imgH = target.height.toDouble();
+    if (imgW <= 0 || imgH <= 0) return const [];
+    final scale = (boxSize.width / imgW < boxSize.height / imgH)
+        ? boxSize.width / imgW
+        : boxSize.height / imgH;
+    final drawW = imgW * scale;
+    final drawH = imgH * scale;
+    final offX = (boxSize.width - drawW) * 0.5;
+    final offY = (boxSize.height - drawH) * 0.5;
+
+    return target.faces.map((f) {
+      final l = offX + f.left * drawW;
+      final t = offY + f.top * drawH;
+      final w = (f.right - f.left) * drawW;
+      final h = (f.bottom - f.top) * drawH;
+      final active = f.selected || _swapAllFaces;
+      return Positioned(
+        left: l,
+        top: t,
+        width: w,
+        height: h,
+        child: GestureDetector(
+          onTap: _busy
+              ? null
+              : () async {
+                  if (_swapAllFaces) {
+                    final personas = await EngineBridge.listPersonas();
+                    if (!mounted) return;
+                    if (personas.isNotEmpty) {
+                      await showModalBottomSheet(
+                        context: context,
+                        builder: (ctx) => SafeArea(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ListTile(
+                                title: Text('Assign Persona to Face #${f.index + 1}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                                trailing: TextButton(
+                                  onPressed: () async {
+                                    final snap = await EngineBridge.assignFacePersona(targetIndex: target.index, faceIndex: f.index, personaId: null);
+                                    widget.onStudioChanged(snap);
+                                    if (ctx.mounted) Navigator.pop(ctx);
+                                  },
+                                  child: const Text('Default Source'),
+                                ),
+                              ),
+                              for (final p in personas)
+                                ListTile(
+                                  leading: const Icon(Icons.badge_rounded),
+                                  title: Text(p.name),
+                                  onTap: () async {
+                                    final snap = await EngineBridge.assignFacePersona(targetIndex: target.index, faceIndex: f.index, personaId: p.id);
+                                    widget.onStudioChanged(snap);
+                                    if (ctx.mounted) Navigator.pop(ctx);
+                                  },
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                  }
+                  final snap = await EngineBridge.selectFace('target', f.index);
+                  widget.onStudioChanged(snap);
+                },
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: active ? cs.primary : Colors.white.withValues(alpha: 0.65),
+                width: active ? 2.4 : 1.4,
+              ),
+            ),
+            child: target.facePersonas.containsKey(f.index)
+                ? Align(
+                    alignment: Alignment.topLeft,
+                    child: Container(
+                      margin: const EdgeInsets.all(3),
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                      decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(6)),
+                      child: Text('P${f.index + 1}', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800, color: cs.onPrimary)),
+                    ),
+                  )
+                : null,
+          ),
+        ),
+      );
+    }).toList();
+  }
+
+  Widget _buildTargetQueueStrip(ColorScheme cs, StudioSnapshot studio) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.collections_rounded, size: 17, color: cs.primary),
+                const SizedBox(width: 7),
+                Text(
+                  'Target Queue (${studio.targets.length})',
+                  style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+                ),
+                const Spacer(),
+                if (studio.targets.length > 1)
+                  SegmentedButton<String>(
+                    style: SegmentedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    segments: const [
+                      ButtonSegment(value: 'fused', label: Text('Fused', style: TextStyle(fontSize: 11))),
+                      ButtonSegment(value: 'oneToOne', label: Text('1-to-1', style: TextStyle(fontSize: 11))),
+                    ],
+                    selected: {_batchMode},
+                    onSelectionChanged: (s) => setState(() => _batchMode = s.first),
+                  ),
+                const SizedBox(width: 6),
+                FilledButton.tonalIcon(
+                  onPressed: _busy ? null : () => _pickImages('target', multiple: true),
+                  icon: const Icon(Icons.add_rounded, size: 16),
+                  label: const Text('Add', style: TextStyle(fontSize: 12)),
+                  style: FilledButton.styleFrom(visualDensity: VisualDensity.compact),
+                ),
+              ],
+            ),
+            if (studio.targets.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 64,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: studio.targets.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (context, idx) {
+                    final t = studio.targets[idx];
+                    final selected = idx == studio.activeTargetIndex;
+                    final thumbPath = _activeResultByTarget[idx] ?? t.resultPath ?? t.path;
+                    return GestureDetector(
+                      onTap: _busy
+                          ? null
+                          : () async {
+                              final snap = await EngineBridge.selectTargetIndex(idx);
+                              widget.onStudioChanged(snap);
+                            },
+                      child: Stack(
+                        children: [
+                          Container(
+                            width: 60,
+                            height: 64,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: selected ? cs.primary : cs.outlineVariant,
+                                width: selected ? 2.4 : 1,
+                              ),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Image.file(File(thumbPath), fit: BoxFit.cover),
+                            ),
+                          ),
+                          if (t.resultPath != null || _activeResultByTarget.containsKey(idx) || t.batchStatus == 'rescue')
+                            Positioned(
+                              bottom: 4,
+                              left: 4,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: (t.resultPath != null || _activeResultByTarget.containsKey(idx))
+                                      ? const Color(0xFF10B981)
+                                      : Colors.amber.shade700,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Icon(
+                                  (t.resultPath != null || _activeResultByTarget.containsKey(idx))
+                                      ? Icons.check_rounded
+                                      : Icons.warning_amber_rounded,
+                                  size: 10,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          Positioned(
+                            top: 3,
+                            right: 3,
+                            child: GestureDetector(
+                              onTap: _busy
+                                  ? null
+                                  : () async {
+                                      final snap = await EngineBridge.removeItem('target', idx);
+                                      _activeResultByTarget.remove(idx);
+                                      widget.onStudioChanged(snap);
+                                    },
+                              child: Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.72),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.close_rounded, size: 11, color: Colors.white),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSourceDecks(ColorScheme cs, StudioSnapshot studio) {
+    return Row(
+      children: [
+        Expanded(
+          child: _SourceDeckCard(
+            title: 'Sources (${studio.sources.length})',
+            subtitle: 'Frontal identity fusion',
+            icon: Icons.face_rounded,
+            items: studio.sources,
+            busy: _busy,
+            onAdd: () => _pickImages('source', multiple: true),
+            onRemove: (i) async {
+              final snap = await EngineBridge.removeItem('source', i);
+              widget.onStudioChanged(snap);
+            },
+            onCycleFace: (item) async {
+              if (item.faces.length <= 1) return;
+              final nextFace = (item.selectedFaceIndex + 1) % item.faces.length;
+              final snap = await EngineBridge.selectFace('source', nextFace, itemIndex: item.index);
+              widget.onStudioChanged(snap);
+            },
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _SourceDeckCard(
+            title: 'Side Faces (${studio.sides.length})',
+            subtitle: 'Multi-angle profile',
+            icon: Icons.face_retouching_natural_rounded,
+            items: studio.sides,
+            busy: _busy,
+            onAdd: () => _pickImages('side', multiple: true),
+            onRemove: (i) async {
+              final snap = await EngineBridge.removeItem('side', i);
+              widget.onStudioChanged(snap);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildControlsCard(ColorScheme cs) {
+    final caps = widget.capabilities;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: [
+                  for (final p in [
+                    ('balanced', 'Balanced (Default)'),
+                    ('natural', 'Natural Skin'),
+                    ('crisp', 'Crisp HD'),
+                    ('identity', 'Identity Max'),
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(p.$2, style: const TextStyle(fontSize: 11.5)),
+                        selected: _activePreset == p.$1,
+                        onSelected: (_) => _applyQuickPreset(p.$1),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                FilterChip(
+                  label: const Text('HD Restore'),
+                  selected: _hdRestore,
+                  onSelected: (v) => setState(() => _hdRestore = v),
+                ),
+                FilterChip(
+                  label: const Text('Keep Glasses/Hair'),
+                  selected: _keepOcclusion,
+                  onSelected: (v) => setState(() => _keepOcclusion = v),
+                ),
+                FilterChip(
+                  label: const Text('Swap All Faces'),
+                  selected: _swapAllFaces,
+                  onSelected: (v) => setState(() => _swapAllFaces = v),
+                ),
+                if (caps.hasUpscaler)
+                  FilterChip(
+                    label: const Text('4× Upscale Export'),
+                    selected: _upscale4x,
+                    onSelected: (v) => setState(() => _upscale4x = v),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => setState(() => _showTuning = !_showTuning),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Icon(Icons.tune_rounded, size: 17, color: cs.primary),
+                    const SizedBox(width: 8),
+                    const Text('Fine-Tune Blending & Anti-Mosaic', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                    const Spacer(),
+                    Icon(_showTuning ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+                  ],
+                ),
+              ),
+            ),
+            if (_showTuning) ...[
+              const SizedBox(height: 4),
+              _StudioSlider(
+                label: 'Anti-Mosaic Smoothing',
+                value: _antiMosaic,
+                onChanged: (v) => setState(() => _antiMosaic = v),
+              ),
+              _StudioSlider(
+                label: 'Identity Blend',
+                value: _identityBlend,
+                min: 0.35,
+                onChanged: (v) => setState(() => _identityBlend = v),
+              ),
+              _StudioSlider(
+                label: 'Skin Color Match',
+                value: _skinMatch,
+                onChanged: (v) => setState(() => _skinMatch = v),
+              ),
+              _StudioSlider(
+                label: '3D Relight Match',
+                value: _relight,
+                onChanged: (v) => setState(() => _relight = v),
+              ),
+              _StudioSlider(
+                label: 'Edge Feather',
+                value: _feather,
+                min: 0.15,
+                onChanged: (v) => setState(() => _feather = v),
+              ),
+              if (_hdRestore)
+                _StudioSlider(
+                  label: 'HD Restore Blend',
+                  value: _restoreStrength,
+                  onChanged: (v) => setState(() => _restoreStrength = v),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTelemetryCard(ColorScheme cs, SwapTelemetry t) {
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => setState(() => _showTelemetry = !_showTelemetry),
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.speed_rounded, size: 17, color: cs.primary),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${(t.totalMs / 1000.0).toStringAsFixed(2)}s · ${t.swapperId} · ${t.usedGpu ? 'GLES 3.0' : 'CPU'}',
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+                  ),
+                  const Spacer(),
+                  Icon(_showTelemetry ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 18),
+                ],
+              ),
+              if (_showTelemetry) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'ML Kit ${t.mlKitMs.toStringAsFixed(0)}ms · ArcFace ${t.arcFaceMs.toStringAsFixed(0)}ms · '
+                  'Swap ${t.swapMs.toStringAsFixed(0)}ms · Mask ${t.maskMs.toStringAsFixed(0)}ms · '
+                  'Restore ${t.restoreMs.toStringAsFixed(0)}ms · Blend ${t.blendMs.toStringAsFixed(0)}ms · '
+                  'Encode ${t.encodeMs.toStringAsFixed(0)}ms\n${t.executionMode}',
+                  style: TextStyle(fontSize: 11.2, color: cs.onSurfaceVariant, height: 1.4),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SourceDeckCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<SourceItemInfo> items;
+  final bool busy;
+  final VoidCallback onAdd;
+  final ValueChanged<int> onRemove;
+  final ValueChanged<SourceItemInfo>? onCycleFace;
+
+  const _SourceDeckCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.items,
+    required this.busy,
+    required this.onAdd,
+    required this.onRemove,
+    this.onCycleFace,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(11),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 16, color: cs.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12.8, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: busy ? null : onAdd,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: cs.primary.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(Icons.add_rounded, size: 16, color: cs.primary),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (items.isEmpty)
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: busy ? null : onAdd,
+                child: Container(
+                  height: 54,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: cs.surfaceContainerHigh,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.6)),
+                  ),
+                  child: Center(
+                    child: Text(
+                      subtitle,
+                      style: TextStyle(fontSize: 11.2, color: cs.onSurfaceVariant),
+                    ),
+                  ),
+                ),
+              )
+            else
+              SizedBox(
+                height: 54,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 7),
+                  itemBuilder: (context, idx) {
+                    final item = items[idx];
+                    return GestureDetector(
+                      onTap: onCycleFace != null ? () => onCycleFace!(item) : null,
+                      child: Stack(
+                        children: [
+                          Container(
+                            width: 50,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: item.ready ? const Color(0xFF10B981) : cs.error,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.file(File(item.path), fit: BoxFit.cover),
+                            ),
+                          ),
+                          if (item.faces.length > 1)
+                            Positioned(
+                              bottom: 3,
+                              left: 3,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.72),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '${item.selectedFaceIndex + 1}/${item.faces.length}',
+                                  style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700),
+                                ),
+                              ),
+                            ),
+                          Positioned(
+                            top: 2,
+                            right: 2,
+                            child: GestureDetector(
+                              onTap: busy ? null : () => onRemove(idx),
+                              child: Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.72),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.close_rounded, size: 10, color: Colors.white),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StudioSlider extends StatelessWidget {
+  final String label;
+  final double value;
+  final double min;
+  final ValueChanged<double> onChanged;
+
+  const _StudioSlider({
+    required this.label,
+    required this.value,
+    this.min = 0.0,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+            Text(
+              '${(value * 100).round()}%',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.primary),
+            ),
+          ],
+        ),
+        Slider(
+          value: value.clamp(min, 1.0),
+          min: min,
+          max: 1.0,
+          onChanged: onChanged,
+        ),
+      ],
+    );
+  }
+}
