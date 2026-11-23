@@ -36,6 +36,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,6 +46,7 @@ import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -650,6 +652,7 @@ object VideoSwapEngine {
             try {
                 runVideoSwapPipeline(appCtx, vid, validSources, SwapController.sideItems, options)
             } catch (t: Throwable) {
+                AppLogger.log(appCtx, "VideoEngine", "ERROR: ${t.javaClass.simpleName}: ${t.message}")
                 emitEvent(mapOf("status" to "error", "error" to (t.message ?: t.javaClass.simpleName)))
             } finally {
                 SwapForegroundService.stop(appCtx)
@@ -844,7 +847,18 @@ object VideoSwapEngine {
         val outDir = File(context.cacheDir, "video_out").apply { mkdirs() }
         outDir.listFiles()?.forEach { if (it.isFile) it.delete() }
         val outFile = File(outDir, "TurboSwap_${System.currentTimeMillis()}.${if (isGifExport) "gif" else "mp4"}")
-        val livePreviewFile = File(File(context.cacheDir, "previews").apply { mkdirs() }, "vid_live_${System.currentTimeMillis()}.jpg")
+        val previewsDir = File(context.cacheDir, "previews").apply { mkdirs() }
+        val livePreviewFile = File(previewsDir, "vid_live_${System.currentTimeMillis()}.jpg")
+        val sbsDir = File(previewsDir, "sbs_live").apply {
+            mkdirs()
+            listFiles()?.forEach { it.delete() }
+        }
+
+        AppLogger.log(
+            context,
+            "VideoEngine",
+            "Start render ${vid.width}x${vid.height} -> ${outW}x${outH} mode=${options.mode} neural=$useNeural swapper=$effSwapper kf=${options.keyframeInterval} speed=${options.speed} (${NeuralFaceEngine.executionModeLabel})"
+        )
 
         val extractor = MediaExtractor()
         val audioExtractor = MediaExtractor()
@@ -852,6 +866,7 @@ object VideoSwapEngine {
         var encoder: MediaCodec? = null
         var eglSurface: VideoEglEncoderSurface? = null
         var muxer: MediaMuxer? = null
+        var producerJob: Job? = null
 
         var processedFrames = 0
         var muxerStarted = false
@@ -861,6 +876,13 @@ object VideoSwapEngine {
         var lastKeptRawPtsUs = -1L
         var lastGoodPreviewBmp: Bitmap? = null
         val gifFrames = if (isGifExport) ArrayList<Bitmap>(180) else null
+        val poolBitmaps = ArrayList<Bitmap>(3)
+        var sbsScratch: Bitmap? = null
+        val sbsWriterBusy = AtomicBoolean(false)
+
+        data class DecodedFrameItem(val bmp: Bitmap?, val rawPtsUs: Long, val isEos: Boolean)
+        val freeBmps = Channel<Bitmap>(3)
+        val decodedQueue = Channel<DecodedFrameItem>(2)
 
         try {
             extractor.setDataSource(context, vid.uri, null)
@@ -931,18 +953,31 @@ object VideoSwapEngine {
                 muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             }
 
-            val decBmp = Bitmap.createBitmap(decW, decH, Bitmap.Config.ARGB_8888)
-            val prevDecBmp = Bitmap.createBitmap(decW, decH, Bitmap.Config.ARGB_8888)
+            repeat(3) {
+                val b = Bitmap.createBitmap(decW, decH, Bitmap.Config.ARGB_8888)
+                poolBitmaps.add(b)
+                freeBmps.trySend(b)
+            }
             val swapOutBmp = Bitmap.createBitmap(decW, decH, Bitmap.Config.ARGB_8888)
             val finalOutBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val thumbSnapBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+
+            // Preallocated Side-by-Side Live Preview canvas (480px wide, async conflated IO writer)
+            val sbsW = 480
+            val sbsH = ((240f * outH.toFloat()) / max(1, outW).toFloat()).roundToInt().coerceIn(96, 360)
+            val sbsBmp = Bitmap.createBitmap(sbsW, sbsH, Bitmap.Config.ARGB_8888).also { sbsScratch = it }
+            val sbsCanvas = Canvas(sbsBmp)
+            val sbsPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+            val sbsDivPaint = Paint().apply { color = Color.rgb(0, 229, 195); strokeWidth = 2f }
+            val sbsRingPaths = ArrayList<String>(24)
+            var sbsCaptured = 0
 
             val kpsSmoother = TemporalKpsSmoother()
             val anchors103Smoother = TemporalAnchors103Smoother()
             var lastKnownKps: FloatArray? = null
             var lastKnown103: FloatArray? = null
             var missedFaceStreak = 0
-            var hasPrevFrame = false
+            var prevRawBmp: Bitmap? = null
 
             var hasCachedPatch = false
             var cachedSwapperId = "hififace"
@@ -965,18 +1000,19 @@ object VideoSwapEngine {
             }
             val effHasProGrade = effGrade24.any { abs(it) > 0.01f }
 
-            var inputDone = false
-            var decodeDone = false
             var encoderDone = isGifExport
             var freezeInjected = false
 
-            var lastKeptPtsUs = -1_000_000L
             var lastEncodedPtsUs = -1L
             var lastPreviewEmitNs = 0L
             val tPipelineStart = System.nanoTime()
             val hasProGrade = options.gradeParams24.any { abs(it) > 0.005f }
+            val needsCanvasTransform = (outW != decW || outH != decH ||
+                options.aspectRatio != "orig" || options.rotateDeg != 0 ||
+                options.flipH || options.flipV || options.faceAutoZoom ||
+                abs(options.kenBurnsZoom) > 0.01f || options.splitScreenBeforeAfter ||
+                options.captionText.isNotBlank() || options.watermarkEnabled)
 
-            val decInfo = MediaCodec.BufferInfo()
             val encInfo = MediaCodec.BufferInfo()
 
             fun drainEncoder(endOfStream: Boolean) {
@@ -1036,586 +1072,646 @@ object VideoSwapEngine {
                     "progress" to 0.0, "avgMs" to 0.0, "etaSeconds" to 0.0,
                     "logic" to when {
                         options.editorOnlyNoSwap -> "Editor-Only Pipeline"
-                        useNeural -> "Optical-Flow + Cached GLES"
-                        else -> "Turbo 3D"
+                        useNeural -> "2-Stage Pipelined + GLES"
+                        else -> "Turbo 3D (Experimental)"
                     }
                 )
             )
 
-            while ((!encoderDone || (isGifExport && !decodeDone)) && isActive) {
-                if (cancelRequested) {
-                    if (!decodeDone) {
-                        decodeDone = true
-                        if (!isGifExport && processedFrames > 0) drainEncoder(true) else encoderDone = true
+            // Stage 1 Producer: MediaCodec Decode + YUV->ARGB overlapping concurrently with Stage 2 ONNX/GLES/Encode
+            val decRef = decoder
+            producerJob = launch(Dispatchers.Default) {
+                val decInfo = MediaCodec.BufferInfo()
+                var pInputDone = false
+                var pDecodeDone = false
+                var pLastKeptPtsUs = -1_000_000L
+                try {
+                    while (!pDecodeDone && isActive && !cancelRequested) {
+                        if (!pInputDone) {
+                            val inIdx = decRef.dequeueInputBuffer(8_000L)
+                            if (inIdx >= 0) {
+                                val inBuf = decRef.getInputBuffer(inIdx)
+                                val sampleSize = if (inBuf != null) extractor.readSampleData(inBuf, 0) else -1
+                                val samplePts = extractor.sampleTime
+                                if (sampleSize < 0 || (trimEndUs > 0L && samplePts > trimEndUs + 250_000L)) {
+                                    decRef.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                    pInputDone = true
+                                } else {
+                                    decRef.queueInputBuffer(inIdx, 0, sampleSize, samplePts, 0)
+                                    extractor.advance()
+                                }
+                            }
+                        }
+                        val outIdx = decRef.dequeueOutputBuffer(decInfo, 8_000L)
+                        if (outIdx >= 0) {
+                            val isEos = (decInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                            val rawPtsUs = decInfo.presentationTimeUs
+                            val pastEnd = (trimEndUs > 0L && rawPtsUs > trimEndUs)
+                            val inCutOut = cutSegmentsUs.isNotEmpty() && cutSegmentsUs.any { rawPtsUs in it.first..it.second }
+                            val inTrimWindow = (rawPtsUs >= trimStartUs) && !pastEnd && !inCutOut
+                            val keepFrame = !isEos && decInfo.size > 0 && inTrimWindow &&
+                                (minFrameIntervalUs == 0L || (rawPtsUs - pLastKeptPtsUs) >= (minFrameIntervalUs * 9L / 10L))
+
+                            if (keepFrame) {
+                                pLastKeptPtsUs = rawPtsUs
+                                val image = decRef.getOutputImage(outIdx)
+                                if (image != null) {
+                                    val targetBmp = freeBmps.receive()
+                                    try {
+                                        val planes = image.planes
+                                        NativeEngine.nativeYuv420ToBitmap(
+                                            planes[0].buffer, planes[1].buffer, planes[2].buffer,
+                                            planes[0].rowStride, planes[1].rowStride, planes[1].pixelStride,
+                                            image.width, image.height, vid.rotation, targetBmp
+                                        )
+                                    } finally {
+                                        image.close()
+                                    }
+                                    decRef.releaseOutputBuffer(outIdx, false)
+                                    decodedQueue.send(DecodedFrameItem(targetBmp, rawPtsUs, false))
+                                } else {
+                                    decRef.releaseOutputBuffer(outIdx, false)
+                                }
+                            } else {
+                                decRef.releaseOutputBuffer(outIdx, false)
+                            }
+                            if (isEos || pastEnd) {
+                                pDecodeDone = true
+                            }
+                        }
                     }
-                    break
+                } catch (_: Throwable) {
+                } finally {
+                    decodedQueue.trySend(DecodedFrameItem(null, 0L, true))
+                    decodedQueue.close()
+                }
+            }
+
+            // Stage 2 Consumer: Optical Flow + Neural/GLES + Encode
+            for (df in decodedQueue) {
+                if (cancelRequested || !isActive || df.isEos || df.bmp == null) break
+                val decBmp = df.bmp
+                val rawPtsUs = df.rawPtsUs
+                if (firstKeptRawPtsUs < 0L) firstKeptRawPtsUs = rawPtsUs
+                lastKeptRawPtsUs = rawPtsUs
+
+                val tFrame0 = System.nanoTime()
+                var detectMs = 0.0
+                var swapMs = 0.0
+                var encodeMs = 0.0
+                val progressT = ((rawPtsUs - trimStartUs).toFloat() / (effectiveDurationMs * 1000f)).coerceIn(0f, 1f)
+                var logicTag = when {
+                    options.editorOnlyNoSwap -> "Pro Editor Pass"
+                    useNeural -> "Pipelined + LK Flow"
+                    else -> "Turbo 3D (WIP)"
                 }
 
-                if (!inputDone) {
-                    val inIdx = decoder.dequeueInputBuffer(10_000L)
-                    if (inIdx >= 0) {
-                        val inBuf = decoder.getInputBuffer(inIdx)
-                        val sampleSize = if (inBuf != null) extractor.readSampleData(inBuf, 0) else -1
-                        val samplePts = extractor.sampleTime
-                        if (sampleSize < 0 || (trimEndUs > 0L && samplePts > trimEndUs + 250_000L)) {
-                            decoder.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
+                // Periodically check thermal/battery guard every 20 frames
+                var effKf = options.keyframeInterval
+                if (processedFrames % 20 == 0) {
+                    val (_, extraSkip, warn) = checkHardwareGuards(context, settings)
+                    effKf += extraSkip
+                    if (warn != null) logicTag = warn
+                }
+
+                NativeEngine.nativeComputeFrameMetrics(decBmp, hist16, hist16, frameMetrics3)
+                val sceneCut = processedFrames > 0 && frameMetrics3[0] > 0.28f
+
+                var swappedDecBmp: Bitmap = decBmp
+
+                if (!options.editorOnlyNoSwap && useNeural) {
+                    val td0 = System.nanoTime()
+                    if (options.dualFaceMode == "dual_2person" || options.dualFaceMode == "cross_ab") {
+                        val multiRaw = HybridLandmarkBridge.detectVideoMultiFast(decBmp, 2)
+                        detectMs = (System.nanoTime() - td0) / 1_000_000.0
+                        val ts0 = System.nanoTime()
+                        if (multiRaw.size >= 2) {
+                            var k0 = multiRaw[0]
+                            var k1 = multiRaw[1]
+                            if (options.identityReLock && NeuralFaceEngine.isReady && processedFrames % effKf == 0) {
+                                val probe0 = NeuralFaceEngine.extractNormalizedEmbedding(decBmp, k0)
+                                val probe1 = NeuralFaceEngine.extractNormalizedEmbedding(decBmp, k1)
+                                val prev0 = trackEmb0
+                                val prev1 = trackEmb1
+                                if (probe0 != null && probe1 != null) {
+                                    if (prev0 != null && prev1 != null) {
+                                        fun dot(a: FloatArray, b: FloatArray): Float {
+                                            var s = 0f
+                                            for (i in 0 until min(a.size, b.size)) s += a[i] * b[i]
+                                            return s
+                                        }
+                                        val keepScore = dot(probe0, prev0) + dot(probe1, prev1)
+                                        val swapScore = dot(probe0, prev1) + dot(probe1, prev0)
+                                        if (swapScore > keepScore + 0.08f) {
+                                            val tmpK = k0; k0 = k1; k1 = tmpK
+                                            trackEmb0 = probe1; trackEmb1 = probe0
+                                        } else {
+                                            trackEmb0 = probe0; trackEmb1 = probe1
+                                        }
+                                    } else {
+                                        trackEmb0 = probe0; trackEmb1 = probe1
+                                    }
+                                }
+                            }
+                            val multi = listOf(k0, k1)
+                            var curWork = decBmp.copy(Bitmap.Config.ARGB_8888, true)
+                            val f0Emb = if (options.dualFaceMode == "cross_ab") {
+                                NeuralFaceEngine.extractNormalizedEmbedding(decBmp, multi[1])
+                            } else embA
+                            val f1Emb = if (options.dualFaceMode == "cross_ab") {
+                                NeuralFaceEngine.extractNormalizedEmbedding(decBmp, multi[0])
+                            } else (embB ?: embA)
+                            for ((slotIdx, pair) in listOf(multi[0] to f0Emb, multi[1] to f1Emb).withIndex()) {
+                                val patch = NeuralFaceEngine.runSwapPatchWithRawEmbedding(
+                                    curWork, pair.first, pair.second, options.identityBlend,
+                                    options.keepOcclusion, options.temporalOccReuse && processedFrames % effKf != 0,
+                                    effSwapper, effMasker
+                                ) ?: continue
+                                val stepOut = Bitmap.createBitmap(decW, decH, Bitmap.Config.ARGB_8888)
+                                val br = NativeEngine.nativeBlendNeuralPatchEx(
+                                    curWork, stepOut, patch.patchRgbNchw, patch.patchMask, patch.occKeepMask,
+                                    patch.patchSize, patch.mats12, options.skinMatch, options.relight, 1.0f,
+                                    options.feather, if (options.keepOcclusion) 0.88f else 0.25f, 0.18f,
+                                    options.antiMosaic, options.maskExpand, options.fast4TapShader, slotIdx
+                                )
+                                if (br[0] > 0.5f) curWork = stepOut
+                            }
+                            Canvas(swapOutBmp).drawBitmap(curWork, 0f, 0f, null)
+                            curWork.recycle()
+                            swappedDecBmp = swapOutBmp
+                            lastKnownKps = multi.first()
+                            logicTag = if (options.dualFaceMode == "cross_ab") "Cross-Swap A↔B" else "Dual 2-Face Swap"
+                        } else if (multiRaw.size == 1) {
+                            lastKnownKps = kpsSmoother.smooth(multiRaw.first())
+                        }
+                        swapMs = (System.nanoTime() - ts0) / 1_000_000.0
+                    } else {
+                        // Single-face ultra-fast Optical Flow + Geometry Sanity Guard + Cropped-ROI ML Kit + Cached GPU Pyramid
+                        val prevFlowBmp = prevRawBmp
+                        val needKeyframeDetect = !hasCachedPatch || sceneCut ||
+                            framesSinceKeyframe >= effKf || !options.opticalFlowTracking || prevFlowBmp == null
+                        var rawKps: FloatArray? = null
+                        val prevKps = lastKnownKps
+                        if (!needKeyframeDetect && prevKps != null) {
+                            val flowKps = FloatArray(10)
+                            val flowConf = NativeEngine.nativeTrackKps5OpticalFlow(prevFlowBmp, decBmp, prevKps, flowKps)
+                            if (flowConf >= 0.55f) {
+                                // Geometry sanity guard: reject wild optical-flow distortions that warp facial proportions
+                                val prevEyeD = max(8f, hypot((prevKps[2] - prevKps[0]).toDouble(), (prevKps[3] - prevKps[1]).toDouble()).toFloat())
+                                val newEyeD = max(8f, hypot((flowKps[2] - flowKps[0]).toDouble(), (flowKps[3] - flowKps[1]).toDouble()).toFloat())
+                                val eyeScale = newEyeD / prevEyeD
+                                val prevMouthW = hypot((prevKps[8] - prevKps[6]).toDouble(), (prevKps[9] - prevKps[7]).toDouble()).toFloat()
+                                val newMouthW = hypot((flowKps[8] - flowKps[6]).toDouble(), (flowKps[9] - flowKps[7]).toDouble()).toFloat()
+                                val newEyeMouthY = ((flowKps[7] + flowKps[9]) * 0.5f) - ((flowKps[1] + flowKps[3]) * 0.5f)
+                                val mouthRatioJump = abs((newMouthW / newEyeD) - (prevMouthW / prevEyeD))
+                                if (eyeScale in 0.84f..1.19f && newEyeMouthY > newEyeD * 0.45f && mouthRatioJump < 0.28f) {
+                                    rawKps = flowKps
+                                }
+                            }
+                        }
+                        if (rawKps == null) {
+                            rawKps = HybridLandmarkBridge.detectVideoFastRoi(decBmp, lastKnownKps)
+                                ?: if (missedFaceStreak >= 2 || processedFrames == 0) {
+                                    HybridLandmarkBridge.detectAnchors(decBmp, 0).kps5
+                                } else null
+                        }
+                        detectMs = (System.nanoTime() - td0) / 1_000_000.0
+
+                        val smoothedKps = if (rawKps != null) {
+                            missedFaceStreak = 0
+                            kpsSmoother.smooth(rawKps).also { lastKnownKps = it }
                         } else {
-                            decoder.queueInputBuffer(inIdx, 0, sampleSize, samplePts, 0)
-                            extractor.advance()
+                            missedFaceStreak++
+                            if (missedFaceStreak <= 3) { logicTag = "Hold Track"; lastKnownKps } else null
+                        }
+
+                        if (smoothedKps != null) {
+                            val ts0 = System.nanoTime()
+                            val eyeDist = max(8f, hypot((smoothedKps[2] - smoothedKps[0]).toDouble(), (smoothedKps[3] - smoothedKps[1]).toDouble()).toFloat())
+                            val kfKps = keyframeKps
+                            var motionShift = 0f
+                            var exprDelta = 0f
+                            if (kfKps != null) {
+                                for (i in 0 until 5) {
+                                    motionShift = max(motionShift, hypot((smoothedKps[i * 2] - kfKps[i * 2]).toDouble(), (smoothedKps[i * 2 + 1] - kfKps[i * 2 + 1]).toDouble()).toFloat())
+                                }
+                                val kfEyeDist = max(8f, hypot((kfKps[2] - kfKps[0]).toDouble(), (kfKps[3] - kfKps[1]).toDouble()).toFloat())
+                                val curMouthR = hypot((smoothedKps[8] - smoothedKps[6]).toDouble(), (smoothedKps[9] - smoothedKps[7]).toDouble()).toFloat() / eyeDist
+                                val kfMouthR = hypot((kfKps[8] - kfKps[6]).toDouble(), (kfKps[9] - kfKps[7]).toDouble()).toFloat() / kfEyeDist
+                                val curEmY = (((smoothedKps[7] + smoothedKps[9]) * 0.5f) - ((smoothedKps[1] + smoothedKps[3]) * 0.5f)) / eyeDist
+                                val kfEmY = (((kfKps[7] + kfKps[9]) * 0.5f) - ((kfKps[1] + kfKps[3]) * 0.5f)) / kfEyeDist
+                                exprDelta = max(abs(curMouthR - kfMouthR), abs(curEmY - kfEmY))
+                            }
+                            val eA = embA
+                            val eB = embB
+                            val isMorph = (options.dualFaceMode == "morph_ab" && eA != null && eB != null)
+                            val needNeuralKeyframe = !hasCachedPatch || sceneCut || isMorph ||
+                                framesSinceKeyframe >= effKf || (motionShift / eyeDist) > 0.08f || exprDelta > 0.10f
+
+                            if (needNeuralKeyframe) {
+                                logicTag = when {
+                                    isMorph -> "Identity Morph A→B"
+                                    sceneCut -> "Scene-Cut Keyframe"
+                                    exprDelta > 0.10f -> "Expression Keyframe"
+                                    else -> "Neural Keyframe"
+                                }
+                                val activeEmb = if (options.dualFaceMode == "morph_ab" && eA != null && eB != null) {
+                                    val mt = when (options.morphCurve) {
+                                        "ease_in_out" -> progressT * progressT * (3f - 2f * progressT)
+                                        "pingpong" -> if (progressT < 0.5f) progressT * 2f else (1f - progressT) * 2f
+                                        else -> progressT
+                                    }
+                                    NeuralFaceEngine.blendEmbeddings(eA, eB, mt)
+                                } else null
+
+                                if (faceRecMetricEnabled && !isMorph) {
+                                    lastBaseSimPct = NeuralFaceEngine.computeFaceSimilarity(decBmp, smoothedKps)
+                                }
+                                val patch = NeuralFaceEngine.runSwapPatchWithRawEmbedding(
+                                    decBmp, smoothedKps, activeEmb, options.identityBlend,
+                                    options.keepOcclusion, options.temporalOccReuse && processedFrames > 0 && !sceneCut && (keyframeCount % 2 == 1),
+                                    effSwapper, effMasker
+                                )
+                                if (patch != null) {
+                                    val bRes = NativeEngine.nativeBlendNeuralPatchEx(
+                                        decBmp, swapOutBmp, patch.patchRgbNchw, patch.patchMask, patch.occKeepMask,
+                                        patch.patchSize, patch.mats12, options.skinMatch, options.relight, 1.0f,
+                                        options.feather, if (options.keepOcclusion) 0.88f else 0.25f, 0.18f,
+                                        options.antiMosaic, options.maskExpand, options.fast4TapShader, 0
+                                    )
+                                    if (bRes[0] > 0.5f) {
+                                        cachedSwapperId = patch.swapperId
+                                        keyframeKps = smoothedKps.copyOf()
+                                        framesSinceKeyframe = 0
+                                        keyframeCount++
+                                        hasCachedPatch = true
+                                        if (options.hdRestore256 && NeuralFaceEngine.hasRestorer) {
+                                            NeuralFaceEngine.runFaceRestore(swapOutBmp, smoothedKps, 0.55f, effRestorer)
+                                        }
+                                        if (faceRecMetricEnabled) {
+                                            lastSwapSimPct = NeuralFaceEngine.computeFaceSimilarity(swapOutBmp, smoothedKps)
+                                        }
+                                        swappedDecBmp = swapOutBmp
+                                    }
+                                }
+                            } else {
+                                // Ultra-fast skip frame: reuse GPU-resident texNeuralPatch + 4-tap Mitchell!
+                                val tpl = NeuralFaceEngine.templateTypeForSwapper(cachedSwapperId)
+                                val mats12 = FloatArray(12)
+                                if (NativeEngine.nativeComputeTemplateMats(smoothedKps, 256, tpl, mats12)) {
+                                    val rRes = NativeEngine.nativeReuseCachedNeuralBlend(
+                                        decBmp, swapOutBmp, mats12, options.skinMatch, options.relight,
+                                        1.0f, options.feather, if (options.keepOcclusion) 0.88f else 0.25f,
+                                        0.18f, options.antiMosaic, options.fast4TapShader, 0.35f, 0
+                                    )
+                                    if (rRes[0] > 0.5f) {
+                                        framesSinceKeyframe++
+                                        swappedDecBmp = swapOutBmp
+                                    }
+                                }
+                            }
+                            swapMs = (System.nanoTime() - ts0) / 1_000_000.0
+                        }
+                    }
+                } else if (!options.editorOnlyNoSwap) {
+                    // Turbo 3D (Experimental · WIP)
+                    val td0 = System.nanoTime()
+                    val lm = HybridLandmarkBridge.detectAnchors(decBmp, 0)
+                    detectMs = (System.nanoTime() - td0) / 1_000_000.0
+                    val smoothed103 = if (lm.packed103x3 != null) {
+                        missedFaceStreak = 0
+                        lm.kps5?.let { lastKnownKps = kpsSmoother.smooth(it) }
+                        anchors103Smoother.smooth(lm.packed103x3).also { lastKnown103 = it }
+                    } else {
+                        missedFaceStreak++
+                        if (missedFaceStreak <= 3) { logicTag = "Hold Last 3D Mesh"; lastKnown103 } else null
+                    }
+                    if (smoothed103 != null) {
+                        val ts0 = System.nanoTime()
+                        val prep = NativeEngine.nativePrepareTarget(decBmp, smoothed103, 0.85f, false, null, null, 0f)
+                        if (prep[0] > 0.5f) {
+                            val gen = NativeEngine.nativeGenerate(decBmp, swapOutBmp, options.skinMatch, options.relight, 1.0f, options.feather, 0.82f)
+                            if (gen[0] > 0.5f) swappedDecBmp = swapOutBmp
+                        }
+                        swapMs = (System.nanoTime() - ts0) / 1_000_000.0
+                    }
+                }
+
+                // Zero-copy ping-pong bitmap handoff: return previous frame to producer, keep current as prevRawBmp
+                prevRawBmp?.let { freeBmps.trySend(it) }
+                prevRawBmp = decBmp
+
+                // Optional Privacy Blur Bystander Faces
+                if (options.privacyBlurBystanders) {
+                    if (processedFrames % max(1, effKf) == 0 || lastBystanderBoxes == null) {
+                        val allKps = HybridLandmarkBridge.detectVideoMultiFast(decBmp, 6)
+                        val primary = lastKnownKps
+                        val bystanderList = if (primary != null) {
+                            val pCx = (primary[0] + primary[2] + primary[4]) / 3f
+                            val pCy = (primary[1] + primary[3] + primary[7] + primary[9]) / 4f
+                            val eyeD = max(12f, hypot((primary[2] - primary[0]).toDouble(), (primary[3] - primary[1]).toDouble()).toFloat())
+                            allKps.filter { fk ->
+                                val fCx = (fk[0] + fk[2] + fk[4]) / 3f
+                                val fCy = (fk[1] + fk[3] + fk[7] + fk[9]) / 4f
+                                val dist = hypot((fCx - pCx).toDouble(), (fCy - pCy).toDouble()).toFloat()
+                                dist > eyeD * 1.35f
+                            }
+                        } else emptyList()
+                        if (bystanderList.isNotEmpty()) {
+                            val boxes = FloatArray(bystanderList.size * 4)
+                            for ((bi, fk) in bystanderList.withIndex()) {
+                                val fCx = (fk[0] + fk[2] + fk[4]) / 3f
+                                val fCy = (fk[1] + fk[3] + fk[7] + fk[9]) / 4f
+                                val ed = max(10f, hypot((fk[2] - fk[0]).toDouble(), (fk[3] - fk[1]).toDouble()).toFloat())
+                                boxes[bi * 4 + 0] = fCx - ed * 1.45f
+                                boxes[bi * 4 + 1] = fCy - ed * 1.75f
+                                boxes[bi * 4 + 2] = fCx + ed * 1.45f
+                                boxes[bi * 4 + 3] = fCy + ed * 1.75f
+                            }
+                            lastBystanderBoxes = boxes
+                            lastBystanderCount = bystanderList.size
+                        } else {
+                            lastBystanderBoxes = null
+                            lastBystanderCount = 0
+                        }
+                    }
+                    val bBoxes = lastBystanderBoxes
+                    if (bBoxes != null && lastBystanderCount > 0) {
+                        if (swappedDecBmp === decBmp) {
+                            Canvas(swapOutBmp).drawBitmap(decBmp, 0f, 0f, null)
+                            swappedDecBmp = swapOutBmp
+                        }
+                        NativeEngine.nativeBlurBystanderFaces(swappedDecBmp, bBoxes, lastBystanderCount)
+                    }
+                }
+
+                // Apply optional Pro Grade LUT/Tone/Retouch/Bokeh onto swapped frame
+                if (effHasProGrade) {
+                    NativeEngine.nativeApplyProGrade(swappedDecBmp, effGrade24, lastKnownKps, 0.25f, processedFrames)
+                }
+
+                val outFrameBmp: Bitmap = if (needsCanvasTransform) {
+                    renderCanvasTransform(swappedDecBmp, finalOutBmp, options, lastKnownKps, progressT)
+                    if (options.splitScreenBeforeAfter) {
+                        val origOut = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                        renderCanvasTransform(decBmp, origOut, options, lastKnownKps, progressT)
+                        val c = Canvas(finalOutBmp)
+                        val halfX = outW / 2
+                        c.drawBitmap(origOut, Rect(0, 0, halfX, outH), Rect(0, 0, halfX, outH), null)
+                        c.drawLine(halfX.toFloat(), 0f, halfX.toFloat(), outH.toFloat(),
+                            Paint().apply { color = Color.rgb(0, 229, 195); strokeWidth = 4f })
+                        origOut.recycle()
+                    }
+                    drawCaptionAndWatermark(finalOutBmp, options)
+                    finalOutBmp
+                } else {
+                    swappedDecBmp
+                }
+
+                val te0 = System.nanoTime()
+                // Compute PTS with Speed / Speed Ramp
+                val effSpd = when (options.speedRampCurve) {
+                    "ease_in_out" -> options.speed * (0.65f + 0.7f * sin(progressT * PI).toFloat())
+                    "pulse" -> options.speed * (0.75f + 0.5f * abs(sin(progressT * PI * 2.0)).toFloat())
+                    else -> options.speed
+                }.coerceIn(0.4f, 2.5f)
+                val stepUs = (1_000_000L / targetFps.coerceAtLeast(1f) / effSpd).toLong().coerceAtLeast(16_666L)
+                val relPtsUs = if (cutSegmentsUs.isNotEmpty()) {
+                    lastEncodedPtsUs + stepUs
+                } else {
+                    (max(0L, rawPtsUs - firstKeptRawPtsUs) / effSpd).toLong()
+                }
+                val ptsUs = max(relPtsUs, lastEncodedPtsUs + 16_666L)
+                lastEncodedPtsUs = ptsUs
+
+                if (isRevOrBoomerang) {
+                    if (revFramesDir != null && revFrameFiles != null && revFrameFiles.size < 200) {
+                        val rf = File(revFramesDir, "f_${revFrameFiles.size}.jpg")
+                        FileOutputStream(rf).use { outFrameBmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+                        revFrameFiles.add(rf)
+                    }
+                } else if (isGifExport) {
+                    if (gifFrames != null && gifFrames.size < 160) {
+                        gifFrames.add(outFrameBmp.copy(Bitmap.Config.ARGB_8888, false))
+                    }
+                } else {
+                    eglSurface?.drawBitmap(outFrameBmp, ptsUs, options.vhsRetro, options.halation, options.glitchFx)
+                    drainEncoder(false)
+
+                    // Optional Freeze-Frame Hold
+                    if (!freezeInjected && options.freezeHoldMs > 200L && options.freezeAtMs >= 0L &&
+                        (rawPtsUs / 1000L) >= options.freezeAtMs
+                    ) {
+                        freezeInjected = true
+                        val holdFrames = ((options.freezeHoldMs / 1000.0) * targetFps).roundToInt().coerceIn(2, 120)
+                        for (hf in 0 until holdFrames) {
+                            lastEncodedPtsUs += stepUs
+                            eglSurface?.drawBitmap(outFrameBmp, lastEncodedPtsUs, options.vhsRetro, options.halation, options.glitchFx)
+                            drainEncoder(false)
+                        }
+                    }
+                }
+                encodeMs = (System.nanoTime() - te0) / 1_000_000.0
+
+                if (processedFrames == 0 || processedFrames % 12 == 0) {
+                    Canvas(thumbSnapBmp).drawBitmap(outFrameBmp, null, Rect(0, 0, outW, outH), null)
+                    lastGoodPreviewBmp = thumbSnapBmp
+                }
+
+                processedFrames++
+                val nowNs = System.nanoTime()
+                val frameMs = (nowNs - tFrame0) / 1_000_000.0
+                val elapsedMs = (nowNs - tPipelineStart) / 1_000_000.0
+                val avgMs = elapsedMs / processedFrames
+                val remainingFrames = (estimatedTotalFrames - processedFrames).coerceAtLeast(0)
+                val etaSec = (remainingFrames * avgMs) / 1000.0
+                val prog = (processedFrames.toDouble() / estimatedTotalFrames.toDouble()).coerceIn(0.0, 0.99)
+
+                if (processedFrames % 15 == 0) {
+                    SwapForegroundService.updateProgress(
+                        context, "TurboSwap Rendering",
+                        "Frame $processedFrames/$estimatedTotalFrames · ETA ${etaSec.roundToInt()}s",
+                        (prog * 100).roundToInt()
+                    )
+                }
+
+                // Non-blocking Side-by-Side Live Preview ring (Original Left | Swapped Right, 0..23 looping in UI)
+                var sbsPathListSnapshot: List<String>? = null
+                if (livePreviewEnabled && (processedFrames == 1 || processedFrames % 2 == 0) &&
+                    sbsWriterBusy.compareAndSet(false, true)
+                ) {
+                    val halfW = sbsW / 2
+                    sbsCanvas.drawBitmap(decBmp, null, Rect(0, 0, halfW, sbsH), sbsPaint)
+                    sbsCanvas.drawBitmap(outFrameBmp, null, Rect(halfW, 0, sbsW, sbsH), sbsPaint)
+                    sbsCanvas.drawLine(halfW.toFloat(), 0f, halfW.toFloat(), sbsH.toFloat(), sbsDivPaint)
+                    val slotIdx = sbsCaptured % 24
+                    val sbsFile = File(sbsDir, "sbs_${slotIdx.toString().padStart(2, '0')}_$sbsCaptured.jpg")
+                    sbsCaptured++
+                    if (sbsRingPaths.size >= 24) {
+                        val evicted = sbsRingPaths.removeAt(0)
+                        try { File(evicted).delete() } catch (_: Throwable) {}
+                    }
+                    sbsRingPaths.add(sbsFile.absolutePath)
+                    sbsPathListSnapshot = sbsRingPaths.toList()
+                    lastPreviewEmitNs = nowNs
+                    launch(Dispatchers.IO) {
+                        try {
+                            FileOutputStream(sbsFile).use { sbsBmp.compress(Bitmap.CompressFormat.JPEG, 72, it) }
+                        } catch (_: Throwable) {
+                        } finally {
+                            sbsWriterBusy.set(false)
                         }
                     }
                 }
 
-                if (!decodeDone) {
-                    val outIdx = decoder.dequeueOutputBuffer(decInfo, 10_000L)
-                    if (outIdx >= 0) {
-                        val isEos = (decInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
-                        val rawPtsUs = decInfo.presentationTimeUs
-                        val pastEnd = (trimEndUs > 0L && rawPtsUs > trimEndUs)
-                        val inCutOut = cutSegmentsUs.isNotEmpty() && cutSegmentsUs.any { rawPtsUs in it.first..it.second }
-                        val inTrimWindow = (rawPtsUs >= trimStartUs) && !pastEnd && !inCutOut
-                        val keepFrame = !isEos && decInfo.size > 0 && inTrimWindow &&
-                            (minFrameIntervalUs == 0L || (rawPtsUs - lastKeptPtsUs) >= (minFrameIntervalUs * 9L / 10L))
+                emitEvent(
+                    buildMap {
+                        put("status", "running")
+                        put("frame", processedFrames)
+                        put("totalFrames", estimatedTotalFrames)
+                        put("progress", prog)
+                        put("lastFrameMs", frameMs)
+                        put("avgMs", avgMs)
+                        put("fps", if (avgMs > 0.5) 1000.0 / avgMs else 0.0)
+                        put("etaSeconds", etaSec)
+                        put("detectMs", detectMs)
+                        put("swapMs", swapMs)
+                        put("encodeMs", encodeMs)
+                        put("logic", logicTag)
+                        put("keyframeRatio", if (processedFrames > 0) (keyframeCount * 100.0 / processedFrames) else 0.0)
+                        put("baseMatchPct", lastBaseSimPct?.toDouble())
+                        put("swapMatchPct", lastSwapSimPct?.toDouble())
+                        if (sbsPathListSnapshot != null) {
+                            put("sbsPaths", sbsPathListSnapshot)
+                            put("sbsCount", sbsPathListSnapshot.size)
+                            put("previewPath", sbsPathListSnapshot.last())
+                        }
+                    }
+                )
+            }
 
-                        if (keepFrame) {
-                            lastKeptPtsUs = rawPtsUs
-                            if (firstKeptRawPtsUs < 0L) firstKeptRawPtsUs = rawPtsUs
-                            lastKeptRawPtsUs = rawPtsUs
+            // Flush Reverse / Boomerang, Multi-Clip Stitcher, and finish encoder
+            if (!cancelRequested && isActive) {
+                if (isRevOrBoomerang && revFrameFiles != null && revFrameFiles.isNotEmpty()) {
+                    val ordered = if (options.playbackMode == "boomerang") {
+                        val revTail = if (revFrameFiles.size > 2) revFrameFiles.subList(1, revFrameFiles.size - 1).asReversed() else emptyList()
+                        revFrameFiles + revTail
+                    } else {
+                        revFrameFiles.asReversed()
+                    }
+                    val revStepUs = (1_000_000L / (targetFps.coerceAtLeast(1f) * options.speed.coerceIn(0.4f, 2.5f))).toLong().coerceAtLeast(16_666L)
+                    var revPts = 0L
+                    for ((idx, rf) in ordered.withIndex()) {
+                        if (cancelRequested || !isActive) break
+                        val bmp = BitmapFactory.decodeFile(rf.absolutePath) ?: continue
+                        if (isGifExport) {
+                            if (gifFrames != null && gifFrames.size < 160) gifFrames.add(bmp) else bmp.recycle()
+                        } else {
+                            eglSurface?.drawBitmap(bmp, revPts, options.vhsRetro, options.halation, options.glitchFx)
+                            drainEncoder(false)
+                            bmp.recycle()
+                            lastEncodedPtsUs = revPts
+                            revPts += revStepUs
+                        }
+                        if (idx % 6 == 0) {
+                            emitEvent(mapOf(
+                                "status" to "running",
+                                "frame" to (idx + 1),
+                                "totalFrames" to ordered.size,
+                                "progress" to (0.5 + 0.5 * ((idx + 1).toDouble() / ordered.size.coerceAtLeast(1))).coerceIn(0.0, 0.99),
+                                "logic" to if (options.playbackMode == "boomerang") "Boomerang Flush" else "Reverse Flush"
+                            ))
+                        }
+                    }
+                    processedFrames = ordered.size
+                }
 
-                            val image = decoder.getOutputImage(outIdx)
-                            if (image != null) {
-                                try {
-                                    val planes = image.planes
-                                    NativeEngine.nativeYuv420ToBitmap(
-                                        planes[0].buffer, planes[1].buffer, planes[2].buffer,
-                                        planes[0].rowStride, planes[1].rowStride, planes[1].pixelStride,
-                                        image.width, image.height, vid.rotation, decBmp
-                                    )
-                                } finally { image.close() }
-                                decoder.releaseOutputBuffer(outIdx, false)
-
-                                val tFrame0 = System.nanoTime()
-                                var detectMs = 0.0
-                                var swapMs = 0.0
-                                var encodeMs = 0.0
-                                val progressT = ((rawPtsUs - trimStartUs).toFloat() / (effectiveDurationMs * 1000f)).coerceIn(0f, 1f)
-                                var logicTag = when {
-                                    options.editorOnlyNoSwap -> "Pro Editor Pass"
-                                    useNeural -> "Cached Patch + LK Flow"
-                                    else -> "Turbo 3D Smooth"
-                                }
-
-                                // Periodically check thermal/battery guard every 25 frames
-                                var effKf = options.keyframeInterval
-                                if (processedFrames % 25 == 0) {
-                                    val (_, extraSkip, warn) = checkHardwareGuards(context, settings)
-                                    effKf += extraSkip
-                                    if (warn != null) logicTag = warn
-                                }
-
-                                NativeEngine.nativeComputeFrameMetrics(decBmp, hist16, hist16, frameMetrics3)
-                                val sceneCut = processedFrames > 0 && frameMetrics3[0] > 0.28f
-
-                                var swappedDecBmp: Bitmap = decBmp
-
-                                if (!options.editorOnlyNoSwap && useNeural) {
-                                    val td0 = System.nanoTime()
-                                    if (options.dualFaceMode == "dual_2person" || options.dualFaceMode == "cross_ab") {
-                                        val multiRaw = HybridLandmarkBridge.detectVideoMultiFast(decBmp, 2)
-                                        detectMs = (System.nanoTime() - td0) / 1_000_000.0
-                                        val ts0 = System.nanoTime()
-                                        if (multiRaw.size >= 2) {
-                                            var k0 = multiRaw[0]
-                                            var k1 = multiRaw[1]
-                                            if (options.identityReLock && NeuralFaceEngine.isReady && processedFrames % effKf == 0) {
-                                                val probe0 = NeuralFaceEngine.extractNormalizedEmbedding(decBmp, k0)
-                                                val probe1 = NeuralFaceEngine.extractNormalizedEmbedding(decBmp, k1)
-                                                val prev0 = trackEmb0
-                                                val prev1 = trackEmb1
-                                                if (probe0 != null && probe1 != null) {
-                                                    if (prev0 != null && prev1 != null) {
-                                                        fun dot(a: FloatArray, b: FloatArray): Float {
-                                                            var s = 0f
-                                                            for (i in 0 until min(a.size, b.size)) s += a[i] * b[i]
-                                                            return s
-                                                        }
-                                                        val keepScore = dot(probe0, prev0) + dot(probe1, prev1)
-                                                        val swapScore = dot(probe0, prev1) + dot(probe1, prev0)
-                                                        if (swapScore > keepScore + 0.08f) {
-                                                            val tmpK = k0; k0 = k1; k1 = tmpK
-                                                            trackEmb0 = probe1; trackEmb1 = probe0
-                                                        } else {
-                                                            trackEmb0 = probe0; trackEmb1 = probe1
-                                                        }
-                                                    } else {
-                                                        trackEmb0 = probe0; trackEmb1 = probe1
-                                                    }
-                                                }
-                                            }
-                                            val multi = listOf(k0, k1)
-                                            var curWork = decBmp.copy(Bitmap.Config.ARGB_8888, true)
-                                            val f0Emb = if (options.dualFaceMode == "cross_ab") {
-                                                NeuralFaceEngine.extractNormalizedEmbedding(decBmp, multi[1])
-                                            } else embA
-                                            val f1Emb = if (options.dualFaceMode == "cross_ab") {
-                                                NeuralFaceEngine.extractNormalizedEmbedding(decBmp, multi[0])
-                                            } else (embB ?: embA)
-                                            for ((slotIdx, pair) in listOf(multi[0] to f0Emb, multi[1] to f1Emb).withIndex()) {
+                if (!isRevOrBoomerang && !isGifExport && extraClips.isNotEmpty() && !options.previewSnippet2s) {
+                    val stitchStepUs = (1_000_000L / (targetFps.coerceAtLeast(1f) * options.speed.coerceIn(0.4f, 2.5f))).toLong().coerceAtLeast(16_666L)
+                    val totalClipSteps = extraClips.sumOf { c -> ((c.durationMs / 1000.0) * targetFps).roundToInt().coerceIn(1, 360) }
+                    var stitchedCount = 0
+                    for (clip in extraClips) {
+                        if (cancelRequested || !isActive) break
+                        val mmrClip = MediaMetadataRetriever()
+                        try {
+                            mmrClip.setDataSource(context, clip.uri)
+                            val clipDurUs = clip.durationMs * 1000L
+                            val frameStepSrcUs = (1_000_000L / targetFps.coerceAtLeast(1f)).toLong().coerceAtLeast(16_666L)
+                            var tUs = 0L
+                            var clipFrames = 0
+                            while (tUs < clipDurUs && clipFrames < 360 && !cancelRequested && isActive) {
+                                val rawClipBmp = mmrClip.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                                if (rawClipBmp != null) {
+                                    val scaledClip = if (rawClipBmp.width != decW || rawClipBmp.height != decH) {
+                                        Bitmap.createScaledBitmap(rawClipBmp, decW, decH, true).also { rawClipBmp.recycle() }
+                                    } else rawClipBmp
+                                    var outClipBmp = scaledClip
+                                    if (!options.editorOnlyNoSwap) {
+                                        if (useNeural) {
+                                            val kps5 = HybridLandmarkBridge.detectVideoFastRoi(scaledClip, null)
+                                                ?: HybridLandmarkBridge.detectAnchors(scaledClip, 0).kps5
+                                            if (kps5 != null) {
                                                 val patch = NeuralFaceEngine.runSwapPatchWithRawEmbedding(
-                                                    curWork, pair.first, pair.second, options.identityBlend,
-                                                    options.keepOcclusion, options.temporalOccReuse && processedFrames % effKf != 0,
-                                                    effSwapper, effMasker
-                                                ) ?: continue
-                                                val stepOut = Bitmap.createBitmap(decW, decH, Bitmap.Config.ARGB_8888)
-                                                val br = NativeEngine.nativeBlendNeuralPatchEx(
-                                                    curWork, stepOut, patch.patchRgbNchw, patch.patchMask, patch.occKeepMask,
-                                                    patch.patchSize, patch.mats12, options.skinMatch, options.relight, 1.0f,
-                                                    options.feather, if (options.keepOcclusion) 0.88f else 0.25f, 0.18f,
-                                                    options.antiMosaic, options.maskExpand, options.fast4TapShader, slotIdx
-                                                )
-                                                if (br[0] > 0.5f) curWork = stepOut
-                                            }
-                                            Canvas(swapOutBmp).drawBitmap(curWork, 0f, 0f, null)
-                                            curWork.recycle()
-                                            swappedDecBmp = swapOutBmp
-                                            lastKnownKps = multi.first()
-                                            logicTag = if (options.dualFaceMode == "cross_ab") "Cross-Swap A↔B" else "Dual 2-Face Swap"
-                                        } else if (multiRaw.size == 1) {
-                                            lastKnownKps = kpsSmoother.smooth(multiRaw.first())
-                                        }
-                                        swapMs = (System.nanoTime() - ts0) / 1_000_000.0
-                                    } else {
-                                        // Single-face ultra-fast Optical Flow + Cropped-ROI ML Kit + Cached GPU Pyramid
-                                        val needKeyframeDetect = !hasCachedPatch || sceneCut ||
-                                            framesSinceKeyframe >= effKf || !options.opticalFlowTracking || !hasPrevFrame
-                                        var rawKps: FloatArray? = null
-                                        val prevKps = lastKnownKps
-                                        if (!needKeyframeDetect && prevKps != null) {
-                                            val flowKps = FloatArray(10)
-                                            val flowConf = NativeEngine.nativeTrackKps5OpticalFlow(prevDecBmp, decBmp, prevKps, flowKps)
-                                            if (flowConf >= 0.55f) {
-                                                rawKps = flowKps
-                                            }
-                                        }
-                                        if (rawKps == null) {
-                                            rawKps = HybridLandmarkBridge.detectVideoFastRoi(decBmp, lastKnownKps)
-                                                ?: if (missedFaceStreak >= 2 || processedFrames == 0) {
-                                                    HybridLandmarkBridge.detectAnchors(decBmp, 0).kps5
-                                                } else null
-                                        }
-                                        detectMs = (System.nanoTime() - td0) / 1_000_000.0
-
-                                        val smoothedKps = if (rawKps != null) {
-                                            missedFaceStreak = 0
-                                            kpsSmoother.smooth(rawKps).also { lastKnownKps = it }
-                                        } else {
-                                            missedFaceStreak++
-                                            if (missedFaceStreak <= 3) { logicTag = "Hold Track"; lastKnownKps } else null
-                                        }
-
-                                        if (smoothedKps != null) {
-                                            val ts0 = System.nanoTime()
-                                            val eyeDist = max(8f, hypot((smoothedKps[2] - smoothedKps[0]).toDouble(), (smoothedKps[3] - smoothedKps[1]).toDouble()).toFloat())
-                                            val kfKps = keyframeKps
-                                            var motionShift = 0f
-                                            if (kfKps != null) {
-                                                for (i in 0 until 5) {
-                                                    motionShift = max(motionShift, hypot((smoothedKps[i * 2] - kfKps[i * 2]).toDouble(), (smoothedKps[i * 2 + 1] - kfKps[i * 2 + 1]).toDouble()).toFloat())
-                                                }
-                                            }
-                                            val eA = embA
-                                            val eB = embB
-                                            val isMorph = (options.dualFaceMode == "morph_ab" && eA != null && eB != null)
-                                            val needNeuralKeyframe = !hasCachedPatch || sceneCut || isMorph ||
-                                                framesSinceKeyframe >= effKf || (motionShift / eyeDist) > 0.08f
-
-                                            if (needNeuralKeyframe) {
-                                                logicTag = if (isMorph) "Identity Morph A→B" else if (sceneCut) "Scene-Cut Keyframe" else "Neural Keyframe"
-                                                val activeEmb = if (options.dualFaceMode == "morph_ab" && eA != null && eB != null) {
-                                                    val mt = when (options.morphCurve) {
-                                                        "ease_in_out" -> progressT * progressT * (3f - 2f * progressT)
-                                                        "pingpong" -> if (progressT < 0.5f) progressT * 2f else (1f - progressT) * 2f
-                                                        else -> progressT
-                                                    }
-                                                    NeuralFaceEngine.blendEmbeddings(eA, eB, mt)
-                                                } else null
-
-                                                if (faceRecMetricEnabled && !isMorph) {
-                                                    lastBaseSimPct = NeuralFaceEngine.computeFaceSimilarity(decBmp, smoothedKps)
-                                                }
-                                                val patch = NeuralFaceEngine.runSwapPatchWithRawEmbedding(
-                                                    decBmp, smoothedKps, activeEmb, options.identityBlend,
-                                                    options.keepOcclusion, options.temporalOccReuse && processedFrames > 0 && !sceneCut && (keyframeCount % 2 == 1),
-                                                    effSwapper, effMasker
+                                                    scaledClip, kps5, null, options.identityBlend,
+                                                    options.keepOcclusion, false, effSwapper, effMasker
                                                 )
                                                 if (patch != null) {
                                                     val bRes = NativeEngine.nativeBlendNeuralPatchEx(
-                                                        decBmp, swapOutBmp, patch.patchRgbNchw, patch.patchMask, patch.occKeepMask,
+                                                        scaledClip, swapOutBmp, patch.patchRgbNchw, patch.patchMask, patch.occKeepMask,
                                                         patch.patchSize, patch.mats12, options.skinMatch, options.relight, 1.0f,
                                                         options.feather, if (options.keepOcclusion) 0.88f else 0.25f, 0.18f,
                                                         options.antiMosaic, options.maskExpand, options.fast4TapShader, 0
                                                     )
-                                                    if (bRes[0] > 0.5f) {
-                                                        cachedSwapperId = patch.swapperId
-                                                        keyframeKps = smoothedKps.copyOf()
-                                                        framesSinceKeyframe = 0
-                                                        keyframeCount++
-                                                        hasCachedPatch = true
-                                                        if (options.hdRestore256 && NeuralFaceEngine.hasRestorer) {
-                                                            NeuralFaceEngine.runFaceRestore(swapOutBmp, smoothedKps, 0.55f, effRestorer)
-                                                        }
-                                                        if (faceRecMetricEnabled) {
-                                                            lastSwapSimPct = NeuralFaceEngine.computeFaceSimilarity(swapOutBmp, smoothedKps)
-                                                        }
-                                                        swappedDecBmp = swapOutBmp
-                                                    }
-                                                }
-                                            } else {
-                                                // Ultra-fast skip frame: reuse GPU-resident texNeuralPatch + 4-tap Mitchell!
-                                                val tpl = NeuralFaceEngine.templateTypeForSwapper(cachedSwapperId)
-                                                val mats12 = FloatArray(12)
-                                                if (NativeEngine.nativeComputeTemplateMats(smoothedKps, 256, tpl, mats12)) {
-                                                    val rRes = NativeEngine.nativeReuseCachedNeuralBlend(
-                                                        decBmp, swapOutBmp, mats12, options.skinMatch, options.relight,
-                                                        1.0f, options.feather, if (options.keepOcclusion) 0.88f else 0.25f,
-                                                        0.18f, options.antiMosaic, options.fast4TapShader, 0.35f, 0
-                                                    )
-                                                    if (rRes[0] > 0.5f) {
-                                                        framesSinceKeyframe++
-                                                        swappedDecBmp = swapOutBmp
-                                                    }
+                                                    if (bRes[0] > 0.5f) outClipBmp = swapOutBmp
                                                 }
                                             }
-                                            swapMs = (System.nanoTime() - ts0) / 1_000_000.0
-                                        }
-                                    }
-                                } else if (!options.editorOnlyNoSwap) {
-                                    // Turbo 3D Ultra-Fast (fixed eyes + pore transfer + temporal 103 anchors)
-                                    val td0 = System.nanoTime()
-                                    val lm = HybridLandmarkBridge.detectAnchors(decBmp, 0)
-                                    detectMs = (System.nanoTime() - td0) / 1_000_000.0
-                                    val smoothed103 = if (lm.packed103x3 != null) {
-                                        missedFaceStreak = 0
-                                        lm.kps5?.let { lastKnownKps = kpsSmoother.smooth(it) }
-                                        anchors103Smoother.smooth(lm.packed103x3).also { lastKnown103 = it }
-                                    } else {
-                                        missedFaceStreak++
-                                        if (missedFaceStreak <= 3) { logicTag = "Hold Last 3D Mesh"; lastKnown103 } else null
-                                    }
-                                    if (smoothed103 != null) {
-                                        val ts0 = System.nanoTime()
-                                        val prep = NativeEngine.nativePrepareTarget(decBmp, smoothed103, 0.85f, false, null, null, 0f)
-                                        if (prep[0] > 0.5f) {
-                                            val gen = NativeEngine.nativeGenerate(decBmp, swapOutBmp, options.skinMatch, options.relight, 1.0f, options.feather, 0.82f)
-                                            if (gen[0] > 0.5f) swappedDecBmp = swapOutBmp
-                                        }
-                                        swapMs = (System.nanoTime() - ts0) / 1_000_000.0
-                                    }
-                                }
-
-                                // Copy current raw frame for next Optical Flow step
-                                Canvas(prevDecBmp).drawBitmap(decBmp, 0f, 0f, null)
-                                hasPrevFrame = true
-
-                                // Optional Privacy Blur Bystander Faces
-                                if (options.privacyBlurBystanders) {
-                                    if (processedFrames % max(1, effKf) == 0 || lastBystanderBoxes == null) {
-                                        val allKps = HybridLandmarkBridge.detectVideoMultiFast(decBmp, 6)
-                                        val primary = lastKnownKps
-                                        val bystanderList = if (primary != null) {
-                                            val pCx = (primary[0] + primary[2] + primary[4]) / 3f
-                                            val pCy = (primary[1] + primary[3] + primary[7] + primary[9]) / 4f
-                                            val eyeD = max(12f, hypot((primary[2] - primary[0]).toDouble(), (primary[3] - primary[1]).toDouble()).toFloat())
-                                            allKps.filter { fk ->
-                                                val fCx = (fk[0] + fk[2] + fk[4]) / 3f
-                                                val fCy = (fk[1] + fk[3] + fk[7] + fk[9]) / 4f
-                                                val dist = hypot((fCx - pCx).toDouble(), (fCy - pCy).toDouble()).toFloat()
-                                                dist > eyeD * 1.35f
-                                            }
-                                        } else emptyList()
-                                        if (bystanderList.isNotEmpty()) {
-                                            val boxes = FloatArray(bystanderList.size * 4)
-                                            for ((bi, fk) in bystanderList.withIndex()) {
-                                                val fCx = (fk[0] + fk[2] + fk[4]) / 3f
-                                                val fCy = (fk[1] + fk[3] + fk[7] + fk[9]) / 4f
-                                                val ed = max(10f, hypot((fk[2] - fk[0]).toDouble(), (fk[3] - fk[1]).toDouble()).toFloat())
-                                                boxes[bi * 4 + 0] = fCx - ed * 1.45f
-                                                boxes[bi * 4 + 1] = fCy - ed * 1.75f
-                                                boxes[bi * 4 + 2] = fCx + ed * 1.45f
-                                                boxes[bi * 4 + 3] = fCy + ed * 1.75f
-                                            }
-                                            lastBystanderBoxes = boxes
-                                            lastBystanderCount = bystanderList.size
                                         } else {
-                                            lastBystanderBoxes = null
-                                            lastBystanderCount = 0
+                                            val lmRes = HybridLandmarkBridge.detectAnchors(scaledClip, 0)
+                                            if (lmRes.confidence > 0.25f) {
+                                                val prep = NativeEngine.nativePrepareTarget(scaledClip, lmRes.packed103x3, 0.85f, false, null, null, 0f)
+                                                if (prep[0] > 0.5f) {
+                                                    val gen = NativeEngine.nativeGenerate(scaledClip, swapOutBmp, options.skinMatch, options.relight, 1.0f, options.feather, 0.82f)
+                                                    if (gen[0] > 0.5f) outClipBmp = swapOutBmp
+                                                }
+                                            }
                                         }
                                     }
-                                    val bBoxes = lastBystanderBoxes
-                                    if (bBoxes != null && lastBystanderCount > 0) {
-                                        if (swappedDecBmp === decBmp) {
-                                            Canvas(swapOutBmp).drawBitmap(decBmp, 0f, 0f, null)
-                                            swappedDecBmp = swapOutBmp
-                                        }
-                                        NativeEngine.nativeBlurBystanderFaces(swappedDecBmp, bBoxes, lastBystanderCount)
+                                    if (hasProGrade) {
+                                        NativeEngine.nativeApplyProGrade(outClipBmp, options.gradeParams24, null, 0.25f, processedFrames)
                                     }
-                                }
-
-                                // Apply optional Pro Grade LUT/Tone/Retouch/Bokeh onto swapped frame
-                                if (effHasProGrade) {
-                                    NativeEngine.nativeApplyProGrade(swappedDecBmp, effGrade24, lastKnownKps, 0.25f, processedFrames)
-                                }
-
-                                // Render Aspect Ratio / Rotate / Flip / Ken Burns / Auto-Zoom onto finalOutBmp
-                                renderCanvasTransform(swappedDecBmp, finalOutBmp, options, lastKnownKps, progressT)
-
-                                // Optional Split-Screen Before | After divider
-                                if (options.splitScreenBeforeAfter) {
-                                    val origOut = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-                                    renderCanvasTransform(decBmp, origOut, options, lastKnownKps, progressT)
-                                    val c = Canvas(finalOutBmp)
-                                    val halfX = outW / 2
-                                    c.drawBitmap(origOut, Rect(0, 0, halfX, outH), Rect(0, 0, halfX, outH), null)
-                                    c.drawLine(halfX.toFloat(), 0f, halfX.toFloat(), outH.toFloat(),
-                                        Paint().apply { color = Color.rgb(0, 229, 195); strokeWidth = 4f })
-                                    origOut.recycle()
-                                }
-
-                                // Optional Text Caption & Corner Watermark
-                                drawCaptionAndWatermark(finalOutBmp, options)
-
-                                val te0 = System.nanoTime()
-                                // Compute PTS with Speed / Speed Ramp
-                                val effSpd = when (options.speedRampCurve) {
-                                    "ease_in_out" -> options.speed * (0.65f + 0.7f * sin(progressT * PI).toFloat())
-                                    "pulse" -> options.speed * (0.75f + 0.5f * abs(sin(progressT * PI * 2.0)).toFloat())
-                                    else -> options.speed
-                                }.coerceIn(0.4f, 2.5f)
-                                val stepUs = (1_000_000L / targetFps.coerceAtLeast(1f) / effSpd).toLong().coerceAtLeast(16_666L)
-                                val relPtsUs = if (cutSegmentsUs.isNotEmpty()) {
-                                    lastEncodedPtsUs + stepUs
-                                } else {
-                                    (max(0L, rawPtsUs - firstKeptRawPtsUs) / effSpd).toLong()
-                                }
-                                val ptsUs = max(relPtsUs, lastEncodedPtsUs + 16_666L)
-                                lastEncodedPtsUs = ptsUs
-
-                                if (isRevOrBoomerang) {
-                                    if (revFramesDir != null && revFrameFiles != null && revFrameFiles.size < 200) {
-                                        val rf = File(revFramesDir, "f_${revFrameFiles.size}.jpg")
-                                        FileOutputStream(rf).use { finalOutBmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-                                        revFrameFiles.add(rf)
-                                    }
-                                } else if (isGifExport) {
-                                    if (gifFrames != null && gifFrames.size < 160) {
-                                        gifFrames.add(finalOutBmp.copy(Bitmap.Config.ARGB_8888, false))
-                                    }
-                                } else {
-                                    eglSurface?.drawBitmap(finalOutBmp, ptsUs, options.vhsRetro, options.halation, options.glitchFx)
+                                    val clipFinal = if (needsCanvasTransform) {
+                                        renderCanvasTransform(outClipBmp, finalOutBmp, options, null, 0.5f)
+                                        drawCaptionAndWatermark(finalOutBmp, options)
+                                        finalOutBmp
+                                    } else outClipBmp
+                                    lastEncodedPtsUs += stitchStepUs
+                                    eglSurface?.drawBitmap(clipFinal, lastEncodedPtsUs, options.vhsRetro, options.halation, options.glitchFx)
                                     drainEncoder(false)
-
-                                    // Optional Freeze-Frame Hold
-                                    if (!freezeInjected && options.freezeHoldMs > 200L && options.freezeAtMs >= 0L &&
-                                        (rawPtsUs / 1000L) >= options.freezeAtMs
-                                    ) {
-                                        freezeInjected = true
-                                        val holdFrames = ((options.freezeHoldMs / 1000.0) * targetFps).roundToInt().coerceIn(2, 120)
-                                        for (hf in 0 until holdFrames) {
-                                            lastEncodedPtsUs += stepUs
-                                            eglSurface?.drawBitmap(finalOutBmp, lastEncodedPtsUs, options.vhsRetro, options.halation, options.glitchFx)
-                                            drainEncoder(false)
-                                        }
-                                    }
-                                }
-                                encodeMs = (System.nanoTime() - te0) / 1_000_000.0
-
-                                if (processedFrames == 0 || processedFrames % 12 == 0) {
-                                    Canvas(thumbSnapBmp).drawBitmap(finalOutBmp, 0f, 0f, null)
-                                    lastGoodPreviewBmp = thumbSnapBmp
-                                }
-
-                                processedFrames++
-                                val nowNs = System.nanoTime()
-                                val frameMs = (nowNs - tFrame0) / 1_000_000.0
-                                val elapsedMs = (nowNs - tPipelineStart) / 1_000_000.0
-                                val avgMs = elapsedMs / processedFrames
-                                val remainingFrames = (estimatedTotalFrames - processedFrames).coerceAtLeast(0)
-                                val etaSec = (remainingFrames * avgMs) / 1000.0
-                                val prog = (processedFrames.toDouble() / estimatedTotalFrames.toDouble()).coerceIn(0.0, 0.99)
-
-                                if (processedFrames % 15 == 0) {
-                                    SwapForegroundService.updateProgress(
-                                        context, "TurboSwap Rendering",
-                                        "Frame $processedFrames/$estimatedTotalFrames · ETA ${etaSec.roundToInt()}s",
-                                        (prog * 100).roundToInt()
-                                    )
-                                }
-
-                                var previewPathToEmit: String? = null
-                                if (livePreviewEnabled && (processedFrames == 1 || (nowNs - lastPreviewEmitNs) >= 380_000_000L)) {
-                                    FileOutputStream(livePreviewFile).use { finalOutBmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }
-                                    lastPreviewEmitNs = nowNs
-                                    previewPathToEmit = livePreviewFile.absolutePath
-                                }
-
-                                emitEvent(
-                                    mapOf(
-                                        "status" to "running",
-                                        "frame" to processedFrames,
-                                        "totalFrames" to estimatedTotalFrames,
-                                        "progress" to prog,
-                                        "lastFrameMs" to frameMs,
-                                        "avgMs" to avgMs,
-                                        "fps" to if (avgMs > 0.5) 1000.0 / avgMs else 0.0,
-                                        "etaSeconds" to etaSec,
-                                        "detectMs" to detectMs,
-                                        "swapMs" to swapMs,
-                                        "encodeMs" to encodeMs,
-                                        "logic" to logicTag,
-                                        "keyframeRatio" to if (processedFrames > 0) (keyframeCount * 100.0 / processedFrames) else 0.0,
-                                        "baseMatchPct" to lastBaseSimPct?.toDouble(),
-                                        "swapMatchPct" to lastSwapSimPct?.toDouble(),
-                                        if (previewPathToEmit != null) "previewPath" to previewPathToEmit else "keep" to true
-                                    )
-                                )
-                            } else {
-                                decoder.releaseOutputBuffer(outIdx, false)
-                            }
-                        } else {
-                            decoder.releaseOutputBuffer(outIdx, false)
-                        }
-
-                        if (isEos || pastEnd) {
-                            decodeDone = true
-                            // Flush Reverse or Boomerang buffered frames
-                            if (isRevOrBoomerang && revFrameFiles != null && revFrameFiles.isNotEmpty() && !cancelRequested) {
-                                val ordered = if (options.playbackMode == "boomerang") {
-                                    val revTail = if (revFrameFiles.size > 2) revFrameFiles.subList(1, revFrameFiles.size - 1).asReversed() else emptyList()
-                                    revFrameFiles + revTail
-                                } else {
-                                    revFrameFiles.asReversed()
-                                }
-                                val revStepUs = (1_000_000L / (targetFps.coerceAtLeast(1f) * options.speed.coerceIn(0.4f, 2.5f))).toLong().coerceAtLeast(16_666L)
-                                var revPts = 0L
-                                for ((idx, rf) in ordered.withIndex()) {
-                                    if (cancelRequested || !isActive) break
-                                    val bmp = BitmapFactory.decodeFile(rf.absolutePath) ?: continue
-                                    if (isGifExport) {
-                                        if (gifFrames != null && gifFrames.size < 160) {
-                                            gifFrames.add(bmp)
-                                        } else {
-                                            bmp.recycle()
-                                        }
-                                    } else {
-                                        eglSurface?.drawBitmap(bmp, revPts, options.vhsRetro, options.halation, options.glitchFx)
-                                        drainEncoder(false)
-                                        bmp.recycle()
-                                        lastEncodedPtsUs = revPts
-                                        revPts += revStepUs
-                                    }
-                                    if (idx % 6 == 0) {
+                                    scaledClip.recycle()
+                                    processedFrames++
+                                    stitchedCount++
+                                    clipFrames++
+                                    if (stitchedCount % 4 == 0) {
                                         emitEvent(mapOf(
                                             "status" to "running",
-                                            "frame" to (idx + 1),
-                                            "totalFrames" to ordered.size,
-                                            "progress" to (0.5 + 0.5 * ((idx + 1).toDouble() / ordered.size.coerceAtLeast(1))).coerceIn(0.0, 0.99),
-                                            "logic" to if (options.playbackMode == "boomerang") "Boomerang Flush" else "Reverse Flush"
+                                            "frame" to processedFrames,
+                                            "totalFrames" to (estimatedTotalFrames + totalClipSteps),
+                                            "progress" to (0.85 + 0.14 * (stitchedCount.toDouble() / totalClipSteps.coerceAtLeast(1))).coerceIn(0.0, 0.99),
+                                            "logic" to "Multi-Clip Stitch"
                                         ))
                                     }
                                 }
-                                processedFrames = ordered.size
+                                tUs += frameStepSrcUs
                             }
-
-                            // Sequential Multi-Clip Stitcher (normal playback, non-GIF, non-2s-preview)
-                            if (!isRevOrBoomerang && !isGifExport && extraClips.isNotEmpty() && !options.previewSnippet2s && !cancelRequested) {
-                                val stitchStepUs = (1_000_000L / (targetFps.coerceAtLeast(1f) * options.speed.coerceIn(0.4f, 2.5f))).toLong().coerceAtLeast(16_666L)
-                                val totalClipSteps = extraClips.sumOf { c -> ((c.durationMs / 1000.0) * targetFps).roundToInt().coerceIn(1, 360) }
-                                var stitchedCount = 0
-                                for (clip in extraClips) {
-                                    if (cancelRequested || !isActive) break
-                                    val mmrClip = MediaMetadataRetriever()
-                                    try {
-                                        mmrClip.setDataSource(context, clip.uri)
-                                        val clipDurUs = clip.durationMs * 1000L
-                                        val frameStepSrcUs = (1_000_000L / targetFps.coerceAtLeast(1f)).toLong().coerceAtLeast(16_666L)
-                                        var tUs = 0L
-                                        var clipFrames = 0
-                                        while (tUs < clipDurUs && clipFrames < 360 && !cancelRequested && isActive) {
-                                            val rawClipBmp = mmrClip.getFrameAtTime(tUs, MediaMetadataRetriever.OPTION_CLOSEST)
-                                            if (rawClipBmp != null) {
-                                                val scaledClip = if (rawClipBmp.width != decW || rawClipBmp.height != decH) {
-                                                    Bitmap.createScaledBitmap(rawClipBmp, decW, decH, true).also { rawClipBmp.recycle() }
-                                                } else rawClipBmp
-                                                var outClipBmp = scaledClip
-                                                if (!options.editorOnlyNoSwap) {
-                                                    if (useNeural) {
-                                                        val kps5 = HybridLandmarkBridge.detectVideoFastRoi(scaledClip, null)
-                                                            ?: HybridLandmarkBridge.detectAnchors(scaledClip, 0).kps5
-                                                        if (kps5 != null) {
-                                                            val patch = NeuralFaceEngine.runSwapPatchWithRawEmbedding(
-                                                                scaledClip, kps5, null, options.identityBlend,
-                                                                options.keepOcclusion, false, effSwapper, effMasker
-                                                            )
-                                                            if (patch != null) {
-                                                                val bRes = NativeEngine.nativeBlendNeuralPatchEx(
-                                                                    scaledClip, swapOutBmp, patch.patchRgbNchw, patch.patchMask, patch.occKeepMask,
-                                                                    patch.patchSize, patch.mats12, options.skinMatch, options.relight, 1.0f,
-                                                                    options.feather, if (options.keepOcclusion) 0.88f else 0.25f, 0.18f,
-                                                                    options.antiMosaic, options.maskExpand, options.fast4TapShader, 0
-                                                                )
-                                                                if (bRes[0] > 0.5f) outClipBmp = swapOutBmp
-                                                            }
-                                                        }
-                                                    } else {
-                                                        val lmRes = HybridLandmarkBridge.detectAnchors(scaledClip, 0)
-                                                        if (lmRes.confidence > 0.25f) {
-                                                            val prep = NativeEngine.nativePrepareTarget(scaledClip, lmRes.packed103x3, 0.85f, false, null, null, 0f)
-                                                            if (prep[0] > 0.5f) {
-                                                                val gen = NativeEngine.nativeGenerate(scaledClip, swapOutBmp, options.skinMatch, options.relight, 1.0f, options.feather, 0.82f)
-                                                                if (gen[0] > 0.5f) outClipBmp = swapOutBmp
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                if (hasProGrade) {
-                                                    NativeEngine.nativeApplyProGrade(outClipBmp, options.gradeParams24, null, 0.25f, processedFrames)
-                                                }
-                                                renderCanvasTransform(outClipBmp, finalOutBmp, options, null, 0.5f)
-                                                drawCaptionAndWatermark(finalOutBmp, options)
-                                                lastEncodedPtsUs += stitchStepUs
-                                                eglSurface?.drawBitmap(finalOutBmp, lastEncodedPtsUs, options.vhsRetro, options.halation, options.glitchFx)
-                                                drainEncoder(false)
-                                                scaledClip.recycle()
-                                                processedFrames++
-                                                stitchedCount++
-                                                clipFrames++
-                                                if (stitchedCount % 4 == 0) {
-                                                    emitEvent(mapOf(
-                                                        "status" to "running",
-                                                        "frame" to processedFrames,
-                                                        "totalFrames" to (estimatedTotalFrames + totalClipSteps),
-                                                        "progress" to (0.85 + 0.14 * (stitchedCount.toDouble() / totalClipSteps.coerceAtLeast(1))).coerceIn(0.0, 0.99),
-                                                        "logic" to "Multi-Clip Stitch"
-                                                    ))
-                                                }
-                                            }
-                                            tUs += frameStepSrcUs
-                                        }
-                                    } catch (_: Throwable) {
-                                    } finally {
-                                        try { mmrClip.release() } catch (_: Throwable) {}
-                                    }
-                                }
-                            }
-
-                            if (!isGifExport) drainEncoder(true)
+                        } catch (_: Throwable) {
+                        } finally {
+                            try { mmrClip.release() } catch (_: Throwable) {}
                         }
-                    } else if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                        if (!isGifExport) drainEncoder(false)
                     }
                 }
             }
+
+            if (!isGifExport && processedFrames > 0) drainEncoder(true)
 
             val wasCancelled = cancelRequested || !isActive
             if (isGifExport) {
@@ -1707,15 +1803,25 @@ object VideoSwapEngine {
                     outW, outH, processedFrames, savedDurMs
                 )
                 lastVaultItemId = vItem?.id
+                AppLogger.log(
+                    context,
+                    "VideoEngine",
+                    "Completed ${processedFrames}f in ${"%.2f".format(totalSec)}s (avg ${"%.1f".format(avgMs)}ms/f, ${"%.1f".format(if (avgMs > 0.5) 1000.0 / avgMs else 0.0)} fps)"
+                )
                 emitEvent(mapOf(
                     "status" to "completed", "frame" to processedFrames, "totalFrames" to processedFrames,
                     "progress" to 1.0, "avgMs" to avgMs, "fps" to if (avgMs > 0.5) 1000.0 / avgMs else 0.0,
                     "totalSeconds" to totalSec, "outputPath" to outFile.absolutePath, "vaultId" to vItem?.id,
-                    "previewPath" to (if (livePreviewFile.exists()) livePreviewFile.absolutePath else null),
+                    "sbsPaths" to sbsRingPaths.toList(),
+                    "previewPath" to (sbsRingPaths.lastOrNull() ?: if (livePreviewFile.exists()) livePreviewFile.absolutePath else null),
                     "baseMatchPct" to lastBaseSimPct?.toDouble(), "swapMatchPct" to lastSwapSimPct?.toDouble()
                 ))
             }
         } finally {
+            try { cancelRequested = true } catch (_: Throwable) {}
+            try { producerJob?.cancel() } catch (_: Throwable) {}
+            try { freeBmps.close() } catch (_: Throwable) {}
+            try { decodedQueue.close() } catch (_: Throwable) {}
             try { eglSurface?.release() } catch (_: Throwable) {}
             try { decoder?.stop(); decoder?.release() } catch (_: Throwable) {}
             try { encoder?.stop(); encoder?.release() } catch (_: Throwable) {}
@@ -1723,6 +1829,8 @@ object VideoSwapEngine {
             try { extractor.release() } catch (_: Throwable) {}
             try { audioExtractor.release() } catch (_: Throwable) {}
             try { revFramesDir?.deleteRecursively() } catch (_: Throwable) {}
+            try { poolBitmaps.forEach { if (!it.isRecycled) it.recycle() } } catch (_: Throwable) {}
+            try { sbsScratch?.let { if (!it.isRecycled && !sbsWriterBusy.get()) it.recycle() } } catch (_: Throwable) {}
         }
     }
 

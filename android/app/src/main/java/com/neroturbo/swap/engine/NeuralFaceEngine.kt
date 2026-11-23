@@ -5,6 +5,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
+import ai.onnxruntime.providers.NNAPIFlags
 import android.content.Context
 import android.graphics.Bitmap
 import java.io.File
@@ -12,6 +13,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.ShortBuffer
+import java.util.EnumSet
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -52,6 +54,7 @@ object NeuralFaceEngine {
     private val loadedPaths = mutableMapOf<String, String>()
     private var lastThreadCount = -1
     private var lastAccelMode = ""
+    private var lastUseOrtCache = true
 
     private var cachedSourceKey: Long = 0L
     private var cachedRawNormEmb: FloatArray? = null
@@ -132,9 +135,11 @@ object NeuralFaceEngine {
         val settings = AppSettings.load(context)
         val threads = settings.onnxThreads.coerceIn(2, Runtime.getRuntime().availableProcessors().coerceIn(2, 6))
         val accelMode = settings.acceleratorMode
-        val threadsChanged = (lastThreadCount != -1 && (lastThreadCount != threads || lastAccelMode != accelMode))
+        val useOrtCache = settings.useOrtCache
+        val threadsChanged = (lastThreadCount != -1 && (lastThreadCount != threads || lastAccelMode != accelMode || lastUseOrtCache != useOrtCache))
         lastThreadCount = threads
         lastAccelMode = accelMode
+        lastUseOrtCache = useOrtCache
 
         try {
             NativeEngine.nativePinBigCores(settings.pinBigCores)
@@ -142,49 +147,63 @@ object NeuralFaceEngine {
 
         val ortCacheDir = File(context.filesDir, "ort_cache").apply { mkdirs() }
 
+        fun buildBaseOpts(numThreads: Int): OrtSession.SessionOptions = OrtSession.SessionOptions().apply {
+            setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+            setIntraOpNumThreads(numThreads)
+            setInterOpNumThreads(1)
+            if (useOrtCache) {
+                try {
+                    val cacheFile = File(ortCacheDir, "${accelMode}_${numThreads}.ort")
+                    // Will be overridden per-slot below if needed
+                    cacheFile.parentFile?.mkdirs()
+                } catch (_: Throwable) {}
+            }
+            try {
+                addConfigEntry("session.intra_op.allow_spinning", "1")
+            } catch (_: Throwable) {}
+        }
+
         fun openSession(slotId: String, file: File, numThreads: Int): OrtSession {
-            val opts = OrtSession.SessionOptions().apply {
-                setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                setIntraOpNumThreads(numThreads)
-                setInterOpNumThreads(1)
-                try {
-                    val cacheFile = File(ortCacheDir, "${slotId}_${file.length()}.ort")
-                    setOptimizedModelFilePath(cacheFile.absolutePath)
-                } catch (_: Throwable) {}
-                try {
-                    addConfigEntry("session.intra_op.allow_spinning", "1")
-                } catch (_: Throwable) {}
-                when (accelMode) {
-                    "nnapi" -> {
-                        var okNnapi = false
-                        try {
-                            addNnapi()
-                            executionModeLabel = "NNAPI + ARM64 ($numThreads threads)"
-                            okNnapi = true
-                        } catch (_: Throwable) {}
-                        if (!okNnapi) {
-                            try {
-                                addXnnpack(mapOf("intra_op_num_threads" to numThreads.toString()))
-                                executionModeLabel = "XNNPACK + ARM64 ($numThreads threads)"
-                            } catch (_: Throwable) {
-                                executionModeLabel = "ARM64 NEON ($numThreads threads)"
-                            }
-                        }
-                    }
-                    "neon" -> {
-                        executionModeLabel = "ARM64 NEON ($numThreads threads)"
-                    }
-                    else -> {
-                        try {
-                            addXnnpack(mapOf("intra_op_num_threads" to numThreads.toString()))
-                            executionModeLabel = "XNNPACK + ARM64 ($numThreads threads)"
-                        } catch (_: Throwable) {
-                            executionModeLabel = "ARM64 NEON ($numThreads threads)"
-                        }
-                    }
+            val slotCache = File(ortCacheDir, "${slotId}_${file.length()}_$accelMode.ort")
+            fun makeOpts(mode: String): OrtSession.SessionOptions = buildBaseOpts(numThreads).apply {
+                if (useOrtCache) {
+                    try {
+                        setOptimizedModelFilePath(slotCache.absolutePath)
+                    } catch (_: Throwable) {}
+                }
+                when (mode) {
+                    "nnapi_fp16" -> addNnapi(EnumSet.of(NNAPIFlags.USE_FP16))
+                    "nnapi" -> addNnapi()
+                    "xnnpack" -> addXnnpack(mapOf("intra_op_num_threads" to numThreads.toString()))
                 }
             }
-            return ortEnv.createSession(file.absolutePath, opts)
+
+            val order = when (accelMode) {
+                "nnapi" -> listOf("nnapi_fp16", "nnapi", "xnnpack", "neon")
+                "neon" -> listOf("neon")
+                else -> listOf("xnnpack", "neon")
+            }
+            var lastErr: Throwable? = null
+            for (tier in order) {
+                var opts: OrtSession.SessionOptions? = null
+                try {
+                    opts = makeOpts(tier)
+                    val sess = ortEnv.createSession(file.absolutePath, opts)
+                    executionModeLabel = when (tier) {
+                        "nnapi_fp16" -> "NNAPI FP16 + ARM64 ($numThreads threads)"
+                        "nnapi" -> "NNAPI + ARM64 ($numThreads threads)"
+                        "xnnpack" -> "XNNPACK + ARM64 ($numThreads threads)"
+                        else -> "ARM64 NEON ($numThreads threads)"
+                    }
+                    AppLogger.log(context, "ORT", "Loaded $slotId via $executionModeLabel")
+                    return sess
+                } catch (t: Throwable) {
+                    lastErr = t
+                    AppLogger.log(context, "ORT", "$slotId tier=$tier failed: ${t.message}")
+                    try { opts?.close() } catch (_: Throwable) {}
+                }
+            }
+            throw (lastErr ?: RuntimeException("Failed to open $slotId"))
         }
 
         fun syncSlot(slotId: String, current: OrtSession?, nThreads: Int): OrtSession? {
@@ -843,20 +862,48 @@ object NeuralFaceEngine {
 
     fun runQuickBenchmark(context: Context): Map<String, Any> = synchronized(lock) {
         init(context)
+        val missingCore = ModelHubManager.missingCoreDescriptions(context)
+        if (!isReady) {
+            AppLogger.log(context, "Benchmark", "Not ready; missing core: $missingCore")
+            return mapOf(
+                "ready" to false,
+                "missingCore" to missingCore,
+                "swapperId" to "none",
+                "swapMs" to 0.0,
+                "maskMs" to 0.0,
+                "restoreMs" to 0.0,
+                "arcFaceMs" to 0.0,
+                "est10sSec" to 0.0,
+                "executionMode" to executionModeLabel
+            )
+        }
         val bmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
         bmp.eraseColor(0xFFD6A892.toInt())
         val kps5 = floatArrayOf(88f, 108f, 168f, 108f, 128f, 148f, 96f, 192f, 160f, 192f)
         val emb = extractNormalizedEmbedding(bmp, kps5) ?: FloatArray(512) { 0.04f }
+        // Warmup 1 pass then timed pass for accurate steady-state throughput
+        runSwapPatchWithRawEmbedding(bmp, kps5, emb, 1.0f, hasMasker, false, "auto", "auto")
         val patch = runSwapPatchWithRawEmbedding(bmp, kps5, emb, 1.0f, hasMasker, false, "auto", "auto")
         val restoreMs = if (hasRestorer) runFaceRestore(bmp, kps5, 0.7f, "auto") else 0f
         bmp.recycle()
+        val swapMs = patch?.swapMs ?: 0f
+        val maskMs = patch?.maskMs ?: 0f
+        // Estimate 10s @ 24fps (240 frames) with Keyframe Interval 3 (~80 neural keyframes + 160 cached GLES frames)
+        val est10sSec = ((80.0 * (swapMs + maskMs) + 160.0 * 12.0 + 240.0 * 14.0) / 1000.0)
+        AppLogger.log(
+            context,
+            "Benchmark",
+            "swapper=${patch?.swapperId} swap=${"%.1f".format(swapMs)}ms mask=${"%.1f".format(maskMs)}ms restore=${"%.1f".format(restoreMs)}ms est10s=${"%.1f".format(est10sSec)}s ($executionModeLabel)"
+        )
         mapOf(
             "ready" to (patch != null),
+            "missingCore" to missingCore,
             "swapperId" to (patch?.swapperId ?: "none"),
-            "swapMs" to ((patch?.swapMs ?: 0f).toDouble()),
-            "maskMs" to ((patch?.maskMs ?: 0f).toDouble()),
+            "swapMs" to swapMs.toDouble(),
+            "maskMs" to maskMs.toDouble(),
             "restoreMs" to restoreMs.toDouble(),
             "arcFaceMs" to lastArcFaceMs.toDouble(),
+            "est10sSec" to est10sSec,
             "executionMode" to executionModeLabel
         )
     }

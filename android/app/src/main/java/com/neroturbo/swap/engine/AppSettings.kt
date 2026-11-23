@@ -58,7 +58,11 @@ data class AppSettingsData(
     val smoothAnimations: Boolean = true,
     val compactUiMode: Boolean = false,
     val onboardingCompleted: Boolean = false,
-    val studioRecipesJson: String = "[]"
+    val studioRecipesJson: String = "[]",
+    val useOrtCache: Boolean = true,
+    val strictOfflineMode: Boolean = false,
+    val debugLoggingEnabled: Boolean = false,
+    val devEmail: String = "turboswap.dev@gmail.com"
 ) {
     fun toMap(): Map<String, Any> = mapOf(
         "themeMode" to themeMode,
@@ -82,10 +86,18 @@ data class AppSettingsData(
         "videoRestorer" to videoRestorer,
         "powerProfile" to powerProfile,
         "acceleratorMode" to acceleratorMode,
+        "useNnapi" to (acceleratorMode == "nnapi"),
         "pinBigCores" to pinBigCores,
+        "bigCorePinning" to pinBigCores,
         "thermalGuardEnabled" to thermalGuardEnabled,
+        "thermalGuard" to thermalGuardEnabled,
         "batteryGuardEnabled" to batteryGuardEnabled,
+        "batteryGuard" to batteryGuardEnabled,
         "lowStorageGuardEnabled" to lowStorageGuardEnabled,
+        "useOrtCache" to useOrtCache,
+        "strictOfflineMode" to strictOfflineMode,
+        "debugLoggingEnabled" to debugLoggingEnabled,
+        "devEmail" to devEmail,
         "defaultSkinMatch" to defaultSkinMatch.toDouble(),
         "defaultRelight" to defaultRelight.toDouble(),
         "defaultFeather" to defaultFeather.toDouble(),
@@ -122,6 +134,17 @@ data class AppSettingsData(
 
 object AppSettings {
     private const val PREFS_NAME = "turboswap_settings_v10"
+
+    @Volatile
+    private var cachedDebugLogging: Boolean? = null
+
+    fun isDebugLoggingEnabled(context: Context): Boolean {
+        cachedDebugLogging?.let { return it }
+        val v = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean("debugLoggingEnabled", false)
+        cachedDebugLogging = v
+        return v
+    }
 
     fun load(context: Context): AppSettingsData {
         val p = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -182,7 +205,11 @@ object AppSettings {
             smoothAnimations = p.getBoolean("smoothAnimations", true),
             compactUiMode = p.getBoolean("compactUiMode", false),
             onboardingCompleted = p.getBoolean("onboardingCompleted", false),
-            studioRecipesJson = p.getString("studioRecipesJson", "[]") ?: "[]"
+            studioRecipesJson = p.getString("studioRecipesJson", "[]") ?: "[]",
+            useOrtCache = p.getBoolean("useOrtCache", true),
+            strictOfflineMode = p.getBoolean("strictOfflineMode", false),
+            debugLoggingEnabled = p.getBoolean("debugLoggingEnabled", false).also { cachedDebugLogging = it },
+            devEmail = p.getString("devEmail", "turboswap.dev@gmail.com") ?: "turboswap.dev@gmail.com"
         )
     }
 
@@ -209,17 +236,63 @@ object AppSettings {
         (patch["videoMasker"] as? String)?.let { p.putString("videoMasker", it) }
         (patch["videoRestorer"] as? String)?.let { p.putString("videoRestorer", it) }
         (patch["powerProfile"] as? String)?.let { prof ->
-            p.putString("powerProfile", prof)
-            when (prof) {
-                "turbo" -> { p.putInt("onnxThreads", 6); p.putBoolean("pinBigCores", true) }
-                "cool" -> { p.putInt("onnxThreads", 3); p.putBoolean("pinBigCores", false) }
+            val normProf = when (prof) {
+                "cool" -> "eco"
+                "turbo" -> "max_turbo"
+                "eco", "balanced", "max_turbo" -> prof
+                else -> "balanced"
+            }
+            p.putString("powerProfile", normProf)
+            when (normProf) {
+                "eco" -> {
+                    p.putInt("onnxThreads", 2)
+                    p.putBoolean("pinBigCores", false)
+                    p.putInt("previewMaxSide", 960)
+                    p.putInt("defaultVideoResolution", 720)
+                    p.putInt("defaultVideoFpsCap", 15)
+                    p.putInt("defaultVideoKeyframe", 4)
+                    p.putBoolean("thermalGuardEnabled", true)
+                    p.putBoolean("batteryGuardEnabled", true)
+                    p.putBoolean("useOrtCache", true)
+                }
+                "max_turbo" -> {
+                    p.putInt("onnxThreads", 6)
+                    p.putBoolean("pinBigCores", true)
+                    p.putInt("previewMaxSide", 1440)
+                    p.putInt("defaultVideoResolution", 1080)
+                    p.putInt("defaultVideoFpsCap", 24)
+                    p.putInt("defaultVideoKeyframe", 2)
+                    p.putBoolean("useOrtCache", true)
+                }
+                else -> {
+                    p.putInt("onnxThreads", 4)
+                    p.putBoolean("pinBigCores", true)
+                    p.putInt("previewMaxSide", 1280)
+                    p.putInt("defaultVideoResolution", 720)
+                    p.putInt("defaultVideoFpsCap", 24)
+                    p.putInt("defaultVideoKeyframe", 3)
+                    p.putBoolean("thermalGuardEnabled", true)
+                    p.putBoolean("batteryGuardEnabled", true)
+                    p.putBoolean("useOrtCache", true)
+                }
             }
         }
         (patch["acceleratorMode"] as? String)?.let { p.putString("acceleratorMode", it) }
+        (patch["useNnapi"] as? Boolean)?.let { p.putString("acceleratorMode", if (it) "nnapi" else "auto") }
         (patch["pinBigCores"] as? Boolean)?.let { p.putBoolean("pinBigCores", it) }
+        (patch["bigCorePinning"] as? Boolean)?.let { p.putBoolean("pinBigCores", it) }
         (patch["thermalGuardEnabled"] as? Boolean)?.let { p.putBoolean("thermalGuardEnabled", it) }
+        (patch["thermalGuard"] as? Boolean)?.let { p.putBoolean("thermalGuardEnabled", it) }
         (patch["batteryGuardEnabled"] as? Boolean)?.let { p.putBoolean("batteryGuardEnabled", it) }
+        (patch["batteryGuard"] as? Boolean)?.let { p.putBoolean("batteryGuardEnabled", it) }
         (patch["lowStorageGuardEnabled"] as? Boolean)?.let { p.putBoolean("lowStorageGuardEnabled", it) }
+        (patch["useOrtCache"] as? Boolean)?.let { p.putBoolean("useOrtCache", it) }
+        (patch["strictOfflineMode"] as? Boolean)?.let { p.putBoolean("strictOfflineMode", it) }
+        (patch["debugLoggingEnabled"] as? Boolean)?.let {
+            p.putBoolean("debugLoggingEnabled", it)
+            cachedDebugLogging = it
+        }
+        (patch["devEmail"] as? String)?.let { p.putString("devEmail", it.trim()) }
         (patch["defaultSkinMatch"] as? Number)?.let { p.putFloat("defaultSkinMatch", it.toFloat().coerceIn(0f, 1f)) }
         (patch["defaultRelight"] as? Number)?.let { p.putFloat("defaultRelight", it.toFloat().coerceIn(0f, 1f)) }
         (patch["defaultFeather"] as? Number)?.let { p.putFloat("defaultFeather", it.toFloat().coerceIn(0.1f, 1f)) }
@@ -253,7 +326,11 @@ object AppSettings {
         (patch["studioRecipesJson"] as? String)?.let { p.putString("studioRecipesJson", it) }
         p.apply()
         val updated = load(context)
-        if (updated.onnxThreads != cur.onnxThreads || updated.acceleratorMode != cur.acceleratorMode) {
+        if (updated.onnxThreads != cur.onnxThreads ||
+            updated.acceleratorMode != cur.acceleratorMode ||
+            updated.useOrtCache != cur.useOrtCache ||
+            updated.pinBigCores != cur.pinBigCores
+        ) {
             NeuralFaceEngine.reloadIfNeeded(context)
         }
         return updated

@@ -185,8 +185,10 @@ class _ModelsHubScreenState extends State<ModelsHubScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Installed: ${snap.models.where((m) => m.installed).length}/${snap.models.length} models · ${_fmtSize(snap.totalInstalledBytes)}',
-                              style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+                              snap.coreReady
+                                  ? 'Installed: ${snap.models.where((m) => m.installed).length}/${snap.models.length} models · ${_fmtSize(snap.totalInstalledBytes)}'
+                                  : 'Missing core: ${snap.missingCore.isNotEmpty ? snap.missingCore.join(", ") : "ArcFace + Core Swapper"}',
+                              style: TextStyle(fontSize: 12.2, color: cs.onSurfaceVariant),
                             ),
                           ],
                         ),
@@ -232,18 +234,39 @@ class _ModelsHubScreenState extends State<ModelsHubScreen> {
                     const SizedBox(height: 10),
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                       decoration: BoxDecoration(
                         color: cs.surfaceContainerHigh,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Text(
-                        _lastBench!['ok'] == true
-                            ? 'ArcFace: ${(_lastBench!['arcFaceMs'] as num?)?.toStringAsFixed(1)} ms · '
-                              'Swapper: ${(_lastBench!['swapMs'] as num?)?.toStringAsFixed(1)} ms · '
-                              '${_lastBench!['executionMode'] ?? ''}'
-                            : (_lastBench!['error']?.toString() ?? 'Install core models first'),
-                        style: TextStyle(fontSize: 11.8, fontWeight: FontWeight.w600, color: cs.primary),
+                      child: Builder(
+                        builder: (_) {
+                          final ok = _lastBench!['ready'] == true || _lastBench!['ok'] == true;
+                          if (ok) {
+                            final arc = (_lastBench!['arcFaceMs'] as num?)?.toDouble() ?? 0.0;
+                            final swap = (_lastBench!['swapMs'] as num?)?.toDouble() ?? 0.0;
+                            final mask = (_lastBench!['maskMs'] as num?)?.toDouble() ?? 0.0;
+                            final est10 = (_lastBench!['est10sSec'] as num?)?.toDouble() ?? 0.0;
+                            final id = _lastBench!['swapperId']?.toString() ?? 'swapper';
+                            final mode = _lastBench!['executionMode']?.toString() ?? '';
+                            return Text(
+                              'Ready ($id) · ArcFace ${arc.toStringAsFixed(0)}ms · Swap ${swap.toStringAsFixed(0)}ms'
+                              '${mask > 0 ? " · Mask ${mask.toStringAsFixed(0)}ms" : ""}'
+                              '${est10 > 0 ? " · Est. 10s clip: ~${est10.toStringAsFixed(1)}s" : ""}\n$mode',
+                              style: TextStyle(fontSize: 11.8, fontWeight: FontWeight.w600, color: cs.primary),
+                            );
+                          }
+                          final missing = (_lastBench!['missingCore'] as List<dynamic>? ?? const [])
+                              .map((e) => e.toString())
+                              .toList();
+                          final msg = missing.isNotEmpty
+                              ? 'Missing required core model(s):\n• ${missing.join("\n• ")}'
+                              : (_lastBench!['error']?.toString() ?? 'Install ArcFace + a core swapper stack first');
+                          return Text(
+                            msg,
+                            style: TextStyle(fontSize: 11.8, fontWeight: FontWeight.w600, color: cs.error),
+                          );
+                        },
                       ),
                     ),
                   ],

@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.neroturbo.swap.engine.AppLogger
 import com.neroturbo.swap.engine.AppSettings
 import com.neroturbo.swap.engine.AudioMixOptions
 import com.neroturbo.swap.engine.GenerateOptions
@@ -929,9 +930,56 @@ class MainActivity : FlutterActivity() {
                                 "osSupported" to (hw?.osSupported ?: true),
                                 "executionMode" to NeuralFaceEngine.executionModeLabel,
                                 "capabilities" to NeuralFaceEngine.activeCapabilities(),
+                                "devEmail" to AppSettings.load(applicationContext).devEmail,
                                 "changelog" to entries
                             )
                         )
+                    }
+                }
+
+                "getDebugLogs" -> {
+                    uiScope.launch(Dispatchers.IO) {
+                        val txt = AppLogger.readRecent(applicationContext, 250)
+                        val bytes = AppLogger.sizeBytes(applicationContext)
+                        val enabled = AppSettings.isDebugLoggingEnabled(applicationContext)
+                        withContext(Dispatchers.Main.immediate) {
+                            result.success(mapOf("logs" to txt, "sizeBytes" to bytes, "enabled" to enabled))
+                        }
+                    }
+                }
+
+                "clearDebugLogs" -> {
+                    AppLogger.clear(applicationContext)
+                    result.success(true)
+                }
+
+                "exportBugReport" -> {
+                    val category = call.argument<String>("category") ?: "General Bug"
+                    val description = call.argument<String>("description") ?: ""
+                    val includeLogs = call.argument<Boolean>("includeLogs") ?: true
+                    val devEmail = (call.argument<String>("email") ?: AppSettings.load(applicationContext).devEmail).trim()
+                    uiScope.launch(Dispatchers.IO) {
+                        val reportFile = AppLogger.createBugReportFile(applicationContext, category, description, includeLogs)
+                        withContext(Dispatchers.Main.immediate) {
+                            try {
+                                val uri = VaultManager.getShareUri(applicationContext, reportFile)
+                                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    if (devEmail.isNotBlank()) putExtra(Intent.EXTRA_EMAIL, arrayOf(devEmail))
+                                    putExtra(Intent.EXTRA_SUBJECT, "[TurboSwap v${BuildConfig.VERSION_NAME}] $category")
+                                    putExtra(
+                                        Intent.EXTRA_TEXT,
+                                        "Category: $category\n\n$description\n\n(Diagnostic report attached: ${reportFile.name})"
+                                    )
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(sendIntent, "Send Bug Report"))
+                                result.success(mapOf("ok" to true, "path" to reportFile.absolutePath))
+                            } catch (t: Throwable) {
+                                result.success(mapOf("ok" to false, "error" to (t.message ?: "No email/share app found"), "path" to reportFile.absolutePath))
+                            }
+                        }
                     }
                 }
 

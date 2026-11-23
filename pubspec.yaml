@@ -1,7 +1,7 @@
 name: turboswap
 description: "TurboSwap — Hybrid Neural + GLES 3.0 On-Device Face Swap Studio."
 publish_to: 'none'
-version: 0.15.0+19
+version: 0.16.0+20
 
 environment:
   sdk: ^3.14.0

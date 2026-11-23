@@ -254,6 +254,29 @@ object ModelHubManager {
         return hasHifi || hasHyper || hasSim
     }
 
+    fun missingCoreDescriptions(context: Context): List<String> {
+        val missing = mutableListOf<String>()
+        if (resolveInstalledFile(context, "arcface") == null) {
+            missing.add("ArcFace R50 Identity (Embedder)")
+        }
+        val hasCrossHifi = resolveInstalledFile(context, "crossface") != null
+        val hasHifi = resolveInstalledFile(context, "hififace") != null
+        val hasHyper = resolveInstalledFile(context, "hyperswap_1a") != null
+        val hasSim = resolveInstalledFile(context, "simswap_256") != null &&
+            resolveInstalledFile(context, "crossface_simswap") != null
+        if (!(hasCrossHifi && hasHifi) && !hasHyper && !hasSim) {
+            when {
+                hasHifi && !hasCrossHifi -> missing.add("CrossFace HiFiFace (bridge for HiFiFace-256)")
+                hasCrossHifi && !hasHifi -> missing.add("HiFiFace-256 Generator")
+                resolveInstalledFile(context, "simswap_256") != null &&
+                    resolveInstalledFile(context, "crossface_simswap") == null ->
+                    missing.add("CrossFace SimSwap (bridge for SimSwap 256)")
+                else -> missing.add("Core Swapper (CrossFace HiFiFace + HiFiFace-256, or HyperSwap 1A)")
+            }
+        }
+        return missing
+    }
+
     fun previewCacheBytes(context: Context): Long {
         val dir = File(context.cacheDir, "previews")
         if (!dir.exists()) return 0L
@@ -306,6 +329,7 @@ object ModelHubManager {
         }
         return mapOf(
             "coreReady" to areCoreModelsReady(context),
+            "missingCore" to missingCoreDescriptions(context),
             "mirrorUrl" to mirror,
             "totalInstalledBytes" to totalInstalledBytes,
             "previewCacheBytes" to previewCacheBytes(context),
@@ -355,6 +379,20 @@ object ModelHubManager {
     fun startDownload(context: Context, modelIds: List<String>) {
         val appCtx = context.applicationContext
         val settings = AppSettings.load(appCtx)
+        if (settings.strictOfflineMode) {
+            for (id in modelIds) {
+                val spec = catalog.firstOrNull { it.id == id } ?: continue
+                emitProgress(
+                    id,
+                    "error",
+                    0L,
+                    spec.expectedSizeBytes,
+                    error = "Strict Offline Mode is ON — disable it in Settings to download models"
+                )
+            }
+            AppLogger.log(appCtx, "ModelHub", "Blocked download for $modelIds because strictOfflineMode=true")
+            return
+        }
         if (settings.wifiOnlyDownloads && !isWifiConnected(appCtx)) {
             for (id in modelIds) {
                 val spec = catalog.firstOrNull { it.id == id } ?: continue
@@ -387,8 +425,8 @@ object ModelHubManager {
     fun downloadBundle(context: Context, packId: String): List<String> {
         val ids = when (packId) {
             "starter" -> listOf("arcface", "crossface", "hififace", "bisenet")
-            "portrait_pro" -> listOf("arcface", "crossface", "hififace", "hyperswap_1a", "xseg_1", "gfpgan_14")
-            "video_turbo" -> listOf("arcface", "crossface", "hififace", "bisenet")
+            "portrait_pro", "ultra" -> listOf("arcface", "crossface", "hififace", "hyperswap_1a", "xseg_1", "gfpgan_14")
+            "video_turbo", "video_fast" -> listOf("arcface", "crossface", "hififace", "bisenet")
             else -> listOf("arcface", "crossface", "hififace")
         }
         startDownload(context, ids)

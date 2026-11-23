@@ -107,10 +107,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final showPipeline = _matches('neural pipeline performance swapper masker restorer hififace hyperswap simswap xseg bisenet gfpgan gpen threads preview resolution');
     final showCodecs = _matches('photo video export codec png jpeg quality h264 hevc h265 bitrate mbps');
     final showStudioDefaults = _matches('default studio parameters anti mosaic identity blend skin color match 3d relight feather hd restore mask expand gaze eye preserve occlusion');
-    final showVideoDefaults = _matches('video engine defaults adaptive neural turbo 3d keyframe interval resolution fps cap live preview metrics face recognition partial auto ducking bgm blurred pad');
+    final showVideoDefaults = _matches('video engine defaults adaptive neural turbo 3d experimental keyframe interval resolution fps cap live preview metrics face recognition partial auto ducking bgm');
+    final showDiagnostics = _matches('diagnostics debug logs bug report offline zero network privacy');
     final showVaultSecurity = _matches('vault privacy security pin passcode biometric fingerprint device lock');
     final showStorage = _matches('storage setup preview cache clear app gallery purge onboarding walkthrough');
-    final anyMatch = showPower || showAppearance || showFonts || showPipeline || showCodecs || showStudioDefaults || showVideoDefaults || showVaultSecurity || showStorage;
+    final anyMatch = showPower || showAppearance || showFonts || showPipeline || showCodecs || showStudioDefaults || showVideoDefaults || showDiagnostics || showVaultSecurity || showStorage;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
@@ -170,11 +171,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 10),
                   Text(
                     switch (settings.powerProfile) {
-                      'eco' => 'Eco: 2 threads, 960px preview, cool thermals & battery saver.',
-                      'max_turbo' => 'Max Turbo: 6 threads, 1440px preview, big-core pinning & .ort cache.',
-                      _ => 'Balanced: 4 threads, 1280px preview, thermal & battery protection.',
+                      'eco' => 'Eco: 2 threads, 960px preview, 720p/15fps/k=4 video, cool thermals & battery saver.',
+                      'max_turbo' => 'Max Turbo: 6 threads, 1440px preview, 1080p/24fps/k=2 video, big-core pinning & .ort cache.',
+                      _ => 'Balanced: 4 threads, 1280px preview, 720p/24fps/k=3 video, thermal & battery protection.',
                     },
                     style: TextStyle(fontSize: 11.8, color: cs.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Active Backend: ${models.capabilities.executionMode}',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: cs.primary),
                   ),
                   const Divider(height: 20),
                   SwitchListTile(
@@ -186,8 +192,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('NNAPI Hardware Acceleration', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Experimental NPU/DSP execution (auto-falls back to NEON)', style: TextStyle(fontSize: 11.5)),
+                    title: const Text('NNAPI Hardware Acceleration (FP16)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: const Text('Runs supported ops on NPU/DSP; auto-falls back to XNNPACK if unsupported', style: TextStyle(fontSize: 11.5)),
                     value: settings.useNnapi,
                     onChanged: (v) => onUpdateSettings({'useNnapi': v}),
                   ),
@@ -201,14 +207,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Thermal Throttle Guard', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Auto-pace video frames if SoC reaches severe thermal state', style: TextStyle(fontSize: 11.5)),
+                    subtitle: const Text('Increases keyframe skip automatically if device temp ≥ 43.5°C', style: TextStyle(fontSize: 11.5)),
                     value: settings.thermalGuard,
                     onChanged: (v) => onUpdateSettings({'thermalGuard': v}),
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Low Battery Guard (<15%)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    subtitle: const Text('Warn or prevent heavy batch video renders on low battery', style: TextStyle(fontSize: 11.5)),
+                    title: const Text('Low Battery Guard (≤10%)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: const Text('Automatically throttles heavy video passes on critically low battery', style: TextStyle(fontSize: 11.5)),
                     value: settings.batteryGuard,
                     onChanged: (v) => onUpdateSettings({'batteryGuard': v}),
                   ),
@@ -218,6 +224,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: const Text('Block cellular downloads in Models Hub', style: TextStyle(fontSize: 11.5)),
                     value: settings.wifiOnlyDownloads,
                     onChanged: (v) => onUpdateSettings({'wifiOnlyDownloads': v}),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Strict Offline Mode (Zero Network Lock)', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    subtitle: const Text('Zero background traffic always; blocks even manual Model Hub downloads', style: TextStyle(fontSize: 11.5)),
+                    value: settings.strictOfflineMode,
+                    onChanged: (v) => onUpdateSettings({'strictOfflineMode': v}),
                   ),
                 ],
               ),
@@ -618,11 +631,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   SegmentedButton<String>(
                     segments: const [
                       ButtonSegment(value: 'adaptive_neural', label: Text('Adaptive Neural')),
-                      ButtonSegment(value: 'turbo_3d', label: Text('Turbo 3D')),
+                      ButtonSegment(value: 'turbo_3d', label: Text('Turbo 3D (WIP)')),
                     ],
                     selected: {settings.defaultVideoMode},
                     onSelectionChanged: (s) => onUpdateSettings({'defaultVideoMode': s.first}),
                   ),
+                  if (settings.defaultVideoMode == 'turbo_3d') ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Turbo 3D is Experimental / Work-in-Progress. Use Adaptive Neural for best realism.',
+                      style: TextStyle(fontSize: 11.2, color: cs.tertiary),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -686,11 +706,95 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     value: settings.defaultAudioDucking,
                     onChanged: (v) => onUpdateSettings({'defaultAudioDucking': v}),
                   ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          ],
+
+          // 8. Diagnostics & Bug Reporting
+          if (showDiagnostics) ...[
+          _SectionTitle(title: 'Diagnostics & Bug Reporting', icon: Icons.bug_report_rounded),
+          const SizedBox(height: 8),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Blurred Canvas Pad on Aspect Crop', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
-                    value: settings.defaultBlurredPad,
-                    onChanged: (v) => onUpdateSettings({'defaultBlurredPad': v}),
+                    title: const Text('Diagnostic Debug Logs', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    subtitle: const Text(
+                      'Turn ON before reproducing a bug to record local engine timings & errors (no images or faces are ever logged).',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    value: settings.debugLoggingEnabled,
+                    onChanged: (v) => onUpdateSettings({'debugLoggingEnabled': v}),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.tonalIcon(
+                          onPressed: () async {
+                            final res = await EngineBridge.getDebugLogs();
+                            if (!context.mounted) return;
+                            final txt = res['logs']?.toString() ?? '';
+                            showDialog(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Local Diagnostic Logs'),
+                                content: SizedBox(
+                                  width: double.maxFinite,
+                                  height: 320,
+                                  child: SingleChildScrollView(
+                                    child: SelectableText(
+                                      txt,
+                                      style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+                                    ),
+                                  ),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () async {
+                                      await EngineBridge.clearDebugLogs();
+                                      if (ctx.mounted) Navigator.pop(ctx);
+                                    },
+                                    child: const Text('Clear'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () => Navigator.pop(ctx),
+                                    child: const Text('Close'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.article_outlined, size: 17),
+                          label: const Text('View Logs'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      OutlinedButton.icon(
+                        onPressed: () async {
+                          await EngineBridge.clearDebugLogs();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Diagnostic logs cleared')),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.delete_sweep_rounded, size: 17),
+                        label: const Text('Clear'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Tip: Open the About tab and tap the top-right Bug icon to compose a bug report with your local logs attached.',
+                    style: TextStyle(fontSize: 11.3, color: cs.onSurfaceVariant),
                   ),
                 ],
               ),

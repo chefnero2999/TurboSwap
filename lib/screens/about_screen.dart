@@ -27,6 +27,147 @@ class _AboutScreenState extends State<AboutScreen> {
     });
   }
 
+  Future<void> _openBugReportSheet() async {
+    final logInfo = await EngineBridge.getDebugLogs();
+    if (!mounted) return;
+    final loggingOn = logInfo['enabled'] == true;
+    final logBytes = (logInfo['sizeBytes'] as num?)?.toInt() ?? 0;
+    final devEmail = _info['devEmail']?.toString() ?? 'turboswap.dev@gmail.com';
+    final descCtrl = TextEditingController();
+    String category = 'Video Render';
+    bool includeLogs = loggingOn || logBytes > 0;
+    bool sending = false;
+
+    const categories = ['Video Render', 'Face Quality', 'Models Hub', 'Settings / Crash', 'Other'];
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final cs = Theme.of(ctx).colorScheme;
+            return Padding(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                18,
+                18,
+                MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.bug_report_rounded, color: cs.primary),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'Report a Bug to Developer',
+                            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Target: $devEmail · No data is ever sent automatically.',
+                      style: TextStyle(fontSize: 11.8, color: cs.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: categories.map((cat) {
+                        return ChoiceChip(
+                          label: Text(cat),
+                          selected: category == cat,
+                          onSelected: (_) => setSheetState(() => category = cat),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: descCtrl,
+                      maxLines: 4,
+                      decoration: InputDecoration(
+                        labelText: 'Describe what happened & steps to reproduce',
+                        hintText: 'e.g. Video render froze at 40% on 1080p clip...',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: includeLogs,
+                      onChanged: (v) => setSheetState(() => includeLogs = v ?? false),
+                      title: Text(
+                        'Include Local Diagnostic Logs (${(logBytes / 1024).toStringAsFixed(1)} KB)',
+                        style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text(
+                        loggingOn
+                            ? 'Logging is ON. Only engine timings, device SoC, & errors are included.'
+                            : 'Logging is currently OFF. Enable "Diagnostic Debug Logs" in Settings before reproducing an issue to capture logs.',
+                        style: TextStyle(
+                          fontSize: 11.3,
+                          color: loggingOn ? cs.onSurfaceVariant : cs.tertiary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: sending
+                            ? null
+                            : () async {
+                                setSheetState(() => sending = true);
+                                final res = await EngineBridge.exportBugReport(
+                                  category: category,
+                                  description: descCtrl.text.trim(),
+                                  includeLogs: includeLogs,
+                                  email: devEmail,
+                                );
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                if (mounted && res['ok'] != true) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        res['error']?.toString() ?? 'Could not launch email app',
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
+                        icon: sending
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.send_rounded, size: 18),
+                        label: Text(sending ? 'Preparing Report...' : 'Compose Bug Report'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    descCtrl.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -37,7 +178,16 @@ class _AboutScreenState extends State<AboutScreen> {
     final previousReleases = changelogRaw.length > 1 ? changelogRaw.sublist(1) : const <ChangelogItem>[];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('About & Release Notes')),
+      appBar: AppBar(
+        title: const Text('About & Release Notes'),
+        actions: [
+          IconButton(
+            tooltip: 'Report Bug / Feedback',
+            icon: const Icon(Icons.bug_report_outlined),
+            onPressed: _openBugReportSheet,
+          ),
+        ],
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -169,6 +319,7 @@ class _AboutScreenState extends State<AboutScreen> {
                         _kv(cs, 'Neural Backend', '${_info['executionMode'] ?? 'ARM64 NEON'}'),
                         _kv(cs, 'RAM', '${((_info['ramGb'] as num?) ?? 0).toStringAsFixed(2)} GB (${_info['ramMb'] ?? 0} MB)'),
                         _kv(cs, 'Android API', 'API ${_info['apiLevel'] ?? 0}'),
+                        _kv(cs, 'Network Policy', 'Zero background traffic · Offline on-device'),
                       ],
                     ),
                   ),

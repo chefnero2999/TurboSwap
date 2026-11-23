@@ -10,6 +10,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [0.16.0] - Build 20 — 2026-11-22 (2-Stage Pipelined Video Engine, Looping Side-by-Side Preview, Settings & Benchmark Fixes, Bug Reporter)
+### What's New
+- **2-Stage Pipelined Video Engine & Anti-Disfigurement Fixes:** Overlapped `MediaCodec` video decoding + `YUV→ARGB` conversion on a dedicated producer coroutine with `3`-slot zero-copy ping-pong buffers, bypassed redundant full-frame Canvas copies on native-resolution renders, added **LK Optical Flow geometry sanity clamps** (inter-ocular scale & mouth-proportion guards), and added **expression/mouth-aspect keyframe triggers** to prevent warped mouths or blinks during fast motion.
+- **Looping Side-by-Side Live Preview:** Added a non-blocking conflated background ring (`ORIGINAL` left | `SWAPPED` right) that continuously previews and loops rendered frames (`0 → N`) during video rendering without slowing down encoding.
+- **Streamlined Video Studio & Turbo 3D Labeling:** Removed Aspect Ratio/Framing, Reverse/Boomerang, Caption/Watermark, Color LUT & Film FX, Portrait Bokeh, and Privacy Blur Bystanders from the Video tab while preserving **Trim/Cutouts/Freeze/Stitch + Playback Speed & Ramp**, **Audio Studio**, and **Swap Engine & Tracking**; marked **Turbo 3D** clearly as **Experimental · WIP**.
+- **Settings, Benchmark & Privacy Guarantees:** Fixed key mappings so **NNAPI (with FP16)**, **Thermal Throttle Guard**, **Low Battery Guard**, **Big-Core Pinning**, and **Eco / Balanced / Max Turbo** power profiles genuinely apply and persist; fixed **Models Hub Benchmark** response parsing & missing-core reporting (including estimated 10s render time); added **Strict Offline Mode** (zero background traffic guaranteed at all times); added **Diagnostic Debug Logs** toggle + viewer in Settings and a top-right **Bug Report** composer on the **About** tab; and updated the **TurboSwap** launcher icon.
+
 ## [0.15.0] - Build 19 — 2026-11-22 (Darkroom Studio FX, Inline Video Player, Bystander Privacy & Swipeable Tabs)
 ### What's New
 - **Photo Studio Darkroom & Polish:** Aligned Pro Color Grade & Film FX indices (`Clarity`, `Vignette`, `Film Grain`), added **Specular De-Shine** (`p[13]`) and C++ **Neck & Chest Tone Bridge** (`p[23]`), upgraded the **Touch-Up Brush** to continuous drag painting with a live preview ring, added **3-Up Swapper Comparison Grid**, a **Visual History Strip**, **Saved Studio Recipes**, and a 5-second **Undo Clear** SnackBar.

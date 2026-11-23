@@ -49,6 +49,9 @@ class AppSettingsModel {
   final bool defaultBlurredPad;
   final String studioLastFilter;
   final String studioRecipesJson;
+  final bool strictOfflineMode;
+  final bool debugLoggingEnabled;
+  final String devEmail;
 
   const AppSettingsModel({
     this.themeMode = 'dark',
@@ -98,6 +101,9 @@ class AppSettingsModel {
     this.defaultBlurredPad = true,
     this.studioLastFilter = 'none',
     this.studioRecipesJson = '[]',
+    this.strictOfflineMode = false,
+    this.debugLoggingEnabled = false,
+    this.devEmail = 'turboswap.dev@gmail.com',
   });
 
   factory AppSettingsModel.fromMap(Map<dynamic, dynamic> m) {
@@ -149,6 +155,9 @@ class AppSettingsModel {
       defaultBlurredPad: m['defaultBlurredPad'] != false,
       studioLastFilter: m['studioLastFilter']?.toString() ?? 'none',
       studioRecipesJson: m['studioRecipesJson']?.toString() ?? '[]',
+      strictOfflineMode: m['strictOfflineMode'] == true,
+      debugLoggingEnabled: m['debugLoggingEnabled'] == true,
+      devEmail: m['devEmail']?.toString() ?? 'turboswap.dev@gmail.com',
     );
   }
 }
@@ -666,6 +675,7 @@ class ModelCatalogEntry {
 
 class ModelsSnapshot {
   final bool coreReady;
+  final List<String> missingCore;
   final String mirrorUrl;
   final int totalInstalledBytes;
   final int previewCacheBytes;
@@ -674,6 +684,7 @@ class ModelsSnapshot {
 
   const ModelsSnapshot({
     required this.coreReady,
+    this.missingCore = const [],
     required this.mirrorUrl,
     required this.totalInstalledBytes,
     this.previewCacheBytes = 0,
@@ -685,8 +696,12 @@ class ModelsSnapshot {
     final list = (m['models'] as List<dynamic>? ?? const [])
         .map((e) => ModelCatalogEntry.fromMap(e as Map<dynamic, dynamic>))
         .toList();
+    final missing = (m['missingCore'] as List<dynamic>? ?? const [])
+        .map((e) => e.toString())
+        .toList();
     return ModelsSnapshot(
       coreReady: m['coreReady'] == true,
+      missingCore: missing,
       mirrorUrl: m['mirrorUrl']?.toString() ?? '',
       totalInstalledBytes: (m['totalInstalledBytes'] as num?)?.toInt() ?? 0,
       previewCacheBytes: (m['previewCacheBytes'] as num?)?.toInt() ?? 0,
@@ -1474,6 +1489,30 @@ class EngineBridge {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('shareStudioResult', {
       'targetIndex': targetIndex,
       'mode': mode,
+    });
+    return m ?? const {'ok': false};
+  }
+
+  static Future<Map<dynamic, dynamic>> getDebugLogs() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('getDebugLogs');
+    return m ?? const {'logs': '', 'sizeBytes': 0, 'enabled': false};
+  }
+
+  static Future<bool> clearDebugLogs() async {
+    return (await _ch.invokeMethod<bool>('clearDebugLogs')) == true;
+  }
+
+  static Future<Map<dynamic, dynamic>> exportBugReport({
+    required String category,
+    required String description,
+    required bool includeLogs,
+    String? email,
+  }) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('exportBugReport', {
+      'category': category,
+      'description': description,
+      'includeLogs': includeLogs,
+      if (email != null) 'email': email,
     });
     return m ?? const {'ok': false};
   }

@@ -38,6 +38,9 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
   String? _thumbPath;
   String? _scrubThumbPath;
   String? _livePreviewPath;
+  List<String> _sbsPaths = const [];
+  int _sbsLoopIdx = 0;
+  Timer? _sbsLoopTimer;
   String? _outputPath;
   bool _inlinePreviewPlaying = false;
   int _vidW = 0;
@@ -71,19 +74,12 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
   late bool _faceRecMetric;
   late bool _keepPartialOnCancel;
 
-  // Pro Editor Mode & Format
+  // Pro Editor Mode & Format + Speed
   bool _editorOnlyNoSwap = false;
   String _exportFormat = 'mp4'; // 'mp4' | 'hevc' | 'gif'
   double _speed = 1.0;
-  String _speedRampCurve = 'flat'; // 'flat' | 'ease' | 'bullet'
-  String _aspectRatio = 'orig'; // 'orig' | '9:16' | '16:9' | '1:1' | '4:5'
-  bool _faceAutoZoom = false;
-  late bool _blurredPad;
-  int _rotateDeg = 0;
-  bool _flipH = false;
-  bool _flipV = false;
-  bool _splitScreenBeforeAfter = false;
-  String _dualFaceMode = 'single'; // 'single' | 'dual' | 'cross' | 'morph'
+  String _speedRampCurve = 'flat'; // 'flat' | 'ease_in_out' | 'pulse'
+  String _dualFaceMode = 'single'; // 'single' | 'dual_2person' | 'cross_ab' | 'morph_ab'
   String _morphCurve = 'linear';
 
   // Engine Performance & Mask
@@ -96,22 +92,7 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
   bool _opticalFlowTracking = true;
   bool _temporalOccReuse = true;
   bool _fast4TapShader = true;
-  bool _privacyBlurBystanders = false;
-  bool _portraitBokeh = false;
-  double _bokehStrength = 0.55;
   bool _identityReLock = false;
-
-  // Color Grade & Retro FX + Overlay / Playback Mode
-  final List<double> _gradeParams = List<double>.filled(24, 0.0);
-  String _gradePreset = 'none';
-  double _vhsRetro = 0.0;
-  double _halation = 0.0;
-  double _glitchFx = 0.0;
-  double _kenBurnsZoom = 0.0;
-  String _playbackMode = 'normal'; // 'normal' | 'reverse' | 'boomerang'
-  final TextEditingController _captionCtrl = TextEditingController();
-  String _captionPosition = 'bottom'; // 'top' | 'center' | 'bottom'
-  bool _watermarkEnabled = false;
 
   // Audio Studio
   double _origAudioVol = 1.0;
@@ -125,7 +106,7 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
 
   // Section expansion toggles
   bool _showTrimCuts = true;
-  bool _showCanvasFx = false;
+  bool _showSpeed = false;
   bool _showAudio = false;
   bool _showEngine = false;
   bool _showTuning = false;
@@ -165,7 +146,6 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
     _feather = widget.settings.defaultFeather;
     _antiMosaic = widget.settings.defaultAntiMosaic;
     _maskExpand = widget.settings.defaultMaskExpand;
-    _blurredPad = widget.settings.defaultBlurredPad;
     _autoDucking = widget.settings.defaultAudioDucking;
     _exportFormat = widget.settings.videoCodec == 'hevc' ? 'hevc' : 'mp4';
 
@@ -175,6 +155,14 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
       setState(() {
         if (ev['previewPath'] != null) {
           _livePreviewPath = ev['previewPath'].toString();
+        }
+        if (ev['sbsPaths'] is List) {
+          final list = (ev['sbsPaths'] as List).map((e) => e.toString()).toList();
+          if (list.isNotEmpty) {
+            _sbsPaths = list;
+            if (_sbsLoopIdx >= _sbsPaths.length) _sbsLoopIdx = 0;
+            _ensureSbsLoopTimer();
+          }
         }
         if (st == 'running') {
           _running = true;
@@ -195,6 +183,7 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
           _statusMsg = null;
         } else if (st == 'completed') {
           _running = false;
+          _stopSbsLoopTimer();
           _savedPartialFlag = false;
           _progress = 1.0;
           _frame = (ev['frame'] as num?)?.toInt() ?? _frame;
@@ -209,6 +198,7 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
           widget.onVaultUpdated();
         } else if (st == 'cancelled_saved') {
           _running = false;
+          _stopSbsLoopTimer();
           _savedPartialFlag = true;
           _frame = (ev['frame'] as num?)?.toInt() ?? _frame;
           _avgMs = (ev['avgMs'] as num?)?.toDouble() ?? _avgMs;
@@ -217,16 +207,33 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
           widget.onVaultUpdated();
         } else if (st == 'cancelled') {
           _running = false;
+          _stopSbsLoopTimer();
           _savedPartialFlag = false;
           _statusMsg = 'Video render cancelled';
         } else if (st == 'error') {
           _running = false;
+          _stopSbsLoopTimer();
           _statusMsg = ev['error']?.toString() ?? 'Video render error';
         }
       });
     });
 
     refresh();
+  }
+
+  void _ensureSbsLoopTimer() {
+    if (_sbsLoopTimer != null) return;
+    _sbsLoopTimer = Timer.periodic(const Duration(milliseconds: 95), (_) {
+      if (!mounted || !_running || !_livePreview || _sbsPaths.isEmpty) return;
+      setState(() {
+        _sbsLoopIdx = (_sbsLoopIdx + 1) % _sbsPaths.length;
+      });
+    });
+  }
+
+  void _stopSbsLoopTimer() {
+    _sbsLoopTimer?.cancel();
+    _sbsLoopTimer = null;
   }
 
   Future<void> refresh() async {
@@ -280,8 +287,8 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
 
   @override
   void dispose() {
+    _stopSbsLoopTimer();
     _sub?.cancel();
-    _captionCtrl.dispose();
     super.dispose();
   }
 
@@ -430,54 +437,15 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
     setState(() => _bgmUri = res['uri']?.toString());
   }
 
-  void _applyGradePreset(String id) {
-    _haptic();
-    setState(() {
-      _gradePreset = id;
-      for (int i = 0; i < 24; i++) {
-        _gradeParams[i] = 0.0;
-      }
-      switch (id) {
-        case 'cinema':
-          _gradeParams[1] = 0.18;
-          _gradeParams[3] = 0.14;
-          _gradeParams[7] = 0.22;
-          _gradeParams[18] = 0.35;
-          break;
-        case 'noir':
-          _gradeParams[1] = 0.30;
-          _gradeParams[2] = -0.95;
-          _gradeParams[18] = 0.45;
-          _gradeParams[19] = 0.28;
-          break;
-        case 'golden':
-          _gradeParams[0] = 0.06;
-          _gradeParams[3] = 0.35;
-          _gradeParams[13] = 0.25;
-          _gradeParams[18] = 0.22;
-          break;
-        case 'cyber':
-          _gradeParams[1] = 0.22;
-          _gradeParams[2] = 0.28;
-          _gradeParams[3] = -0.28;
-          _gradeParams[4] = 0.18;
-          break;
-        case 'vintage':
-          _gradeParams[1] = -0.10;
-          _gradeParams[2] = -0.22;
-          _gradeParams[18] = 0.30;
-          _gradeParams[19] = 0.32;
-          break;
-      }
-    });
-  }
-
   Future<void> _startSwap({bool snippet2s = false}) async {
     if (_running) return;
     _haptic();
+    _stopSbsLoopTimer();
     setState(() {
       _outputPath = null;
       _livePreviewPath = null;
+      _sbsPaths = const [];
+      _sbsLoopIdx = 0;
       _savedPartialFlag = false;
       _progress = 0.0;
       _frame = 0;
@@ -513,32 +481,16 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
       previewSnippet2s: snippet2s,
       speed: _speed,
       speedRampCurve: _speedRampCurve,
-      aspectRatio: _aspectRatio,
-      faceAutoZoom: _faceAutoZoom,
-      blurredPad: _blurredPad,
-      rotateDeg: _rotateDeg,
-      flipH: _flipH,
-      flipV: _flipV,
       cutSegmentsJson: cutJson,
       freezeAtMs: _freezeAtMs,
       freezeHoldMs: _freezeAtMs >= 0 ? _freezeHoldMs : 0,
       dualFaceMode: _dualFaceMode,
       morphCurve: _morphCurve,
-      splitScreenBeforeAfter: _splitScreenBeforeAfter,
       exportFormat: _exportFormat,
       maskExpand: _maskExpand,
       opticalFlowTracking: _opticalFlowTracking,
       temporalOccReuse: _temporalOccReuse,
       fast4TapShader: _fast4TapShader,
-      gradeParams: _gradeParams,
-      vhsRetro: _vhsRetro,
-      halation: _halation,
-      glitchFx: _glitchFx,
-      kenBurnsZoom: _kenBurnsZoom,
-      playbackMode: _playbackMode,
-      captionText: _captionCtrl.text.trim(),
-      captionPosition: _captionPosition,
-      watermarkEnabled: _watermarkEnabled,
       origAudioVol: _origAudioVol,
       bgmUri: _bgmUri,
       bgmVol: _bgmVol,
@@ -547,9 +499,6 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
       eqMid: _eqMid,
       eqTreble: _eqTreble,
       voiceFx: _voiceFx,
-      privacyBlurBystanders: _privacyBlurBystanders,
-      portraitBokeh: _portraitBokeh,
-      bokehStrength: _bokehStrength,
       identityReLock: _identityReLock,
     );
     if (!mounted) return;
@@ -594,11 +543,16 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
     final hasAnySource = hasVideoSrc || hasStudioSrc;
     final canRender = hasVideo && (_editorOnlyNoSwap || hasAnySource);
 
-    final previewFile = (_livePreview && _livePreviewPath != null && File(_livePreviewPath!).existsSync())
-        ? _livePreviewPath
-        : (_scrubThumbPath != null && File(_scrubThumbPath!).existsSync()
-            ? _scrubThumbPath
-            : (_thumbPath != null && File(_thumbPath!).existsSync() ? _thumbPath : null));
+    final activeSbsFile = (_running && _livePreview && _sbsPaths.isNotEmpty)
+        ? _sbsPaths[_sbsLoopIdx.clamp(0, _sbsPaths.length - 1)]
+        : null;
+    final previewFile = (activeSbsFile != null && File(activeSbsFile).existsSync())
+        ? activeSbsFile
+        : (_livePreview && _livePreviewPath != null && File(_livePreviewPath!).existsSync())
+            ? _livePreviewPath
+            : (_scrubThumbPath != null && File(_scrubThumbPath!).existsSync()
+                ? _scrubThumbPath
+                : (_thumbPath != null && File(_thumbPath!).existsSync() ? _thumbPath : null));
     final hasOutput = _outputPath != null && File(_outputPath!).existsSync();
 
     return Scaffold(
@@ -725,11 +679,43 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                                               : 'Preview Paused · $_frame/$_totalFrames')
                                           : (hasOutput
                                               ? (_savedPartialFlag ? 'Partial Output Saved' : 'Export Ready (${_exportFormat.toUpperCase()})')
-                                              : '${_vidFps.toStringAsFixed(0)} fps · ${_hasAudio ? 'Audio' : 'Silent'} · ${_aspectRatio == 'orig' ? 'Orig' : _aspectRatio}'),
+                                              : '${_vidFps.toStringAsFixed(0)} fps · ${_hasAudio ? 'Audio' : 'Silent'}'),
                                       style: const TextStyle(color: Colors.white, fontSize: 11.2, fontWeight: FontWeight.w700),
                                     ),
                                   ),
                                 ),
+                                if (_running && _livePreview && activeSbsFile != null) ...[
+                                  Positioned(
+                                    bottom: 8,
+                                    left: 10,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black.withValues(alpha: 0.65),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        'ORIGINAL',
+                                        style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
+                                      ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    bottom: 8,
+                                    right: 10,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: cs.primary.withValues(alpha: 0.88),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        'SWAPPED · LOOP ${_sbsLoopIdx + 1}/${_sbsPaths.length}',
+                                        style: TextStyle(color: cs.onPrimary, fontSize: 10, fontWeight: FontWeight.w800),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                                 if (!_running && (hasOutput || _videoUri != null))
                                   Positioned(
                                     top: 10,
@@ -1262,7 +1248,7 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
             const SizedBox(height: 10),
           ],
 
-          // 7. Canvas Aspect, Speed, Color Grade & Retro FX
+          // 7. Playback Speed & Ramp
           Card(
             child: Padding(
               padding: const EdgeInsets.all(13),
@@ -1270,74 +1256,23 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   InkWell(
-                    onTap: () => setState(() => _showCanvasFx = !_showCanvasFx),
+                    onTap: () => setState(() => _showSpeed = !_showSpeed),
                     child: Row(
                       children: [
-                        Icon(Icons.auto_awesome_mosaic_rounded, size: 17, color: cs.primary),
+                        Icon(Icons.speed_rounded, size: 17, color: cs.primary),
                         const SizedBox(width: 8),
-                        const Text('Canvas, Speed, Color Grade & Retro FX', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+                        const Text('Playback Speed & Ramp', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
                         const Spacer(),
-                        Icon(_showCanvasFx ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+                        Text('${_speed.toStringAsFixed(2)}×', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: cs.primary)),
+                        Icon(_showSpeed ? Icons.expand_less_rounded : Icons.expand_more_rounded),
                       ],
                     ),
                   ),
-                  if (_showCanvasFx) ...[
+                  if (_showSpeed) ...[
                     const SizedBox(height: 10),
-                    const Text('Aspect Ratio & Framing', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 6),
                     Wrap(
                       spacing: 6,
                       runSpacing: 6,
-                      children: [
-                        for (final ar in ['orig', '9:16', '16:9', '1:1', '4:5'])
-                          ChoiceChip(
-                            label: Text(ar == 'orig' ? 'Original' : ar, style: const TextStyle(fontSize: 11.5)),
-                            selected: _aspectRatio == ar,
-                            onSelected: _running ? null : (_) => setState(() => _aspectRatio = ar),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        FilterChip(
-                          label: const Text('Face Auto-Zoom'),
-                          selected: _faceAutoZoom,
-                          onSelected: _running ? null : (v) => setState(() => _faceAutoZoom = v),
-                        ),
-                        FilterChip(
-                          label: const Text('Blurred Pad'),
-                          selected: _blurredPad,
-                          onSelected: _running ? null : (v) => setState(() => _blurredPad = v),
-                        ),
-                        ActionChip(
-                          avatar: const Icon(Icons.rotate_right_rounded, size: 15),
-                          label: Text('Rotate $_rotateDeg°'),
-                          onPressed: _running ? null : () => setState(() => _rotateDeg = (_rotateDeg + 90) % 360),
-                        ),
-                        FilterChip(
-                          label: const Text('Flip H'),
-                          selected: _flipH,
-                          onSelected: _running ? null : (v) => setState(() => _flipH = v),
-                        ),
-                        FilterChip(
-                          label: const Text('Split Before/After'),
-                          selected: _splitScreenBeforeAfter,
-                          onSelected: _running ? null : (v) => setState(() => _splitScreenBeforeAfter = v),
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 18),
-                    Row(
-                      children: [
-                        const Expanded(child: Text('Playback Speed', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
-                        Text('${_speed.toStringAsFixed(2)}×', style: TextStyle(fontWeight: FontWeight.w700, color: cs.primary)),
-                      ],
-                    ),
-                    Wrap(
-                      spacing: 6,
                       children: [
                         for (final sp in [0.5, 1.0, 1.5, 2.0])
                           ChoiceChip(
@@ -1353,82 +1288,6 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    const Text('Playback Mode', style: TextStyle(fontSize: 12.2, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final pm in [('normal', 'Normal'), ('reverse', 'Reverse ◀'), ('boomerang', 'Boomerang ⇄')])
-                          ChoiceChip(
-                            label: Text(pm.$2, style: const TextStyle(fontSize: 11.2)),
-                            selected: _playbackMode == pm.$1,
-                            onSelected: _running ? null : (_) => setState(() => _playbackMode = pm.$1),
-                          ),
-                      ],
-                    ),
-                    const Divider(height: 18),
-                    const Text('Caption Overlay & Watermark', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _captionCtrl,
-                      enabled: !_running,
-                      maxLength: 60,
-                      decoration: InputDecoration(
-                        isDense: true,
-                        hintText: 'Add video text overlay (optional)...',
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        counterText: '',
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final cp in [('top', 'Top'), ('center', 'Center'), ('bottom', 'Bottom')])
-                          ChoiceChip(
-                            label: Text(cp.$2, style: const TextStyle(fontSize: 11.2)),
-                            selected: _captionPosition == cp.$1,
-                            onSelected: _running ? null : (_) => setState(() => _captionPosition = cp.$1),
-                          ),
-                        FilterChip(
-                          label: const Text('TurboSwap Watermark', style: TextStyle(fontSize: 11.2)),
-                          selected: _watermarkEnabled,
-                          onSelected: _running ? null : (v) => setState(() => _watermarkEnabled = v),
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 18),
-                    const Text('Color LUT & Film FX', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 6),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final p in [
-                            ('none', 'Neutral'),
-                            ('cinema', 'Cinema'),
-                            ('golden', 'Golden'),
-                            ('cyber', 'Cyber'),
-                            ('vintage', 'Kodak'),
-                            ('noir', 'Noir'),
-                          ])
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                label: Text(p.$2, style: const TextStyle(fontSize: 11.2)),
-                                selected: _gradePreset == p.$1,
-                                onSelected: _running ? null : (_) => _applyGradePreset(p.$1),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    _slider(cs, 'VHS Retro', _vhsRetro, (v) => setState(() => _vhsRetro = v)),
-                    _slider(cs, 'Film Halation Glow', _halation, (v) => setState(() => _halation = v)),
-                    _slider(cs, 'Glitch FX', _glitchFx, (v) => setState(() => _glitchFx = v)),
-                    _slider(cs, 'Ken Burns Zoom', _kenBurnsZoom, (v) => setState(() => _kenBurnsZoom = v)),
                   ],
                 ],
               ),
@@ -1534,11 +1393,25 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                           value: 'adaptive_neural',
                           label: Text(widget.coreModelsReady ? 'Adaptive Neural' : 'Neural (Needs Models)'),
                         ),
-                        const ButtonSegment(value: 'turbo_3d', label: Text('Turbo 3D (Fixed)')),
+                        const ButtonSegment(value: 'turbo_3d', label: Text('Turbo 3D (WIP)')),
                       ],
                       selected: {_mode},
                       onSelectionChanged: _running ? null : (s) => setState(() => _mode = s.first),
                     ),
+                    if (_mode == 'turbo_3d') ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: cs.tertiaryContainer.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          'Turbo 3D is Experimental / Work-in-Progress. For best facial realism & speed, use Adaptive Neural.',
+                          style: TextStyle(fontSize: 11.3, color: cs.onTertiaryContainer, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     if (_mode == 'adaptive_neural') ...[
                       Row(
@@ -1609,24 +1482,12 @@ class VideoSwapScreenState extends State<VideoSwapScreen> {
                           onSelected: _running ? null : (v) => setState(() => _keepPartialOnCancel = v),
                         ),
                         FilterChip(
-                          label: const Text('Blur Bystanders'),
-                          selected: _privacyBlurBystanders,
-                          onSelected: _running ? null : (v) => setState(() => _privacyBlurBystanders = v),
-                        ),
-                        FilterChip(
-                          label: const Text('Portrait Bokeh'),
-                          selected: _portraitBokeh,
-                          onSelected: _running ? null : (v) => setState(() => _portraitBokeh = v),
-                        ),
-                        FilterChip(
                           label: const Text('ArcFace Re-Lock'),
                           selected: _identityReLock,
                           onSelected: _running ? null : (v) => setState(() => _identityReLock = v),
                         ),
                       ],
                     ),
-                    if (_portraitBokeh)
-                      _slider(cs, 'Portrait Bokeh Strength', _bokehStrength, (v) => setState(() => _bokehStrength = v)),
                   ],
                   const Divider(height: 18),
                   InkWell(
