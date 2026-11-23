@@ -239,6 +239,7 @@ uniform vec4 uColorMeta;        // (valid, relightStr, skinMatchStr, stepUv)
 uniform vec4 uPlane;            // (plane0, plane1, plane2, deblockAmt)
 uniform vec4 uLabDeltas;        // (deltaA, deltaB, patchSize, invPatchSize)
 uniform vec4 uSharpAndContrast; // (sharpAmt, scaleL, srcMeanL, dstMeanL)
+uniform float uFastFilter;      // 0.0 = 16-tap Mitchell, 1.0 = 4-tap bilinear-accelerated Mitchell
 
 out vec4 fragColor;
 
@@ -331,6 +332,30 @@ vec4 sampleBicubicMitchell(sampler2D tex, vec2 uv, float pSize, float invSize) {
     return clamp(sum, vec4(0.0), vec4(1.0));
 }
 
+// Fast 4-tap hardware-bilinear Mitchell-style cubic filter (4x fewer texture fetches for video!)
+vec4 sampleBicubicFast4Tap(sampler2D tex, vec2 uv, float pSize, float invSize) {
+    vec2 tc = uv * pSize - 0.5;
+    vec2 tcFloor = floor(tc);
+    vec2 f = tc - tcFloor;
+    vec2 f2 = f * f;
+    vec2 f3 = f2 * f;
+    vec2 w0 = f2 - 0.5 * (f3 + f);
+    vec2 w1 = 1.5 * f3 - 2.5 * f2 + 1.0;
+    vec2 w3 = 0.5 * (f3 - f2);
+    vec2 w2 = 1.0 - w0 - w1 - w3;
+    vec2 s0 = w0 + w1;
+    vec2 s1 = w2 + w3;
+    vec2 f0 = w1 / max(s0, vec2(1e-5));
+    vec2 f1 = w3 / max(s1, vec2(1e-5));
+    vec2 t0 = clamp((tcFloor - 1.0 + f0 + 0.5) * invSize, vec2(0.001), vec2(0.999));
+    vec2 t1 = clamp((tcFloor + 1.0 + f1 + 0.5) * invSize, vec2(0.001), vec2(0.999));
+    vec4 c00 = texture(tex, vec2(t0.x, t0.y));
+    vec4 c10 = texture(tex, vec2(t1.x, t0.y));
+    vec4 c01 = texture(tex, vec2(t0.x, t1.y));
+    vec4 c11 = texture(tex, vec2(t1.x, t1.y));
+    return clamp((c00 * s0.x + c10 * s1.x) * s0.y + (c01 * s0.x + c11 * s1.x) * s1.y, vec4(0.0), vec4(1.0));
+}
+
 void main() {
     float pSize = max(uLabDeltas.z, 32.0);
     float invSize = uLabDeltas.w;
@@ -341,7 +366,9 @@ void main() {
         discard;
     }
 
-    vec4 p = sampleBicubicMitchell(uNeuralPatch, patchUv, pSize, invSize);
+    vec4 p = (uFastFilter > 0.5)
+        ? sampleBicubicFast4Tap(uNeuralPatch, patchUv, pSize, invSize)
+        : sampleBicubicMitchell(uNeuralPatch, patchUv, pSize, invSize);
     if (p.a <= 0.004) discard;
 
     vec3 outRgb = p.rgb;
@@ -548,6 +575,7 @@ struct GlRenderer::Impl {
 
     GLuint texSrc = 0, texSide = 0, texDst = 0, texNeuralPatch = 0;
     uint64_t uploadedSrcVer = 0;
+    uint64_t uploadedPatchVer = 0;
 
     GLuint texRoiOrig = 0, fboRoiOrig = 0;
     GLuint texBlurTmp = 0, fboBlurTmp = 0;
@@ -883,7 +911,7 @@ bool GlRenderer::renderSwapGPU(
         float inpaintW = (tri.zone == FaceZone::LeftBrow || tri.zone == FaceZone::RightBrow ||
                           tri.zone == FaceZone::NoseTip || tri.zone == FaceZone::Lips)
             ? 1.0f
-            : ((tri.zone == FaceZone::LeftEye || tri.zone == FaceZone::RightEye) ? 0.55f : 0.0f);
+            : ((tri.zone == FaceZone::LeftEye || tri.zone == FaceZone::RightEye) ? 0.15f : 0.0f);
 
         uint16_t ids[3] = {tri.v0, tri.v1, tri.v2};
         for (int k = 0; k < 3; ++k) {
@@ -1041,16 +1069,19 @@ bool GlRenderer::renderNeuralBlendGPU(
 
     if (!eglMakeCurrent(impl_->display, impl_->surface, impl_->surface, impl_->context)) return false;
 
-    // Upload Target & 256x256 Neural Patch RGBA8
+    // Upload Target & cached Neural Patch RGBA8 (skip patch upload if patchVersion unchanged!)
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, impl_->texDst);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, dstImg.stride / 4);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, H, 0, GL_RGBA, GL_UNSIGNED_BYTE, dstImg.data);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
 
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, impl_->texNeuralPatch);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ps, ps, 0, GL_RGBA, GL_UNSIGNED_BYTE, ctx.patchRgba.data());
+    if (ctx.patchVersion == 0 || impl_->uploadedPatchVer != ctx.patchVersion) {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, impl_->texNeuralPatch);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, ps, ps, 0, GL_RGBA, GL_UNSIGNED_BYTE, ctx.patchRgba.data());
+        impl_->uploadedPatchVer = ctx.patchVersion;
+    }
 
     int lvlW[Impl::kLevels], lvlH[Impl::kLevels];
     lvlW[0] = rW; lvlH[0] = rH;
@@ -1131,6 +1162,7 @@ bool GlRenderer::renderNeuralBlendGPU(
                 ctx.colorModel.deltaA, ctx.colorModel.deltaB, static_cast<float>(ps), invPs);
     glUniform4f(glGetUniformLocation(impl_->progNeuralWarp, "uSharpAndContrast"),
                 sharpAmt, ctx.colorModel.scaleL, ctx.colorModel.srcSkin.meanL, ctx.colorModel.dstSkin.meanL);
+    glUniform1f(glGetUniformLocation(impl_->progNeuralWarp, "uFastFilter"), tuning.fastMode ? 1.0f : 0.0f);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 
     // 3. 5-Level Gaussian Downsample Pyramid

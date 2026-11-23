@@ -381,11 +381,13 @@ bool RelightAndBlend::prepareNeuralBlend(
     int patchSize,
     const float fwdMat[6],
     const float invMat[6],
-    NeuralBlendContext& outCtx) {
+    NeuralBlendContext& outCtx,
+    float maskExpand) {
 
     if (!dstImg.valid() || !patchRgbNchw || !patchMask || patchSize < 32) return false;
 
     outCtx.patchSize = patchSize;
+    outCtx.patchVersion++;
     for (int i = 0; i < 6; ++i) outCtx.fwdMat[i] = fwdMat[i];
 
     // Project 4 patch corners to Target image coordinates to find tight 32-aligned ROI
@@ -425,6 +427,9 @@ bool RelightAndBlend::prepareNeuralBlend(
     const float border = ps * (0.06f + 0.12f * fNorm);
     const float clampedOcc = clampf(occStrength, 0.0f, 1.0f);
     const float halfPs = 0.5f * ps;
+    const float mExp = clampf(maskExpand, -0.25f, 0.25f);
+    const float rLo = clampf(0.74f + mExp * 0.26f, 0.45f, 0.96f);
+    const float rHi = clampf(1.02f + mExp * 0.26f, rLo + 0.12f, 1.25f);
 
     for (int y = 0; y < patchSize; ++y) {
         float wy = smoothstep(0.0f, border, static_cast<float>(y)) *
@@ -436,7 +441,7 @@ bool RelightAndBlend::prepareNeuralBlend(
                        smoothstep(0.0f, border, ps - 1.0f - static_cast<float>(x));
             float dx = (x - halfPs) / (halfPs * 0.90f);
             float r2 = dx * dx + dy * dy;
-            float ellip = 1.0f - smoothstep(0.74f, 1.02f, r2);
+            float ellip = 1.0f - smoothstep(rLo, rHi, r2);
             int xm1 = std::max(0, x - 1), xp1 = std::min(patchSize - 1, x + 1);
             float mSum =
                 patchMask[ym1 * patchSize + xm1] * 1.f + patchMask[ym1 * patchSize + x] * 2.f + patchMask[ym1 * patchSize + xp1] * 1.f +
@@ -976,7 +981,7 @@ void RelightAndBlend::renderSwapCPU(
                     tri.zone == FaceZone::NoseTip || tri.zone == FaceZone::Lips) {
                     inpaintMask[static_cast<size_t>(py) * rW + px] = finalMask;
                 } else if (tri.zone == FaceZone::LeftEye || tri.zone == FaceZone::RightEye) {
-                    inpaintMask[static_cast<size_t>(py) * rW + px] = finalMask * 0.55f;
+                    inpaintMask[static_cast<size_t>(py) * rW + px] = finalMask * 0.15f;
                 }
             }
         }
@@ -1056,6 +1061,569 @@ void RelightAndBlend::renderSwapCPU(
             outRow[x * 4 + 1] = clampU8(recon[idx + 1]);
             outRow[x * 4 + 2] = clampU8(recon[idx + 2]);
             outRow[x * 4 + 3] = 255;
+        }
+    }
+}
+
+bool RelightAndBlend::updateCachedNeuralBlend(
+    const ImageView& dstImg,
+    const float fwdMat[6],
+    const float invMat[6],
+    float colorEmaAlpha,
+    NeuralBlendContext& ioCtx) {
+
+    if (!dstImg.valid() || ioCtx.patchSize < 32 || ioCtx.patchRgba.empty()) return false;
+    const int ps = ioCtx.patchSize;
+    for (int i = 0; i < 6; ++i) ioCtx.fwdMat[i] = fwdMat[i];
+
+    float minX = static_cast<float>(dstImg.width), minY = static_cast<float>(dstImg.height);
+    float maxX = 0.0f, maxY = 0.0f;
+    const float corners[4][2] = {
+        {0.f, 0.f}, {static_cast<float>(ps), 0.f},
+        {0.f, static_cast<float>(ps)}, {static_cast<float>(ps), static_cast<float>(ps)}
+    };
+    for (int c = 0; c < 4; ++c) {
+        float tx = invMat[0] * corners[c][0] + invMat[1] * corners[c][1] + invMat[2];
+        float ty = invMat[3] * corners[c][0] + invMat[4] * corners[c][1] + invMat[5];
+        minX = std::min(minX, tx); maxX = std::max(maxX, tx);
+        minY = std::min(minY, ty); maxY = std::max(maxY, ty);
+    }
+
+    int pad = std::max(16, static_cast<int>((maxX - minX) * 0.14f));
+    int rx0 = std::max(0, static_cast<int>(std::floor(minX)) - pad);
+    int ry0 = std::max(0, static_cast<int>(std::floor(minY)) - pad);
+    int rx1 = std::min(dstImg.width,  static_cast<int>(std::ceil(maxX)) + pad);
+    int ry1 = std::min(dstImg.height, static_cast<int>(std::ceil(maxY)) + pad);
+    if (rx1 - rx0 < 16 || ry1 - ry0 < 16) return false;
+
+    int rawW = rx1 - rx0, rawH = ry1 - ry0;
+    int rW = std::min(dstImg.width  - rx0, ((rawW + 31) / 32) * 32);
+    int rH = std::min(dstImg.height - ry0, ((rawH + 31) / 32) * 32);
+    if (rW < 32) { rx0 = std::max(0, std::min(rx0, dstImg.width - 32)); rW = std::min(32, dstImg.width - rx0); }
+    if (rH < 32) { ry0 = std::max(0, std::min(ry0, dstImg.height - 32)); rH = std::min(32, dstImg.height - ry0); }
+    ioCtx.roiX = rx0; ioCtx.roiY = ry0; ioCtx.roiW = rW; ioCtx.roiH = rH;
+
+    double sSumL = 0, sSumL2 = 0, sSumA = 0, sSumB = 0;
+    double dSumL = 0, dSumL2 = 0, dSumA = 0, dSumB = 0;
+    float ATA[9] = {0.f}, ATb[3] = {0.f};
+    double wTotal = 0.0;
+    int colorSamples = 0;
+    const float invHalfW = 2.0f / std::max(1, rW);
+    const float invHalfH = 2.0f / std::max(1, rH);
+
+    // Sparse 8x8 sampling over cached patchRgba (<0.4 ms)
+    for (int y = 0; y < ps; y += 8) {
+        for (int x = 0; x < ps; x += 8) {
+            size_t idx = (static_cast<size_t>(y) * ps + x) * 4u;
+            uint8_t a = ioCtx.patchRgba[idx + 3];
+            if (a < 140) continue;
+            float tx = invMat[0] * x + invMat[1] * y + invMat[2];
+            float ty = invMat[3] * x + invMat[4] * y + invMat[5];
+            if (tx < 1.f || tx >= dstImg.width - 1.f || ty < 1.f || ty >= dstImg.height - 1.f) continue;
+
+            float dRgba[4];
+            sampleBilinearRGBA(dstImg, tx, ty, dRgba);
+            uint8_t sr = ioCtx.patchRgba[idx + 0], sg = ioCtx.patchRgba[idx + 1], sb = ioCtx.patchRgba[idx + 2];
+            float dSkin = HybridAligner::skinProbability(clampU8(dRgba[0]), clampU8(dRgba[1]), clampU8(dRgba[2]));
+            float sSkin = HybridAligner::skinProbability(sr, sg, sb);
+            if (dSkin > 0.35f && sSkin > 0.35f) {
+                float sL, sa, sbf, dL, da, dbf;
+                rgbToLab(sr, sg, sb, sL, sa, sbf);
+                rgbToLab(dRgba[0], dRgba[1], dRgba[2], dL, da, dbf);
+                float w = (a / 255.0f) * dSkin * sSkin;
+                sSumL += sL * w; sSumL2 += sL * sL * w; sSumA += sa * w; sSumB += sbf * w;
+                dSumL += dL * w; dSumL2 += dL * dL * w; dSumA += da * w; dSumB += dbf * w;
+                wTotal += w;
+                float nx = (tx - rx0) * invHalfW - 1.0f;
+                float ny = (ty - ry0) * invHalfH - 1.0f;
+                float diffL = dL - sL;
+                float row[3] = {1.0f, nx, ny};
+                for (int r = 0; r < 3; ++r) {
+                    ATb[r] += w * row[r] * diffL;
+                    for (int c = 0; c < 3; ++c) ATA[r * 3 + c] += w * row[r] * row[c];
+                }
+                ++colorSamples;
+            }
+        }
+    }
+
+    ColorTransferModel fresh = {};
+    if (colorSamples >= 16 && wTotal > 1e-4) {
+        fresh.valid = true;
+        fresh.srcSkin.valid = fresh.dstSkin.valid = true;
+        fresh.srcSkin.meanL = static_cast<float>(sSumL / wTotal);
+        fresh.srcSkin.meanA = static_cast<float>(sSumA / wTotal);
+        fresh.srcSkin.meanB = static_cast<float>(sSumB / wTotal);
+        fresh.dstSkin.meanL = static_cast<float>(dSumL / wTotal);
+        fresh.dstSkin.meanA = static_cast<float>(dSumA / wTotal);
+        fresh.dstSkin.meanB = static_cast<float>(dSumB / wTotal);
+        float varS = static_cast<float>(sSumL2 / wTotal) - fresh.srcSkin.meanL * fresh.srcSkin.meanL;
+        float varD = static_cast<float>(dSumL2 / wTotal) - fresh.dstSkin.meanL * fresh.dstSkin.meanL;
+        fresh.srcSkin.stdL = std::sqrt(std::max(1.0f, varS));
+        fresh.dstSkin.stdL = std::sqrt(std::max(1.0f, varD));
+        fresh.scaleL = clampf(fresh.dstSkin.stdL / std::max(3.5f, fresh.srcSkin.stdL), 0.72f, 1.38f);
+        float dLMean = fresh.dstSkin.meanL - fresh.srcSkin.meanL;
+        fresh.deltaA = clampf(fresh.dstSkin.meanA - fresh.srcSkin.meanA, -18.0f, 18.0f);
+        fresh.deltaB = clampf(fresh.dstSkin.meanB - fresh.srcSkin.meanB, -20.0f, 20.0f);
+        ATA[0] += 2.0f; ATA[4] += 18.0f; ATA[8] += 18.0f;
+        if (!solveLinearSystem(3, ATA, ATb, fresh.lumaPlane)) {
+            fresh.lumaPlane[0] = dLMean; fresh.lumaPlane[1] = 0.0f; fresh.lumaPlane[2] = 0.0f;
+        }
+        fresh.lumaPlane[0] = clampf(fresh.lumaPlane[0], -28.0f, 28.0f);
+        fresh.lumaPlane[1] = clampf(fresh.lumaPlane[1], -16.0f, 16.0f);
+        fresh.lumaPlane[2] = clampf(fresh.lumaPlane[2], -16.0f, 16.0f);
+
+        if (ioCtx.colorModel.valid && colorEmaAlpha > 0.01f && colorEmaAlpha < 0.99f) {
+            float t = colorEmaAlpha;
+            auto lerp = [t](float a, float b) { return a + (b - a) * t; };
+            ioCtx.colorModel.scaleL = lerp(ioCtx.colorModel.scaleL, fresh.scaleL);
+            ioCtx.colorModel.deltaA = lerp(ioCtx.colorModel.deltaA, fresh.deltaA);
+            ioCtx.colorModel.deltaB = lerp(ioCtx.colorModel.deltaB, fresh.deltaB);
+            ioCtx.colorModel.srcSkin.meanL = lerp(ioCtx.colorModel.srcSkin.meanL, fresh.srcSkin.meanL);
+            ioCtx.colorModel.dstSkin.meanL = lerp(ioCtx.colorModel.dstSkin.meanL, fresh.dstSkin.meanL);
+            for (int i = 0; i < 3; ++i)
+                ioCtx.colorModel.lumaPlane[i] = lerp(ioCtx.colorModel.lumaPlane[i], fresh.lumaPlane[i]);
+        } else {
+            ioCtx.colorModel = fresh;
+        }
+    }
+    return true;
+}
+
+bool RelightAndBlend::trackKps5OpticalFlow(
+    const ImageView& prevImg,
+    const ImageView& currImg,
+    const float prevKps5[10],
+    float outCurrKps5[10],
+    float& outConfidence) {
+
+    if (!prevImg.valid() || !currImg.valid() ||
+        prevImg.width != currImg.width || prevImg.height != currImg.height) {
+        for (int i = 0; i < 10; ++i) outCurrKps5[i] = prevKps5[i];
+        outConfidence = 0.0f;
+        return false;
+    }
+
+    const int W = prevImg.width, H = prevImg.height;
+    auto lumaAt = [&](const ImageView& img, float fx, float fy) -> float {
+        int x0 = std::max(0, std::min(W - 2, static_cast<int>(fx)));
+        int y0 = std::max(0, std::min(H - 2, static_cast<int>(fy)));
+        float wx = clampf(fx - x0, 0.f, 1.f), wy = clampf(fy - y0, 0.f, 1.f);
+        auto pL = [&](int x, int y) -> float {
+            const uint8_t* p = img.data + (static_cast<size_t>(y) * img.stride + x * 4);
+            return p[0] * 0.299f + p[1] * 0.587f + p[2] * 0.114f;
+        };
+        float l00 = pL(x0, y0), l10 = pL(x0 + 1, y0), l01 = pL(x0, y0 + 1), l11 = pL(x0 + 1, y0 + 1);
+        return (l00 * (1.f - wx) + l10 * wx) * (1.f - wy) + (l01 * (1.f - wx) + l11 * wx) * wy;
+    };
+
+    // Estimate global coarse center shift first, then refine each of 5 keypoints via Lucas-Kanade 7x7
+    const float scales[2] = {2.0f, 1.0f};
+    int validPts = 0;
+    float totalErr = 0.0f;
+    const float maxDisp = std::max(14.0f, std::min(W, H) * 0.08f);
+
+    for (int k = 0; k < 5; ++k) {
+        float px = prevKps5[k * 2 + 0];
+        float py = prevKps5[k * 2 + 1];
+        float dx = 0.0f, dy = 0.0f;
+        bool ok = true;
+
+        for (int lv = 0; lv < 2; ++lv) {
+            float st = scales[lv];
+            for (int iter = 0; iter < 3; ++iter) {
+                float sIx2 = 0, sIy2 = 0, sIxy = 0, sIxt = 0, sIyt = 0;
+                for (int wy = -3; wy <= 3; ++wy) {
+                    for (int wx = -3; wx <= 3; ++wx) {
+                        float sx = px + wx * st;
+                        float sy = py + wy * st;
+                        if (sx < 2.f || sx >= W - 2.f || sy < 2.f || sy >= H - 2.f) continue;
+                        float ix = 0.5f * (lumaAt(prevImg, sx + 1.f, sy) - lumaAt(prevImg, sx - 1.f, sy));
+                        float iy = 0.5f * (lumaAt(prevImg, sx, sy + 1.f) - lumaAt(prevImg, sx, sy - 1.f));
+                        float cx = sx + dx, cy = sy + dy;
+                        if (cx < 1.f || cx >= W - 1.f || cy < 1.f || cy >= H - 1.f) continue;
+                        float it = lumaAt(currImg, cx, cy) - lumaAt(prevImg, sx, sy);
+                        sIx2 += ix * ix; sIy2 += iy * iy; sIxy += ix * iy;
+                        sIxt += ix * it; sIyt += iy * it;
+                    }
+                }
+                float det = sIx2 * sIy2 - sIxy * sIxy;
+                if (det < 25.0f) { ok = false; break; }
+                float stepX = -(sIy2 * sIxt - sIxy * sIyt) / det;
+                float stepY = -(sIx2 * sIyt - sIxy * sIxt) / det;
+                dx = clampf(dx + clampf(stepX, -6.0f, 6.0f), -maxDisp, maxDisp);
+                dy = clampf(dy + clampf(stepY, -6.0f, 6.0f), -maxDisp, maxDisp);
+                if (stepX * stepX + stepY * stepY < 0.02f) break;
+            }
+        }
+        // Residual photometric MAD check
+        float err = 0.0f; int cnt = 0;
+        for (int wy = -2; wy <= 2; ++wy) {
+            for (int wx = -2; wx <= 2; ++wx) {
+                float sx = px + wx, sy = py + wy, cx = sx + dx, cy = sy + dy;
+                if (sx >= 1 && sx < W - 1 && sy >= 1 && sy < H - 1 && cx >= 1 && cx < W - 1 && cy >= 1 && cy < H - 1) {
+                    err += std::fabs(lumaAt(currImg, cx, cy) - lumaAt(prevImg, sx, sy));
+                    ++cnt;
+                }
+            }
+        }
+        float mad = (cnt > 0) ? (err / cnt) : 99.0f;
+        if (ok && mad < 22.0f) {
+            outCurrKps5[k * 2 + 0] = clampf(px + dx, 0.f, static_cast<float>(W - 1));
+            outCurrKps5[k * 2 + 1] = clampf(py + dy, 0.f, static_cast<float>(H - 1));
+            ++validPts;
+            totalErr += mad;
+        } else {
+            outCurrKps5[k * 2 + 0] = px;
+            outCurrKps5[k * 2 + 1] = py;
+        }
+    }
+    if (validPts < 3) {
+        outConfidence = 0.0f;
+        return false;
+    }
+    float meanMad = totalErr / validPts;
+    outConfidence = clampf((validPts / 5.0f) * (1.0f - meanMad / 24.0f), 0.0f, 1.0f);
+    return outConfidence > 0.25f;
+}
+
+void RelightAndBlend::computeFrameMetrics(
+    const ImageView& img,
+    float inOutHist16[16],
+    float& outBlurScore,
+    float& outSceneDelta,
+    float& outMeanLuma) {
+
+    outSceneDelta = 0.0f; outBlurScore = 0.0f; outMeanLuma = 0.0f;
+    if (!img.valid() || !inOutHist16) return;
+
+    float newHist[16] = {0.0f};
+    const int W = img.width, H = img.height;
+    const int stepX = std::max(4, W / 48), stepY = std::max(4, H / 48);
+    int samples = 0;
+    double sumL = 0.0, sumLap2 = 0.0;
+    auto luma = [&](int x, int y) -> float {
+        const uint8_t* p = img.data + (static_cast<size_t>(y) * img.stride + x * 4);
+        return p[0] * 0.299f + p[1] * 0.587f + p[2] * 0.114f;
+    };
+
+    for (int y = stepY; y < H - stepY; y += stepY) {
+        for (int x = stepX; x < W - stepX; x += stepX) {
+            float c = luma(x, y);
+            int bin = std::max(0, std::min(15, static_cast<int>(c * 15.99f / 255.0f)));
+            newHist[bin] += 1.0f;
+            sumL += c;
+            float lap = -4.f * c + luma(x - 1, y) + luma(x + 1, y) + luma(x, y - 1) + luma(x, y + 1);
+            sumLap2 += lap * lap;
+            ++samples;
+        }
+    }
+    if (samples > 0) {
+        float invS = 1.0f / samples;
+        outMeanLuma = static_cast<float>(sumL * invS / 255.0);
+        outBlurScore = clampf(static_cast<float>(std::sqrt(sumLap2 * invS) / 28.0), 0.0f, 1.0f);
+        float prevSum = 0.0f;
+        for (int i = 0; i < 16; ++i) prevSum += inOutHist16[i];
+        for (int i = 0; i < 16; ++i) {
+            newHist[i] *= invS;
+            if (prevSum > 0.5f) outSceneDelta += std::fabs(newHist[i] - inOutHist16[i]);
+            inOutHist16[i] = newHist[i];
+        }
+        outSceneDelta *= 0.5f;
+    }
+}
+
+void RelightAndBlend::applyProGradeAndFx(
+    ImageView& img,
+    const ProGradeParams& fx,
+    const float* optionalKps5,
+    const float* optionalMatte256,
+    const float* /*optionalFwdMat6*/) {
+
+    if (!img.valid()) return;
+    uint8_t* rgba = img.data;
+    const int w = img.width, h = img.height, strideBytes = img.stride;
+    (void)optionalMatte256;
+
+    const bool hasTone = (std::fabs(fx.brightness) > 0.005f || std::fabs(fx.exposure) > 0.005f ||
+                          std::fabs(fx.contrast) > 0.005f || std::fabs(fx.saturation) > 0.005f ||
+                          std::fabs(fx.warmth) > 0.005f || std::fabs(fx.tint) > 0.005f ||
+                          std::fabs(fx.highlights) > 0.005f || std::fabs(fx.shadows) > 0.005f ||
+                          std::fabs(fx.clarity) > 0.005f || std::fabs(fx.dehaze) > 0.005f ||
+                          fx.lutId != 0 || fx.vignette > 0.005f || fx.grain > 0.005f);
+    const bool hasFaceFx = (optionalKps5 != nullptr) &&
+                           (fx.bokehBlur > 0.01f || fx.bwBackground > 0.01f || fx.deShine > 0.01f ||
+                            fx.underEyeBright > 0.01f || fx.teethBright > 0.01f ||
+                            fx.eyeClarity > 0.01f || fx.lipTint > 0.01f || fx.neckBridge > 0.01f);
+    if (!hasTone && !hasFaceFx) return;
+
+    float fcx = 0.5f, fcy = 0.5f, fr = 0.25f;
+    if (optionalKps5) {
+        fcx = ((optionalKps5[0] + optionalKps5[2] + optionalKps5[4]) / 3.0f) / std::max(1, w);
+        fcy = ((optionalKps5[1] + optionalKps5[3] + optionalKps5[7] + optionalKps5[9]) / 4.0f) / std::max(1, h);
+        float eyeSpan = std::hypot(optionalKps5[2] - optionalKps5[0], optionalKps5[3] - optionalKps5[1]) / std::max(1, w);
+        fr = clampf(eyeSpan * 1.45f, 0.08f, 0.55f);
+    }
+
+    const float expMul = std::pow(2.0f, clampf(fx.exposure + fx.brightness * 0.65f, -2.0f, 2.0f));
+    const float conMul = 1.0f + clampf(fx.contrast, -0.7f, 0.9f);
+    const float satMul = 1.0f + clampf(fx.saturation, -1.0f, 1.0f);
+    const float fr2 = std::max(0.006f, fr * fr);
+
+    std::vector<uint8_t> blurBg;
+    int bw = 0, bh = 0;
+    if (hasFaceFx && fx.bokehBlur > 0.02f) {
+        bw = std::max(16, w / 6);
+        bh = std::max(16, h / 6);
+        blurBg.resize(static_cast<size_t>(bw) * bh * 3);
+        for (int by = 0; by < bh; ++by) {
+            int sy = std::min(h - 1, (by * h) / bh);
+            const uint8_t* srcRow = rgba + static_cast<size_t>(sy) * strideBytes;
+            for (int bx = 0; bx < bw; ++bx) {
+                int sx = std::min(w - 1, (bx * w) / bw);
+                blurBg[(static_cast<size_t>(by) * bw + bx) * 3 + 0] = srcRow[sx * 4 + 0];
+                blurBg[(static_cast<size_t>(by) * bw + bx) * 3 + 1] = srcRow[sx * 4 + 1];
+                blurBg[(static_cast<size_t>(by) * bw + bx) * 3 + 2] = srcRow[sx * 4 + 2];
+            }
+        }
+        std::vector<uint8_t> tmp(blurBg.size());
+        for (int pass = 0; pass < 2; ++pass) {
+            for (int by = 0; by < bh; ++by) {
+                for (int bx = 0; bx < bw; ++bx) {
+                    int rSum = 0, gSum = 0, bSum = 0, cnt = 0;
+                    for (int dy = -2; dy <= 2; ++dy) {
+                        int yy = std::max(0, std::min(bh - 1, by + dy));
+                        for (int dx = -2; dx <= 2; ++dx) {
+                            int xx = std::max(0, std::min(bw - 1, bx + dx));
+                            size_t bi = (static_cast<size_t>(yy) * bw + xx) * 3;
+                            rSum += blurBg[bi]; gSum += blurBg[bi + 1]; bSum += blurBg[bi + 2];
+                            ++cnt;
+                        }
+                    }
+                    size_t oi = (static_cast<size_t>(by) * bw + bx) * 3;
+                    tmp[oi] = rSum / cnt; tmp[oi + 1] = gSum / cnt; tmp[oi + 2] = bSum / cnt;
+                }
+            }
+            blurBg.swap(tmp);
+        }
+    }
+
+    const float invW = 1.0f / std::max(1, w - 1);
+    const float invH = 1.0f / std::max(1, h - 1);
+
+    for (int y = 0; y < h; ++y) {
+        uint8_t* row = rgba + static_cast<size_t>(y) * strideBytes;
+        float ny = y * invH;
+        for (int x = 0; x < w; ++x) {
+            float nx = x * invW;
+            float r = row[x * 4 + 0] / 255.0f;
+            float g = row[x * 4 + 1] / 255.0f;
+            float b = row[x * 4 + 2] / 255.0f;
+
+            if (hasFaceFx) {
+                float dx = (nx - fcx);
+                float dy = (ny - fcy) * 0.78f;
+                float dist2 = (dx * dx + dy * dy) / fr2;
+                float bgMask = smoothstep(1.05f, 2.35f, dist2);
+                if (fx.bokehBlur > 0.02f && !blurBg.empty() && bgMask > 0.01f) {
+                    float fxB = nx * (bw - 1), fyB = ny * (bh - 1);
+                    int x0 = std::min(bw - 2, static_cast<int>(fxB)), y0 = std::min(bh - 2, static_cast<int>(fyB));
+                    float wx = fxB - x0, wy = fyB - y0;
+                    auto samp = [&](int c) {
+                        float v00 = blurBg[(y0 * bw + x0) * 3 + c];
+                        float v10 = blurBg[(y0 * bw + x0 + 1) * 3 + c];
+                        float v01 = blurBg[((y0 + 1) * bw + x0) * 3 + c];
+                        float v11 = blurBg[((y0 + 1) * bw + x0 + 1) * 3 + c];
+                        return ((v00 * (1 - wx) + v10 * wx) * (1 - wy) + (v01 * (1 - wx) + v11 * wx) * wy) / 255.0f;
+                    };
+                    float k = bgMask * clampf(fx.bokehBlur, 0.f, 1.f);
+                    r = r * (1.f - k) + samp(0) * k;
+                    g = g * (1.f - k) + samp(1) * k;
+                    b = b * (1.f - k) + samp(2) * k;
+                }
+                if (fx.bwBackground > 0.01f && bgMask > 0.01f) {
+                    float lum = 0.299f * r + 0.587f * g + 0.114f * b;
+                    float k = bgMask * clampf(fx.bwBackground, 0.f, 1.f);
+                    r = r * (1.f - k) + lum * k;
+                    g = g * (1.f - k) + lum * k;
+                    b = b * (1.f - k) + lum * k;
+                }
+                if (dist2 < 1.15f) {
+                    float faceIn = 1.0f - smoothstep(0.65f, 1.15f, dist2);
+                    float lum = 0.299f * r + 0.587f * g + 0.114f * b;
+                    if (fx.deShine > 0.01f && lum > 0.72f) {
+                        float spec = smoothstep(0.72f, 0.96f, lum) * fx.deShine * faceIn;
+                        r -= (r - lum * 0.88f) * spec * 0.45f;
+                        g -= (g - lum * 0.86f) * spec * 0.45f;
+                        b -= (b - lum * 0.84f) * spec * 0.45f;
+                    }
+                    if (fx.lipTint > 0.01f && ny > fcy + fr * 0.16f && ny < fcy + fr * 0.52f && std::fabs(dx) < fr * 0.35f) {
+                        if (r > g * 1.12f && r > b * 1.15f) {
+                            float lw = fx.lipTint * 0.22f;
+                            r = clampf(r + lw * 0.18f, 0.f, 1.f);
+                            g = clampf(g - lw * 0.06f, 0.f, 1.f);
+                            b = clampf(b - lw * 0.03f, 0.f, 1.f);
+                        }
+                    }
+                    if (fx.underEyeBright > 0.01f && ny > fcy - fr * 0.12f && ny < fcy + fr * 0.14f) {
+                        float lift = fx.underEyeBright * 0.08f * faceIn;
+                        r += lift; g += lift; b += lift;
+                    }
+                    if (fx.teethBright > 0.01f && ny > fcy + fr * 0.18f && ny < fcy + fr * 0.44f) {
+                        if (r > 0.55f && g > 0.52f && b > 0.46f && (r - b) < 0.22f) {
+                            float wLift = fx.teethBright * 0.14f;
+                            float avg = (r + g + b) * 0.3333f + wLift * 0.4f;
+                            r = r * (1.f - wLift) + avg * wLift;
+                            g = g * (1.f - wLift) + avg * wLift;
+                            b = b * (1.f - wLift) + (avg + 0.03f) * wLift;
+                        }
+                    }
+                }
+            }
+
+            if (hasTone) {
+                r *= expMul; g *= expMul; b *= expMul;
+                r += fx.warmth * 0.10f + fx.tint * 0.04f;
+                g -= fx.tint * 0.06f;
+                b -= fx.warmth * 0.10f - fx.tint * 0.04f;
+
+                float lum = 0.299f * r + 0.587f * g + 0.114f * b;
+                float hiW = smoothstep(0.55f, 1.0f, lum);
+                float shW = 1.0f - smoothstep(0.0f, 0.45f, lum);
+                float deltaL = fx.highlights * hiW * 0.28f + fx.shadows * shW * 0.28f;
+                r += deltaL; g += deltaL; b += deltaL;
+
+                float deh = fx.dehaze * 0.18f + fx.clarity * 0.12f;
+                r = (r - 0.5f) * (conMul + deh) + 0.5f - deh * 0.12f;
+                g = (g - 0.5f) * (conMul + deh) + 0.5f - deh * 0.12f;
+                b = (b - 0.5f) * (conMul + deh) + 0.5f - deh * 0.12f;
+
+                float lum2 = 0.299f * r + 0.587f * g + 0.114f * b;
+                r = lum2 + (r - lum2) * satMul;
+                g = lum2 + (g - lum2) * satMul;
+                b = lum2 + (b - lum2) * satMul;
+
+                if (fx.lutId != 0 && fx.lutStrength > 0.01f) {
+                    float lr = r, lg = g, lb = b;
+                    switch (fx.lutId) {
+                        case 1: lr = r * 1.06f + 0.02f; lg = g * 1.01f; lb = b * 0.90f + 0.04f * (1.f - lum2); break;
+                        case 2: lr = (r - 0.5f) * 1.15f + 0.52f; lg = (g - 0.5f) * 1.10f + 0.50f; lb = (b - 0.5f) * 1.05f + 0.47f; break;
+                        case 3: { float g9 = 0.299f * r + 0.587f * g + 0.114f * b; lr = lg = lb = (g9 - 0.5f) * 1.30f + 0.5f; break; }
+                        case 4: lr = r * 0.94f + 0.05f; lg = g * 0.98f + 0.04f; lb = b * 1.06f + 0.04f; break;
+                        case 5: lr = r * 1.12f; lg = g * 1.03f; lb = b * 0.85f; break;
+                        case 6: lr = r * 0.88f + 0.03f; lg = g * 0.96f + 0.02f; lb = b * 1.18f + 0.04f; break;
+                        case 7: lr = (r - 0.5f) * 1.22f + 0.52f; lg = (g - 0.5f) * 1.16f + 0.50f; lb = (b - 0.5f) * 1.12f + 0.48f; break;
+                        case 8: lr = r * 0.95f + 0.03f; lg = g * 0.99f + 0.03f; lb = b * 0.92f + 0.04f; break;
+                        case 9: lr = (r - 0.5f) * 1.28f + 0.5f; lg = (g - 0.5f) * 1.24f + 0.5f; lb = (b - 0.5f) * 1.26f + 0.5f; break;
+                        case 10: lr = r * 1.08f; lg = g * 1.01f; lb = b * 0.82f; break;
+                        case 11: lr = r * 0.90f; lg = g * 1.02f; lb = b * 1.10f; break;
+                        default: break;
+                    }
+                    float k = clampf(fx.lutStrength, 0.f, 1.f);
+                    r = r * (1.f - k) + lr * k;
+                    g = g * (1.f - k) + lg * k;
+                    b = b * (1.f - k) + lb * k;
+                }
+
+                if (fx.vignette > 0.005f) {
+                    float vx = nx - 0.5f, vy = ny - 0.5f;
+                    float vr2 = vx * vx + vy * vy;
+                    float vig = 1.0f - clampf(vr2 * 1.8f * fx.vignette, 0.0f, 0.82f);
+                    r *= vig; g *= vig; b *= vig;
+                }
+                if (fx.grain > 0.005f) {
+                    uint32_t hsh = static_cast<uint32_t>(x * 73856093u ^ y * 19349663u ^ 83492791u);
+                    hsh ^= hsh >> 13; hsh *= 1274126177u;
+                    float gn = (static_cast<int>(hsh & 255u) - 128) / 128.0f * fx.grain * 0.085f;
+                    r += gn; g += gn; b += gn;
+                }
+            }
+
+            row[x * 4 + 0] = clampU8(r * 255.0f);
+            row[x * 4 + 1] = clampU8(g * 255.0f);
+            row[x * 4 + 2] = clampU8(b * 255.0f);
+        }
+    }
+}
+
+void RelightAndBlend::applyBrushStroke(
+    const ImageView* origImg,
+    ImageView& workImg,
+    float cxNorm, float cyNorm, float radiusPx,
+    int mode, float strength) {
+
+    if (!workImg.valid()) return;
+    uint8_t* rgba = workImg.data;
+    const uint8_t* origRgba = (origImg && origImg->valid() && origImg->width == workImg.width && origImg->height == workImg.height) ? origImg->data : nullptr;
+    const int origStride = origRgba ? origImg->stride : 0;
+    const int w = workImg.width, h = workImg.height, strideBytes = workImg.stride;
+    int cx = static_cast<int>(cxNorm <= 1.05f ? cxNorm * w : cxNorm);
+    int cy = static_cast<int>(cyNorm <= 1.05f ? cyNorm * h : cyNorm);
+    int rad = std::max(4, static_cast<int>(radiusPx));
+    int x0 = std::max(0, cx - rad), x1 = std::min(w - 1, cx + rad);
+    int y0 = std::max(0, cy - rad), y1 = std::min(h - 1, cy + rad);
+    float r2Max = static_cast<float>(rad * rad);
+    float str = clampf(strength, 0.05f, 1.0f);
+
+    if (mode == 0 && origRgba != nullptr) {
+        for (int y = y0; y <= y1; ++y) {
+            uint8_t* dstRow = rgba + static_cast<size_t>(y) * strideBytes;
+            const uint8_t* srcRow = origRgba + static_cast<size_t>(y) * origStride;
+            for (int x = x0; x <= x1; ++x) {
+                float d2 = static_cast<float>((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                if (d2 >= r2Max) continue;
+                float wBrush = (1.0f - smoothstep(0.25f * r2Max, r2Max, d2)) * str;
+                for (int c = 0; c < 3; ++c) {
+                    dstRow[x * 4 + c] = clampU8(dstRow[x * 4 + c] * (1.f - wBrush) + srcRow[x * 4 + c] * wBrush);
+                }
+            }
+        }
+    } else if (mode == 1 || mode == 3) {
+        std::vector<uint8_t> patch(static_cast<size_t>(y1 - y0 + 1) * (x1 - x0 + 1) * 3);
+        int pw = x1 - x0 + 1;
+        int kRad = (mode == 1) ? std::max(5, rad / 4) : std::max(3, rad / 5);
+        for (int y = y0; y <= y1; ++y) {
+            for (int x = x0; x <= x1; ++x) {
+                int rS = 0, gS = 0, bS = 0, cnt = 0;
+                for (int dy = -kRad; dy <= kRad; dy += 2) {
+                    int yy = std::max(0, std::min(h - 1, y + dy));
+                    const uint8_t* row = rgba + static_cast<size_t>(yy) * strideBytes;
+                    for (int dx = -kRad; dx <= kRad; dx += 2) {
+                        int xx = std::max(0, std::min(w - 1, x + dx));
+                        rS += row[xx * 4 + 0]; gS += row[xx * 4 + 1]; bS += row[xx * 4 + 2];
+                        ++cnt;
+                    }
+                }
+                size_t pi = (static_cast<size_t>(y - y0) * pw + (x - x0)) * 3;
+                patch[pi + 0] = rS / cnt; patch[pi + 1] = gS / cnt; patch[pi + 2] = bS / cnt;
+            }
+        }
+        for (int y = y0; y <= y1; ++y) {
+            uint8_t* row = rgba + static_cast<size_t>(y) * strideBytes;
+            for (int x = x0; x <= x1; ++x) {
+                float d2 = static_cast<float>((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                if (d2 >= r2Max) continue;
+                float wBrush = (1.0f - smoothstep(0.25f * r2Max, r2Max, d2)) * str;
+                size_t pi = (static_cast<size_t>(y - y0) * pw + (x - x0)) * 3;
+                for (int c = 0; c < 3; ++c) {
+                    row[x * 4 + c] = clampU8(row[x * 4 + c] * (1.f - wBrush) + patch[pi + c] * wBrush);
+                }
+            }
+        }
+    } else if (mode == 2) {
+        int block = std::max(8, rad / 3);
+        for (int y = y0; y <= y1; ++y) {
+            uint8_t* row = rgba + static_cast<size_t>(y) * strideBytes;
+            int by = std::min(h - 1, (y / block) * block + block / 2);
+            const uint8_t* bRow = rgba + static_cast<size_t>(by) * strideBytes;
+            for (int x = x0; x <= x1; ++x) {
+                float d2 = static_cast<float>((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                if (d2 >= r2Max) continue;
+                int bx = std::min(w - 1, (x / block) * block + block / 2);
+                row[x * 4 + 0] = bRow[bx * 4 + 0];
+                row[x * 4 + 1] = bRow[bx * 4 + 1];
+                row[x * 4 + 2] = bRow[bx * 4 + 2];
+            }
         }
     }
 }

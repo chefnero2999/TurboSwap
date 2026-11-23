@@ -32,6 +32,37 @@ struct SwapTuning {
     float occlusionSensitivity = 0.88f;
     float poreTransfer = 0.22f;
     float antiMosaic = 0.35f;
+    float maskExpand = 0.0f;       // -0.25..+0.25
+    float gazePreserve = 0.0f;     // 0..1
+    float antiHaloGuard = 0.55f;   // 0..1
+    bool fastMode = false;         // 4-tap bilinear Mitchell mode for video
+};
+
+struct ProGradeParams {
+    float brightness = 0.0f;   // -1..1
+    float contrast = 0.0f;     // -1..1
+    float saturation = 0.0f;   // -1..1
+    float warmth = 0.0f;       // -1..1
+    float tint = 0.0f;         // -1..1
+    float exposure = 0.0f;     // -1..1
+    float shadows = 0.0f;      // -1..1
+    float highlights = 0.0f;   // -1..1
+    float clarity = 0.0f;      // 0..1
+    float dehaze = 0.0f;       // 0..1
+    float sharpness = 0.0f;    // 0..1
+    float vignette = 0.0f;     // 0..1
+    float grain = 0.0f;        // 0..1
+    int lutId = 0;             // 0=none..11=halation
+    float lutStrength = 0.85f; // 0..1
+    float bokehBlur = 0.0f;    // 0..1
+    float bwBackground = 0.0f; // 0..1
+    float deShine = 0.0f;      // 0..1
+    float underEyeBright = 0.0f; // 0..1
+    float eyeClarity = 0.0f;   // 0..1
+    float teethBright = 0.0f;  // 0..1
+    float lipTint = 0.0f;      // 0..1
+    float jawSlim = 0.0f;      // 0..1
+    float neckBridge = 0.0f;   // 0..1
 };
 
 struct NeuralBlendContext {
@@ -40,6 +71,7 @@ struct NeuralBlendContext {
     // 32-aligned Target ROI
     int roiX = 0, roiY = 0, roiW = 0, roiH = 0;
     int patchSize = 256;
+    uint64_t patchVersion = 0;
     // Packed RGBA8 neural output (RGB = swapped face w/ edge clamp, A = smoothed mask * feather * occlusion)
     std::vector<uint8_t> patchRgba;
     ColorTransferModel colorModel;
@@ -78,7 +110,50 @@ public:
         int patchSize,
         const float fwdMat[6],
         const float invMat[6],
-        NeuralBlendContext& outCtx);
+        NeuralBlendContext& outCtx,
+        float maskExpand = 0.0f);
+
+    // Fast update of ROI/matrix/colorModel for cached keyframe patch across intermediate video frames
+    static bool updateCachedNeuralBlend(
+        const ImageView& dstImg,
+        const float fwdMat[6],
+        const float invMat[6],
+        float colorEmaAlpha,
+        NeuralBlendContext& inOutCtx);
+
+    // Sparse Lucas-Kanade 5-point KPS5 micro-tracker between frames (< 2ms)
+    static bool trackKps5OpticalFlow(
+        const ImageView& prevImg,
+        const ImageView& currImg,
+        const float prevKps5[10],
+        float outKps5[10],
+        float& outConfidence);
+
+    // Fast frame blur + scene-cut histogram delta + mean luma
+    static void computeFrameMetrics(
+        const ImageView& img,
+        float inOutHist16[16],
+        float& outBlurScore,
+        float& outSceneDelta,
+        float& outMeanLuma);
+
+    // Post-swap Pro Tone Lab, 12 LUTs, Portrait Bokeh/B&W BG, and Facial Polish in native C++
+    static void applyProGradeAndFx(
+        ImageView& img,
+        const ProGradeParams& params,
+        const float* optionalKps5,
+        const float* optionalMatte256,
+        const float* optionalFwdMat6);
+
+    // Manual finger brush operations (0=restoreOrig, 1=privacyBlur, 2=pixelate, 3=blemishHeal)
+    static void applyBrushStroke(
+        const ImageView* origImg,
+        ImageView& workImg,
+        float cx,
+        float cy,
+        float radiusPx,
+        int mode,
+        float strength);
 
     // CPU 5-level Laplacian Pyramid compositor (Catmull-Rom bicubic + luma sharpen + pore transfer)
     static bool renderNeuralBlendCPU(

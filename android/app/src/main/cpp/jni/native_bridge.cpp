@@ -6,6 +6,8 @@
 #include <cstring>
 #include <jni.h>
 #include <mutex>
+#include <sched.h>
+#include <unistd.h>
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "TurboSwap", __VA_ARGS__)
 
@@ -18,6 +20,8 @@ struct NativeSession {
     SwapEngine engine;
     GlRenderer gl;
     ImageBuffer cpuScratch;
+    NeuralBlendContext neuralCache[2];
+    uint64_t nextPatchVersion = 1;
     bool initialized = false;
 };
 
@@ -695,6 +699,272 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeYuv420ToBitmap(
         }
     }
     return JNI_TRUE;
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_com_neroturbo_swap_engine_NativeEngine_nativeBlendNeuralPatchEx(
+    JNIEnv* env, jobject,
+    jobject dstBmp, jobject outBmp,
+    jobject patchRgbNchwBuf, jobject patchMaskBuf, jobject occMaskBuf,
+    jint patchSize, jfloatArray mats12Arr,
+    jfloat skinMatch, jfloat relight, jfloat sharpness, jfloat feather,
+    jfloat occlusion, jfloat poreTransfer, jfloat antiMosaic,
+    jfloat maskExpand, jboolean fastMode, jint cacheSlot) {
+
+    auto t0 = std::chrono::steady_clock::now();
+    auto failArr = [&]() {
+        jfloat z[3] = {0.f, 0.f, 0.f};
+        jfloatArray out = env->NewFloatArray(3);
+        env->SetFloatArrayRegion(out, 0, 3, z);
+        return out;
+    };
+
+    auto& s = session();
+    std::lock_guard<std::mutex> lock(s.mtx);
+    int slot = (cacheSlot == 1) ? 1 : 0;
+
+    if (!dstBmp || !outBmp || !patchRgbNchwBuf || !patchMaskBuf || !mats12Arr ||
+        patchSize < 32 || env->GetArrayLength(mats12Arr) < 12) {
+        return failArr();
+    }
+
+    BitmapLock dstLock, outLock;
+    if (!dstLock.lock(env, dstBmp) || !outLock.lock(env, outBmp)) return failArr();
+
+    const size_t plane = static_cast<size_t>(patchSize) * static_cast<size_t>(patchSize);
+    const float* patchRgb = static_cast<const float*>(env->GetDirectBufferAddress(patchRgbNchwBuf));
+    const float* patchMsk = static_cast<const float*>(env->GetDirectBufferAddress(patchMaskBuf));
+    jlong capRgb = env->GetDirectBufferCapacity(patchRgbNchwBuf);
+    jlong capMsk = env->GetDirectBufferCapacity(patchMaskBuf);
+    if (!patchRgb || !patchMsk ||
+        capRgb < static_cast<jlong>(3u * plane * sizeof(float)) ||
+        capMsk < static_cast<jlong>(plane * sizeof(float))) {
+        return failArr();
+    }
+
+    const float* occMsk = nullptr;
+    if (occMaskBuf && env->GetDirectBufferCapacity(occMaskBuf) >= static_cast<jlong>(plane * sizeof(float))) {
+        occMsk = static_cast<const float*>(env->GetDirectBufferAddress(occMaskBuf));
+    }
+
+    jfloat mats12[12];
+    env->GetFloatArrayRegion(mats12Arr, 0, 12, mats12);
+    float fwd[6], inv[6];
+    for (int i = 0; i < 6; ++i) { fwd[i] = mats12[i]; inv[i] = mats12[6 + i]; }
+
+    ImageView dstView = dstLock.view();
+    ImageView outView = outLock.view();
+    NeuralBlendContext& ctx = s.neuralCache[slot];
+    if (!RelightAndBlend::prepareNeuralBlend(
+            dstView, patchRgb, patchMsk, occMsk, occlusion, feather, patchSize, fwd, inv, ctx, maskExpand)) {
+        return failArr();
+    }
+    ctx.patchVersion = s.nextPatchVersion++;
+
+    SwapTuning tuning{skinMatch, relight, sharpness, feather, occlusion, poreTransfer, antiMosaic,
+                      maskExpand, 0.0f, 0.55f, fastMode == JNI_TRUE};
+    bool usedGpu = false;
+    bool ok = false;
+    if (s.gl.isReady()) {
+        usedGpu = s.gl.renderNeuralBlendGPU(dstView, ctx, tuning, outView.data, outView.stride);
+        ok = usedGpu;
+    }
+    if (!ok) {
+        ok = RelightAndBlend::renderNeuralBlendCPU(dstView, ctx, tuning, s.cpuScratch);
+        if (ok && s.cpuScratch.width == outView.width && s.cpuScratch.height == outView.height) {
+            for (int y = 0; y < outView.height; ++y) {
+                std::memcpy(outView.data + y * outView.stride,
+                            s.cpuScratch.pixels.data() + y * s.cpuScratch.width * 4,
+                            static_cast<size_t>(outView.width) * 4u);
+            }
+        }
+    }
+
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    jfloat res[3] = {ok ? 1.f : 0.f, usedGpu ? 1.f : 0.f, static_cast<jfloat>(ms)};
+    jfloatArray out = env->NewFloatArray(3);
+    env->SetFloatArrayRegion(out, 0, 3, res);
+    return out;
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_com_neroturbo_swap_engine_NativeEngine_nativeReuseCachedNeuralBlend(
+    JNIEnv* env, jobject,
+    jobject dstBmp, jobject outBmp, jfloatArray mats12Arr,
+    jfloat skinMatch, jfloat relight, jfloat sharpness, jfloat feather,
+    jfloat occlusion, jfloat poreTransfer, jfloat antiMosaic,
+    jboolean fastMode, jfloat colorEma, jint cacheSlot) {
+
+    auto t0 = std::chrono::steady_clock::now();
+    auto failArr = [&]() {
+        jfloat z[3] = {0.f, 0.f, 0.f};
+        jfloatArray out = env->NewFloatArray(3);
+        env->SetFloatArrayRegion(out, 0, 3, z);
+        return out;
+    };
+
+    auto& s = session();
+    std::lock_guard<std::mutex> lock(s.mtx);
+    int slot = (cacheSlot == 1) ? 1 : 0;
+    NeuralBlendContext& ctx = s.neuralCache[slot];
+    if (!dstBmp || !outBmp || !mats12Arr || env->GetArrayLength(mats12Arr) < 12 || ctx.patchRgba.empty()) {
+        return failArr();
+    }
+
+    BitmapLock dstLock, outLock;
+    if (!dstLock.lock(env, dstBmp) || !outLock.lock(env, outBmp)) return failArr();
+
+    jfloat mats12[12];
+    env->GetFloatArrayRegion(mats12Arr, 0, 12, mats12);
+    float fwd[6], inv[6];
+    for (int i = 0; i < 6; ++i) { fwd[i] = mats12[i]; inv[i] = mats12[6 + i]; }
+
+    ImageView dstView = dstLock.view();
+    ImageView outView = outLock.view();
+    if (!RelightAndBlend::updateCachedNeuralBlend(dstView, fwd, inv, colorEma, ctx)) {
+        return failArr();
+    }
+
+    SwapTuning tuning{skinMatch, relight, sharpness, feather, occlusion, poreTransfer, antiMosaic,
+                      0.0f, 0.0f, 0.55f, fastMode == JNI_TRUE};
+    bool usedGpu = false;
+    bool ok = false;
+    if (s.gl.isReady()) {
+        usedGpu = s.gl.renderNeuralBlendGPU(dstView, ctx, tuning, outView.data, outView.stride);
+        ok = usedGpu;
+    }
+    if (!ok) {
+        ok = RelightAndBlend::renderNeuralBlendCPU(dstView, ctx, tuning, s.cpuScratch);
+        if (ok && s.cpuScratch.width == outView.width && s.cpuScratch.height == outView.height) {
+            for (int y = 0; y < outView.height; ++y) {
+                std::memcpy(outView.data + y * outView.stride,
+                            s.cpuScratch.pixels.data() + y * s.cpuScratch.width * 4,
+                            static_cast<size_t>(outView.width) * 4u);
+            }
+        }
+    }
+
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    jfloat res[3] = {ok ? 1.f : 0.f, usedGpu ? 1.f : 0.f, static_cast<jfloat>(ms)};
+    jfloatArray out = env->NewFloatArray(3);
+    env->SetFloatArrayRegion(out, 0, 3, res);
+    return out;
+}
+
+JNIEXPORT jfloat JNICALL
+Java_com_neroturbo_swap_engine_NativeEngine_nativeTrackKps5OpticalFlow(
+    JNIEnv* env, jobject,
+    jobject prevBmp, jobject currBmp, jfloatArray prevKps5Arr, jfloatArray outCurrKps5Arr) {
+
+    if (!prevBmp || !currBmp || !prevKps5Arr || !outCurrKps5Arr ||
+        env->GetArrayLength(prevKps5Arr) < 10 || env->GetArrayLength(outCurrKps5Arr) < 10) {
+        return 0.0f;
+    }
+    BitmapLock prevLock, currLock;
+    if (!prevLock.lock(env, prevBmp) || !currLock.lock(env, currBmp)) return 0.0f;
+
+    jfloat prevKps[10], currKps[10];
+    env->GetFloatArrayRegion(prevKps5Arr, 0, 10, prevKps);
+    float conf = 0.0f;
+    RelightAndBlend::trackKps5OpticalFlow(prevLock.view(), currLock.view(), prevKps, currKps, conf);
+    env->SetFloatArrayRegion(outCurrKps5Arr, 0, 10, currKps);
+    return conf;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_neroturbo_swap_engine_NativeEngine_nativeComputeFrameMetrics(
+    JNIEnv* env, jobject,
+    jobject bmp, jfloatArray prevHist16Arr, jfloatArray outHist16Arr, jfloatArray outMetrics3Arr) {
+
+    if (!bmp || !outHist16Arr || !outMetrics3Arr ||
+        env->GetArrayLength(outHist16Arr) < 16 || env->GetArrayLength(outMetrics3Arr) < 3) {
+        return JNI_FALSE;
+    }
+    BitmapLock bmpLock;
+    if (!bmpLock.lock(env, bmp)) return JNI_FALSE;
+
+    jfloat hist16[16] = {0.0f};
+    if (prevHist16Arr && env->GetArrayLength(prevHist16Arr) >= 16) {
+        env->GetFloatArrayRegion(prevHist16Arr, 0, 16, hist16);
+    }
+    float blur = 0.0f, delta = 0.0f, luma = 0.0f;
+    RelightAndBlend::computeFrameMetrics(bmpLock.view(), hist16, blur, delta, luma);
+    env->SetFloatArrayRegion(outHist16Arr, 0, 16, hist16);
+    jfloat m[3] = {delta, blur, luma};
+    env->SetFloatArrayRegion(outMetrics3Arr, 0, 3, m);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_neroturbo_swap_engine_NativeEngine_nativeApplyProGrade(
+    JNIEnv* env, jobject,
+    jobject bmp, jfloatArray params24Arr, jfloatArray kps5Arr, jfloat /*faceRadius*/, jint /*frameSeed*/) {
+
+    if (!bmp || !params24Arr || env->GetArrayLength(params24Arr) < 18) return JNI_FALSE;
+    BitmapLock bmpLock;
+    if (!bmpLock.lock(env, bmp)) return JNI_FALSE;
+
+    jsize n = env->GetArrayLength(params24Arr);
+    std::vector<jfloat> p(24, 0.0f);
+    env->GetFloatArrayRegion(params24Arr, 0, std::min<jsize>(n, 24), p.data());
+
+    ProGradeParams fx{};
+    fx.exposure = p[0]; fx.contrast = p[1]; fx.saturation = p[2];
+    fx.warmth = p[3]; fx.tint = p[4]; fx.highlights = p[5]; fx.shadows = p[6];
+    fx.clarity = p[7]; fx.dehaze = p[8];
+    fx.lutId = static_cast<int>(p[9] + 0.5f); fx.lutStrength = p[10];
+    fx.bokehBlur = p[11]; fx.bwBackground = p[12];
+    fx.deShine = p[13]; fx.underEyeBright = p[14]; fx.teethBright = p[15];
+    fx.eyeClarity = p[16]; fx.lipTint = p[17];
+    fx.vignette = p[18]; fx.grain = p[19];
+    fx.brightness = p[20]; fx.sharpness = p[21]; fx.jawSlim = p[22]; fx.neckBridge = p[23];
+
+    float kps[10] = {0.f};
+    const float* kpsPtr = nullptr;
+    if (kps5Arr && env->GetArrayLength(kps5Arr) >= 10) {
+        env->GetFloatArrayRegion(kps5Arr, 0, 10, kps);
+        kpsPtr = kps;
+    }
+    ImageView v = bmpLock.view();
+    RelightAndBlend::applyProGradeAndFx(v, fx, kpsPtr, nullptr, nullptr);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_neroturbo_swap_engine_NativeEngine_nativeApplyBrushStroke(
+    JNIEnv* env, jobject,
+    jobject bmp, jobject origBmp,
+    jfloat cxNorm, jfloat cyNorm, jfloat radiusPx, jint mode, jfloat strength) {
+
+    if (!bmp) return JNI_FALSE;
+    BitmapLock bmpLock;
+    if (!bmpLock.lock(env, bmp)) return JNI_FALSE;
+    BitmapLock origLock;
+    ImageView origView{};
+    const ImageView* origPtr = nullptr;
+    if (origBmp && origLock.lock(env, origBmp)) {
+        origView = origLock.view();
+        origPtr = &origView;
+    }
+    ImageView v = bmpLock.view();
+    RelightAndBlend::applyBrushStroke(origPtr, v, cxNorm, cyNorm, radiusPx, mode, strength);
+    return JNI_TRUE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_neroturbo_swap_engine_NativeEngine_nativePinBigCores(JNIEnv*, jobject, jboolean enable) {
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    long nCores = sysconf(_SC_NPROCESSORS_CONF);
+    if (nCores <= 2) return JNI_FALSE;
+    if (enable) {
+        // Prefer upper half (big + prime cores on arm64 SoCs)
+        long start = nCores / 2;
+        for (long i = start; i < nCores; ++i) CPU_SET(static_cast<int>(i), &set);
+    } else {
+        for (long i = 0; i < nCores; ++i) CPU_SET(static_cast<int>(i), &set);
+    }
+    return (sched_setaffinity(0, sizeof(set), &set) == 0) ? JNI_TRUE : JNI_FALSE;
 }
 
 } // extern "C"
