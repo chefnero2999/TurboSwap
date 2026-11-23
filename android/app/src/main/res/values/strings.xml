@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TurboSwap</string>
+    <string name="shortcut_photo_short">Photo Swap</string>
+    <string name="shortcut_photo_long">Open Photo Studio</string>
+    <string name="shortcut_video_short">Video Swap</string>
+    <string name="shortcut_video_long">Open Video Editor</string>
+    <string name="shortcut_vault_short">Vault</string>
+    <string name="shortcut_vault_long">Open App Vault</string>
 </resources>

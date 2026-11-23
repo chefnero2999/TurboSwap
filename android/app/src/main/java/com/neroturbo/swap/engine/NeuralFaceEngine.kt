@@ -51,6 +51,7 @@ object NeuralFaceEngine {
 
     private val loadedPaths = mutableMapOf<String, String>()
     private var lastThreadCount = -1
+    private var lastAccelMode = ""
 
     private var cachedSourceKey: Long = 0L
     private var cachedRawNormEmb: FloatArray? = null
@@ -59,6 +60,7 @@ object NeuralFaceEngine {
 
     private var cachedOccKey: Long = 0L
     private var cachedOccMask256: FloatArray? = null
+    private var hasValidOccBuf = false
 
     var executionModeLabel: String = "ARM64 NEON"
         private set
@@ -129,23 +131,57 @@ object NeuralFaceEngine {
 
         val settings = AppSettings.load(context)
         val threads = settings.onnxThreads.coerceIn(2, Runtime.getRuntime().availableProcessors().coerceIn(2, 6))
-        val threadsChanged = (lastThreadCount != -1 && lastThreadCount != threads)
+        val accelMode = settings.acceleratorMode
+        val threadsChanged = (lastThreadCount != -1 && (lastThreadCount != threads || lastAccelMode != accelMode))
         lastThreadCount = threads
+        lastAccelMode = accelMode
 
-        fun openSession(file: File, numThreads: Int): OrtSession {
+        try {
+            NativeEngine.nativePinBigCores(settings.pinBigCores)
+        } catch (_: Throwable) {}
+
+        val ortCacheDir = File(context.filesDir, "ort_cache").apply { mkdirs() }
+
+        fun openSession(slotId: String, file: File, numThreads: Int): OrtSession {
             val opts = OrtSession.SessionOptions().apply {
                 setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
                 setIntraOpNumThreads(numThreads)
                 setInterOpNumThreads(1)
                 try {
-                    addConfigEntry("session.intra_op.allow_spinning", "1")
-                } catch (_: Throwable) {
-                }
+                    val cacheFile = File(ortCacheDir, "${slotId}_${file.length()}.ort")
+                    setOptimizedModelFilePath(cacheFile.absolutePath)
+                } catch (_: Throwable) {}
                 try {
-                    addXnnpack(mapOf("intra_op_num_threads" to numThreads.toString()))
-                    executionModeLabel = "XNNPACK + ARM64 ($numThreads threads)"
-                } catch (_: Throwable) {
-                    executionModeLabel = "ARM64 NEON ($numThreads threads)"
+                    addConfigEntry("session.intra_op.allow_spinning", "1")
+                } catch (_: Throwable) {}
+                when (accelMode) {
+                    "nnapi" -> {
+                        var okNnapi = false
+                        try {
+                            addNnapi()
+                            executionModeLabel = "NNAPI + ARM64 ($numThreads threads)"
+                            okNnapi = true
+                        } catch (_: Throwable) {}
+                        if (!okNnapi) {
+                            try {
+                                addXnnpack(mapOf("intra_op_num_threads" to numThreads.toString()))
+                                executionModeLabel = "XNNPACK + ARM64 ($numThreads threads)"
+                            } catch (_: Throwable) {
+                                executionModeLabel = "ARM64 NEON ($numThreads threads)"
+                            }
+                        }
+                    }
+                    "neon" -> {
+                        executionModeLabel = "ARM64 NEON ($numThreads threads)"
+                    }
+                    else -> {
+                        try {
+                            addXnnpack(mapOf("intra_op_num_threads" to numThreads.toString()))
+                            executionModeLabel = "XNNPACK + ARM64 ($numThreads threads)"
+                        } catch (_: Throwable) {
+                            executionModeLabel = "ARM64 NEON ($numThreads threads)"
+                        }
+                    }
                 }
             }
             return ortEnv.createSession(file.absolutePath, opts)
@@ -162,7 +198,7 @@ object NeuralFaceEngine {
                 return null
             }
             val session = try {
-                openSession(file, nThreads)
+                openSession(slotId, file, nThreads)
             } catch (_: Throwable) {
                 return null
             }
@@ -420,6 +456,60 @@ object NeuralFaceEngine {
         true
     }
 
+    fun extractNormalizedEmbedding(bmp: Bitmap, kps5: FloatArray): FloatArray? = synchronized(lock) {
+        val ortEnv = env ?: return null
+        val arc = arcSession ?: return null
+        val raw = extractRawArcFaceLocked(ortEnv, arc, bmp, kps5) ?: return null
+        l2Normalize(raw)
+    }
+
+    fun prepareWeightedSourceEmbedding(
+        weightedSources: List<Triple<Bitmap, FloatArray, Float>>
+    ): Boolean = synchronized(lock) {
+        val ortEnv = env ?: return false
+        val arc = arcSession ?: return false
+        if (weightedSources.isEmpty()) return false
+        val accum = FloatArray(512)
+        var totalW = 0f
+        for ((bmp, kps, wRaw) in weightedSources) {
+            val w = wRaw.coerceAtLeast(0.01f)
+            val emb = extractRawArcFaceLocked(ortEnv, arc, bmp, kps) ?: continue
+            val norm = l2Normalize(emb)
+            for (i in 0 until 512) accum[i] += norm[i] * w
+            totalW += w
+        }
+        if (totalW <= 0f) return false
+        val rawNorm = l2Normalize(FloatArray(512) { i -> accum[i] / totalW })
+        cachedRawNormEmb = rawNorm
+        cachedHifiEmb = crossHifiSession?.let { convertAndNormalizeLocked(ortEnv, it, rawNorm) }
+        cachedSimEmb = crossSimSession?.let { convertAndNormalizeLocked(ortEnv, it, rawNorm) }
+        cachedSourceKey = rawNorm.contentHashCode().toLong()
+        true
+    }
+
+    fun blendEmbeddings(embA: FloatArray, embB: FloatArray, t: Float): FloatArray {
+        val u = t.coerceIn(0f, 1f)
+        val out = FloatArray(512) { i -> embA[i] * (1f - u) + embB[i] * u }
+        return l2Normalize(out)
+    }
+
+    fun effectiveModelId(settings: AppSettingsData, isVideo: Boolean, kind: String): String {
+        val overrideVal = when {
+            isVideo && kind == "swapper" -> settings.videoSwapper
+            isVideo && kind == "masker" -> settings.videoMasker
+            isVideo && kind == "restorer" -> settings.videoRestorer
+            !isVideo && kind == "swapper" -> settings.photoSwapper
+            !isVideo && kind == "masker" -> settings.photoMasker
+            else -> settings.photoRestorer
+        }
+        if (overrideVal != "inherit" && overrideVal.isNotBlank()) return overrideVal
+        return when (kind) {
+            "swapper" -> settings.activeSwapper
+            "masker" -> settings.activeMasker
+            else -> settings.activeRestorer
+        }
+    }
+
     fun computeFaceSimilarity(bmp: Bitmap, kps5: FloatArray): Float? = synchronized(lock) {
         val ortEnv = env ?: return null
         val arc = arcSession ?: return null
@@ -602,11 +692,173 @@ object NeuralFaceEngine {
         if (!ok) return null to 0f
         cachedOccKey = occKey
         cachedOccMask256 = maskArr
+        hasValidOccBuf = true
         occMask256Buf.clear()
         occMask256Buf.asFloatBuffer().put(maskArr)
         occMask256Buf.rewind()
         val maskMs = ((System.nanoTime() - tb0) / 1_000_000.0).toFloat()
         return occMask256Buf to maskMs
+    }
+
+    fun runSwapPatchWithRawEmbedding(
+        dstBmp: Bitmap,
+        dstKps5: FloatArray,
+        rawNormSourceEmb: FloatArray?,
+        identityBlend: Float = 1.0f,
+        useOcclusionMask: Boolean = true,
+        reusePreviousOccMask: Boolean = false,
+        preferredSwapper: String = "auto",
+        preferredMasker: String = "auto"
+    ): NeuralSwapPatch? = synchronized(lock) {
+        val ortEnv = env ?: return null
+        val swapperId = resolveSwapper(preferredSwapper) ?: return null
+        val arc = arcSession
+
+        val baseEmb = if (rawNormSourceEmb != null && rawNormSourceEmb.size == 512) {
+            when (swapperId) {
+                "hyperswap_1a" -> l2Normalize(rawNormSourceEmb)
+                "simswap_256" -> crossSimSession?.let { convertAndNormalizeLocked(ortEnv, it, rawNormSourceEmb) } ?: l2Normalize(rawNormSourceEmb)
+                else -> crossHifiSession?.let { convertAndNormalizeLocked(ortEnv, it, rawNormSourceEmb) } ?: l2Normalize(rawNormSourceEmb)
+            }
+        } else {
+            when (swapperId) {
+                "hyperswap_1a" -> cachedRawNormEmb
+                "simswap_256" -> cachedSimEmb
+                else -> cachedHifiEmb
+            }
+        } ?: return null
+
+        val activeEmb = if (identityBlend < 0.99f && arc != null) {
+            val rawTgt = extractRawArcFaceLocked(ortEnv, arc, dstBmp, dstKps5)
+            if (rawTgt != null) {
+                val convTgt = when (swapperId) {
+                    "hyperswap_1a" -> l2Normalize(rawTgt)
+                    "simswap_256" -> crossSimSession?.let { convertAndNormalizeLocked(ortEnv, it, rawTgt) } ?: l2Normalize(rawTgt)
+                    else -> crossHifiSession?.let { convertAndNormalizeLocked(ortEnv, it, rawTgt) } ?: l2Normalize(rawTgt)
+                }
+                val wSrc = identityBlend.coerceIn(0.35f, 1.0f)
+                val wTgt = 1.0f - wSrc
+                l2Normalize(FloatArray(512) { i -> baseEmb[i] * wSrc + convTgt[i] * wTgt })
+            } else baseEmb
+        } else baseEmb
+
+        val t0 = System.nanoTime()
+        val mats12 = FloatArray(12)
+
+        when (swapperId) {
+            "hyperswap_1a" -> {
+                val hyper = hyperSession ?: return null
+                swapTargetBuf256.clear()
+                if (!NativeEngine.nativeWarpAlignedFace(dstBmp, dstKps5, 256, 2, swapTargetBuf256, mats12)) return null
+                val plane = 256 * 256
+                val rgb = FloatArray(3 * plane)
+                swapTargetBuf256.rewind()
+                swapTargetBuf256.asFloatBuffer().get(rgb)
+                val bgr = FloatArray(3 * plane)
+                System.arraycopy(rgb, plane * 2, bgr, 0, plane)
+                System.arraycopy(rgb, plane, bgr, plane, plane)
+                System.arraycopy(rgb, 0, bgr, plane * 2, plane)
+                val names = hyper.inputNames
+                val tgtName = names.firstOrNull { it.contains("target", true) } ?: "target"
+                val srcName = names.firstOrNull { it.contains("source", true) } ?: "source"
+                createFloatOrFp16Tensor(ortEnv, hyper, tgtName, FloatBuffer.wrap(bgr), longArrayOf(1, 3, 256, 256)).use { tt ->
+                    createFloatOrFp16Tensor(ortEnv, hyper, srcName, FloatBuffer.wrap(activeEmb), longArrayOf(1, 512)).use { st ->
+                        hyper.run(mapOf(tgtName to tt, srcName to st)).use { res ->
+                            val outBgr = FloatArray(3 * plane)
+                            readTensorAsFloats(res[0] as OnnxTensor, outBgr, 3 * plane)
+                            swapOutPatchBuf256.clear()
+                            val outFb = swapOutPatchBuf256.asFloatBuffer()
+                            outFb.put(outBgr, plane * 2, plane)
+                            outFb.put(outBgr, plane, plane)
+                            outFb.put(outBgr, 0, plane)
+                            swapOutPatchBuf256.rewind()
+                        }
+                    }
+                }
+                fillEllipticalFaceMask(swapOutMaskBuf256)
+            }
+            "simswap_256" -> {
+                val sim = simSession ?: return null
+                swapTargetBuf256.clear()
+                if (!NativeEngine.nativeWarpAlignedFace(dstBmp, dstKps5, 256, 4, swapTargetBuf256, mats12)) return null
+                swapTargetBuf256.rewind()
+                val plane = 256 * 256
+                val names = sim.inputNames
+                val tgtName = names.firstOrNull { it.contains("target", true) } ?: "target"
+                val srcName = names.firstOrNull { it.contains("source", true) } ?: "source"
+                createFloatOrFp16Tensor(ortEnv, sim, tgtName, swapTargetBuf256.asFloatBuffer(), longArrayOf(1, 3, 256, 256)).use { tt ->
+                    createFloatOrFp16Tensor(ortEnv, sim, srcName, FloatBuffer.wrap(activeEmb), longArrayOf(1, 512)).use { st ->
+                        sim.run(mapOf(tgtName to tt, srcName to st)).use { res ->
+                            val rawOut = FloatArray(3 * plane)
+                            readTensorAsFloats(res[0] as OnnxTensor, rawOut, 3 * plane)
+                            swapOutPatchBuf256.clear()
+                            val outFb = swapOutPatchBuf256.asFloatBuffer()
+                            for (i in rawOut.indices) outFb.put(rawOut[i].coerceIn(0f, 1f) * 2f - 1f)
+                            swapOutPatchBuf256.rewind()
+                        }
+                    }
+                }
+                fillEllipticalFaceMask(swapOutMaskBuf256)
+            }
+            else -> {
+                val hifi = hifiSession ?: return null
+                swapTargetBuf256.clear()
+                if (!NativeEngine.nativeWarpAlignedFace(dstBmp, dstKps5, 256, 1, swapTargetBuf256, mats12)) return null
+                swapTargetBuf256.rewind()
+                val names = hifi.inputNames
+                val tgtName = names.firstOrNull { it.contains("target", true) } ?: "target"
+                val srcName = names.firstOrNull { it.contains("source", true) } ?: "source"
+                createFloatOrFp16Tensor(ortEnv, hifi, tgtName, swapTargetBuf256.asFloatBuffer(), longArrayOf(1, 3, 256, 256)).use { tt ->
+                    createFloatOrFp16Tensor(ortEnv, hifi, srcName, FloatBuffer.wrap(activeEmb), longArrayOf(1, 512)).use { st ->
+                        hifi.run(mapOf(tgtName to tt, srcName to st)).use { res ->
+                            readTensorToDirectBuffer(res[0] as OnnxTensor, swapOutPatchBuf256, 3 * 256 * 256)
+                            readTensorToDirectBuffer(res[1] as OnnxTensor, swapOutMaskBuf256, 256 * 256)
+                        }
+                    }
+                }
+            }
+        }
+        val swapMs = ((System.nanoTime() - t0) / 1_000_000.0).toFloat()
+
+        val (occBuf, maskMs) = when {
+            !useOcclusionMask -> null to 0f
+            reusePreviousOccMask && hasValidOccBuf -> {
+                occMask256Buf.rewind()
+                occMask256Buf to 0f
+            }
+            else -> runMaskerCachedLocked(ortEnv, dstBmp, dstKps5, preferredMasker)
+        }
+
+        return NeuralSwapPatch(
+            patchRgbNchw = swapOutPatchBuf256,
+            patchMask = swapOutMaskBuf256,
+            occKeepMask = occBuf,
+            patchSize = 256,
+            mats12 = mats12,
+            swapperId = swapperId,
+            swapMs = swapMs,
+            maskMs = maskMs
+        )
+    }
+
+    fun runQuickBenchmark(context: Context): Map<String, Any> = synchronized(lock) {
+        init(context)
+        val bmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(0xFFD6A892.toInt())
+        val kps5 = floatArrayOf(88f, 108f, 168f, 108f, 128f, 148f, 96f, 192f, 160f, 192f)
+        val emb = extractNormalizedEmbedding(bmp, kps5) ?: FloatArray(512) { 0.04f }
+        val patch = runSwapPatchWithRawEmbedding(bmp, kps5, emb, 1.0f, hasMasker, false, "auto", "auto")
+        val restoreMs = if (hasRestorer) runFaceRestore(bmp, kps5, 0.7f, "auto") else 0f
+        bmp.recycle()
+        mapOf(
+            "ready" to (patch != null),
+            "swapperId" to (patch?.swapperId ?: "none"),
+            "swapMs" to ((patch?.swapMs ?: 0f).toDouble()),
+            "maskMs" to ((patch?.maskMs ?: 0f).toDouble()),
+            "restoreMs" to restoreMs.toDouble(),
+            "arcFaceMs" to lastArcFaceMs.toDouble(),
+            "executionMode" to executionModeLabel
+        )
     }
 
     fun runSwapPatch(

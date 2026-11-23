@@ -107,6 +107,123 @@ object HybridLandmarkBridge {
         }
     }
 
+    suspend fun detectVideoFastRoi(bitmap: Bitmap, prevKps5: FloatArray?): FloatArray? {
+        if (prevKps5 == null || prevKps5.size < 10) return detectVideoFast(bitmap)
+        var minX = bitmap.width.toFloat()
+        var minY = bitmap.height.toFloat()
+        var maxX = 0f
+        var maxY = 0f
+        for (i in 0 until 5) {
+            minX = minOf(minX, prevKps5[i * 2])
+            maxX = maxOf(maxX, prevKps5[i * 2])
+            minY = minOf(minY, prevKps5[i * 2 + 1])
+            maxY = maxOf(maxY, prevKps5[i * 2 + 1])
+        }
+        val span = maxOf(32f, maxOf(maxX - minX, maxY - minY))
+        val pad = span * 1.45f
+        val rx0 = ((minX + maxX) * 0.5f - pad).toInt().coerceIn(0, (bitmap.width - 64).coerceAtLeast(0))
+        val ry0 = ((minY + maxY) * 0.5f - pad).toInt().coerceIn(0, (bitmap.height - 64).coerceAtLeast(0))
+        val rx1 = ((minX + maxX) * 0.5f + pad).toInt().coerceIn(rx0 + 48, bitmap.width)
+        val ry1 = ((minY + maxY) * 0.5f + pad).toInt().coerceIn(ry0 + 48, bitmap.height)
+        val cw = rx1 - rx0
+        val ch = ry1 - ry0
+        if (cw < 48 || ch < 48) return detectVideoFast(bitmap)
+
+        val roiScale = (176f / maxOf(cw, ch)).coerceAtMost(1f)
+        val m = Matrix().apply {
+            postTranslate(-rx0.toFloat(), -ry0.toFloat())
+            postScale(roiScale, roiScale)
+        }
+        val tw = (cw * roiScale).toInt().coerceAtLeast(48)
+        val th = (ch * roiScale).toInt().coerceAtLeast(48)
+        val crop = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(crop).drawBitmap(bitmap, m, null)
+        val invS = 1f / roiScale
+        return try {
+            val faces = suspendCancellableCoroutine<List<Face>> { cont ->
+                fastVideoDetector.process(InputImage.fromBitmap(crop, 0))
+                    .addOnSuccessListener { list ->
+                        if (cont.isActive) cont.resume(list.sortedByDescending { it.boundingBox.width() * it.boundingBox.height() })
+                    }
+                    .addOnFailureListener { if (cont.isActive) cont.resume(emptyList()) }
+            }
+            val f = faces.firstOrNull() ?: return detectVideoFast(bitmap)
+            var dEyeL = f.getLandmark(FaceLandmark.RIGHT_EYE)?.position
+            var dEyeR = f.getLandmark(FaceLandmark.LEFT_EYE)?.position
+            val dNose = f.getLandmark(FaceLandmark.NOSE_BASE)?.position
+            var dMouthL = f.getLandmark(FaceLandmark.MOUTH_RIGHT)?.position
+            var dMouthR = f.getLandmark(FaceLandmark.MOUTH_LEFT)?.position
+            if (dEyeL == null || dEyeR == null || dNose == null || dMouthL == null || dMouthR == null) {
+                return detectVideoFast(bitmap)
+            }
+            if (dEyeL.x > dEyeR.x) { val t = dEyeL; dEyeL = dEyeR; dEyeR = t }
+            if (dMouthL.x > dMouthR.x) { val t = dMouthL; dMouthL = dMouthR; dMouthR = t }
+            floatArrayOf(
+                rx0 + dEyeL.x * invS, ry0 + dEyeL.y * invS,
+                rx0 + dEyeR.x * invS, ry0 + dEyeR.y * invS,
+                rx0 + dNose.x * invS, ry0 + dNose.y * invS,
+                rx0 + dMouthL.x * invS, ry0 + dMouthL.y * invS,
+                rx0 + dMouthR.x * invS, ry0 + dMouthR.y * invS
+            )
+        } catch (_: Throwable) {
+            detectVideoFast(bitmap)
+        } finally {
+            if (!crop.isRecycled) crop.recycle()
+        }
+    }
+
+    suspend fun detectVideoMultiFast(bitmap: Bitmap, maxFaces: Int = 2): List<FloatArray> {
+        val longest = maxOf(bitmap.width, bitmap.height)
+        val scale = if (longest > 448) 448f / longest.toFloat() else 1f
+        val workBmp = if (scale < 0.99f) {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(64),
+                (bitmap.height * scale).toInt().coerceAtLeast(64),
+                false
+            )
+        } else bitmap
+        val invScale = 1f / scale
+        return try {
+            val faces = suspendCancellableCoroutine<List<Face>> { cont ->
+                fastVideoDetector.process(InputImage.fromBitmap(workBmp, 0))
+                    .addOnSuccessListener { list ->
+                        if (cont.isActive) {
+                            cont.resume(
+                                list.sortedByDescending { it.boundingBox.width() * it.boundingBox.height() }
+                                    .take(maxFaces)
+                                    .sortedBy { it.boundingBox.centerX() }
+                            )
+                        }
+                    }
+                    .addOnFailureListener { if (cont.isActive) cont.resume(emptyList()) }
+            }
+            faces.mapNotNull { f ->
+                var dEyeL = f.getLandmark(FaceLandmark.RIGHT_EYE)?.position
+                var dEyeR = f.getLandmark(FaceLandmark.LEFT_EYE)?.position
+                val dNose = f.getLandmark(FaceLandmark.NOSE_BASE)?.position
+                var dMouthL = f.getLandmark(FaceLandmark.MOUTH_RIGHT)?.position
+                var dMouthR = f.getLandmark(FaceLandmark.MOUTH_LEFT)?.position
+                if (dEyeL == null || dEyeR == null || dNose == null || dMouthL == null || dMouthR == null) null
+                else {
+                    if (dEyeL.x > dEyeR.x) { val t = dEyeL; dEyeL = dEyeR; dEyeR = t }
+                    if (dMouthL.x > dMouthR.x) { val t = dMouthL; dMouthL = dMouthR; dMouthR = t }
+                    floatArrayOf(
+                        dEyeL.x * invScale, dEyeL.y * invScale,
+                        dEyeR.x * invScale, dEyeR.y * invScale,
+                        dNose.x * invScale, dNose.y * invScale,
+                        dMouthL.x * invScale, dMouthL.y * invScale,
+                        dMouthR.x * invScale, dMouthR.y * invScale
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        } finally {
+            if (workBmp !== bitmap && !workBmp.isRecycled) workBmp.recycle()
+        }
+    }
+
     private suspend fun runDetectorAll(bitmap: Bitmap): List<Face> =
         try {
             suspendCancellableCoroutine { cont ->

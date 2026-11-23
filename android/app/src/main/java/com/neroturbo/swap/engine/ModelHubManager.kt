@@ -1,6 +1,8 @@
 package com.neroturbo.swap.engine
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.provider.OpenableColumns
 import kotlinx.coroutines.CancellationException
@@ -10,11 +12,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
 data class ModelCatalogItem(
@@ -333,8 +339,29 @@ object ModelHubManager {
         eventSink?.invoke(payload)
     }
 
+    private val downloadSemaphore = Semaphore(2)
+
+    fun isWifiConnected(context: Context): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
     fun startDownload(context: Context, modelIds: List<String>) {
         val appCtx = context.applicationContext
+        val settings = AppSettings.load(appCtx)
+        if (settings.wifiOnlyDownloads && !isWifiConnected(appCtx)) {
+            for (id in modelIds) {
+                val spec = catalog.firstOrNull { it.id == id } ?: continue
+                emitProgress(id, "error", 0L, spec.expectedSizeBytes, error = "Wi-Fi Only Guard active — connect to Wi-Fi or disable in Settings")
+            }
+            return
+        }
         for (id in modelIds) {
             val spec = catalog.firstOrNull { it.id == id } ?: continue
             if (activeJobs[id]?.isActive == true) continue
@@ -342,7 +369,9 @@ object ModelHubManager {
 
             val job = scope.launch {
                 try {
-                    downloadModelInternal(appCtx, spec)
+                    downloadSemaphore.withPermit {
+                        downloadModelInternal(appCtx, spec)
+                    }
                 } catch (_: CancellationException) {
                     emitProgress(id, "cancelled", 0L, spec.expectedSizeBytes)
                 } catch (t: Throwable) {
@@ -352,6 +381,43 @@ object ModelHubManager {
                 }
             }
             activeJobs[id] = job
+        }
+    }
+
+    fun downloadBundle(context: Context, packId: String): List<String> {
+        val ids = when (packId) {
+            "starter" -> listOf("arcface", "crossface", "hififace", "bisenet")
+            "portrait_pro" -> listOf("arcface", "crossface", "hififace", "hyperswap_1a", "xseg_1", "gfpgan_14")
+            "video_turbo" -> listOf("arcface", "crossface", "hififace", "bisenet")
+            else -> listOf("arcface", "crossface", "hififace")
+        }
+        startDownload(context, ids)
+        return ids
+    }
+
+    fun verifyModelIntegrity(context: Context, modelId: String): Map<String, Any?> {
+        val spec = catalog.firstOrNull { it.id == modelId }
+            ?: return mapOf("ok" to false, "error" to "Unknown model")
+        val f = resolveInstalledFile(context, modelId)
+            ?: return mapOf("ok" to false, "error" to "Not installed")
+        val len = f.length()
+        if (len < (spec.expectedSizeBytes * 0.25).toLong().coerceAtLeast(250_000L)) {
+            return mapOf("ok" to false, "error" to "Incomplete/corrupt file ($len bytes)")
+        }
+        return try {
+            val md = MessageDigest.getInstance("SHA-256")
+            val buf = ByteArray(65536)
+            FileInputStream(f).use { fis ->
+                while (true) {
+                    val n = fis.read(buf)
+                    if (n <= 0) break
+                    md.update(buf, 0, n)
+                }
+            }
+            val sha = md.digest().joinToString("") { "%02x".format(it) }
+            mapOf("ok" to true, "file" to f.name, "bytes" to len, "sha256" to sha.take(16))
+        } catch (t: Throwable) {
+            mapOf("ok" to false, "error" to (t.message ?: "Verify error"))
         }
     }
 

@@ -34,7 +34,10 @@ data class GenerateOptions(
     val antiMosaic: Float = 0.65f,
     val restoreStrength: Float = 0.72f,
     val swapAllFaces: Boolean = false,
-    val upscale4x: Boolean = false
+    val upscale4x: Boolean = false,
+    val maskExpand: Float = 0.0f,
+    val gazePreserve: Float = 0.0f,
+    val sourceWeights: List<Float> = emptyList()
 )
 
 data class SwapTelemetry(
@@ -97,6 +100,7 @@ data class TargetSlot(
     var visibleRatio: Float = 0f,
     var analyzeMs: Float = 0f,
     var resultBitmap: Bitmap? = null,
+    var rawSwapBitmap: Bitmap? = null,
     var resultPath: String? = null,
     val facePersonaMap: MutableMap<Int, String> = mutableMapOf()
 )
@@ -476,16 +480,19 @@ object SwapController {
         )
 
         if (NeuralFaceEngine.isReady && targetKps5 != null) {
+            val effSwapper = NeuralFaceEngine.effectiveModelId(settings, isVideo = false, kind = "swapper")
+            val effMasker = NeuralFaceEngine.effectiveModelId(settings, isVideo = false, kind = "masker")
+            val effRestorer = NeuralFaceEngine.effectiveModelId(settings, isVideo = false, kind = "restorer")
             val patch = NeuralFaceEngine.runSwapPatch(
                 dstBmp = baseDstBmp,
                 dstKps5 = targetKps5,
                 identityBlend = options.identityBlend,
                 useOcclusionMask = options.keepOcclusion,
-                preferredSwapper = settings.activeSwapper,
-                preferredMasker = settings.activeMasker
+                preferredSwapper = effSwapper,
+                preferredMasker = effMasker
             )
             if (patch != null) {
-                val blendRes = NativeEngine.nativeBlendNeuralPatch(
+                val blendRes = NativeEngine.nativeBlendNeuralPatchEx(
                     baseDstBmp,
                     outBmp,
                     patch.patchRgbNchw,
@@ -499,7 +506,10 @@ object SwapController {
                     tuning.feather,
                     tuning.occlusion,
                     tuning.poreTransfer,
-                    tuning.antiMosaic
+                    tuning.antiMosaic,
+                    options.maskExpand,
+                    false,
+                    0
                 )
                 if (blendRes[0] > 0.5f) {
                     var restoreMs = 0f
@@ -508,7 +518,7 @@ object SwapController {
                             outBmp,
                             targetKps5,
                             options.restoreStrength.coerceIn(0f, 1f),
-                            settings.activeRestorer
+                            effRestorer
                         )
                     }
                     val totalMs = ((System.nanoTime() - tStart) / 1_000_000.0).toFloat()
@@ -620,7 +630,18 @@ object SwapController {
         }
 
         val settings = AppSettings.load(context)
-        prepareFusedSourceInternal(sourceIndexOverride, context)
+        if (options.sourceWeights.isNotEmpty() && sourceItems.size > 1 && sourceIndexOverride == null && activePersonaId == null) {
+            val weighted = sourceItems.mapIndexedNotNull { idx, src ->
+                val kps = src.kps5 ?: return@mapIndexedNotNull null
+                val w = options.sourceWeights.getOrElse(idx) { 1.0f }.coerceAtLeast(0.05f)
+                Triple(src.bitmap, kps, w)
+            }
+            if (!NeuralFaceEngine.prepareWeightedSourceEmbedding(weighted)) {
+                prepareFusedSourceInternal(null, context)
+            }
+        } else {
+            prepareFusedSourceInternal(sourceIndexOverride, context)
+        }
 
         val (outBmp, tel) = if (options.swapAllFaces && slot.lmResult.allFaces.size > 1 && slot.facePersonaMap.isNotEmpty()) {
             // Per-face Persona assignment on group photo!
@@ -666,6 +687,7 @@ object SwapController {
         }
 
         val tEnc = System.nanoTime()
+        slot.rawSwapBitmap = outBmp.copy(Bitmap.Config.ARGB_8888, false)
         slot.resultBitmap = outBmp
         val resultPath = writePreviewJpeg(context, outBmp, "res_${targetIndex}_${System.currentTimeMillis()}.jpg")
         slot.resultPath = resultPath
@@ -931,6 +953,172 @@ object SwapController {
                 "total" to targetItems.size
             )
         }
+
+    fun clearTarget(context: Context, index: Int): Map<String, Any?> {
+        if (index < 0) {
+            targetItems.clear()
+            activeTargetIndex = 0
+        } else if (index in targetItems.indices) {
+            targetItems.removeAt(index)
+            activeTargetIndex = activeTargetIndex.coerceIn(0, (targetItems.size - 1).coerceAtLeast(0))
+        }
+        return getStudioSnapshot()
+    }
+
+    suspend fun autoCrossSwapFaces(
+        context: Context,
+        options: GenerateOptions,
+        targetIndex: Int = activeTargetIndex
+    ): Map<String, Any?> = withContext(Dispatchers.Default) {
+        val slot = targetItems.getOrNull(targetIndex)
+            ?: return@withContext mapOf("ok" to false, "error" to "Pick a Target photo first")
+        val faces = slot.lmResult.allFaces.filter { it.kps5 != null }
+        if (faces.size < 2) {
+            return@withContext mapOf("ok" to false, "error" to "Need at least 2 detected faces in Target for Cross-Swap (1↔2)")
+        }
+        if (!NeuralFaceEngine.isReady) {
+            return@withContext mapOf("ok" to false, "error" to "Install neural models in Models Hub for Cross-Swap")
+        }
+        val t0 = System.nanoTime()
+        val settings = AppSettings.load(context)
+        val effSwapper = NeuralFaceEngine.effectiveModelId(settings, isVideo = false, kind = "swapper")
+        val effMasker = NeuralFaceEngine.effectiveModelId(settings, isVideo = false, kind = "masker")
+        val effRestorer = NeuralFaceEngine.effectiveModelId(settings, isVideo = false, kind = "restorer")
+
+        val kps0 = faces[0].kps5!!
+        val kps1 = faces[1].kps5!!
+        val emb0 = NeuralFaceEngine.extractNormalizedEmbedding(slot.bitmap, kps0)
+            ?: return@withContext mapOf("ok" to false, "error" to "Could not extract Face 1 identity")
+        val emb1 = NeuralFaceEngine.extractNormalizedEmbedding(slot.bitmap, kps1)
+            ?: return@withContext mapOf("ok" to false, "error" to "Could not extract Face 2 identity")
+
+        var working = slot.bitmap.copy(Bitmap.Config.ARGB_8888, true)
+        val pairs = listOf(kps0 to emb1, kps1 to emb0)
+        for ((kps, emb) in pairs) {
+            val patch = NeuralFaceEngine.runSwapPatchWithRawEmbedding(
+                working, kps, emb, options.identityBlend, options.keepOcclusion, false, effSwapper, effMasker
+            ) ?: continue
+            val stepOut = Bitmap.createBitmap(working.width, working.height, Bitmap.Config.ARGB_8888)
+            val br = NativeEngine.nativeBlendNeuralPatchEx(
+                working, stepOut, patch.patchRgbNchw, patch.patchMask, patch.occKeepMask, patch.patchSize, patch.mats12,
+                options.skinMatch, options.relight, if (options.hdRestore) 1.12f else 0.9f, options.feather,
+                if (options.keepOcclusion) 0.88f else 0.25f, 0.22f, options.antiMosaic, options.maskExpand, false, 0
+            )
+            if (br[0] > 0.5f) {
+                if (options.hdRestore && NeuralFaceEngine.hasRestorer) {
+                    NeuralFaceEngine.runFaceRestore(stepOut, kps, options.restoreStrength, effRestorer)
+                }
+                working = stepOut
+            }
+        }
+        slot.rawSwapBitmap = working.copy(Bitmap.Config.ARGB_8888, false)
+        slot.resultBitmap = working
+        val resultPath = writePreviewJpeg(context, working, "xswap_${targetIndex}_${System.currentTimeMillis()}.jpg")
+        slot.resultPath = resultPath
+        val totalMs = ((System.nanoTime() - t0) / 1_000_000.0).toFloat()
+
+        VaultManager.savePhotoToVault(
+            context, working, slot.previewPath,
+            "Cross-Swap 1↔2 (${working.width}×${working.height})",
+            "Auto Cross-Swap · ${totalMs.roundToInt()} ms"
+        )
+        mapOf(
+            "ok" to true,
+            "targetIndex" to targetIndex,
+            "resultPath" to resultPath,
+            "telemetry" to SwapTelemetry(totalMs = totalMs, swapperId = "cross_swap_1_2", executionMode = NeuralFaceEngine.executionModeLabel).toMap(),
+            "snapshot" to getStudioSnapshot()
+        )
+    }
+
+    suspend fun chainTargetFromResult(context: Context, targetIndex: Int = activeTargetIndex): Map<String, Any?> =
+        withContext(Dispatchers.Default) {
+            val slot = targetItems.getOrNull(targetIndex)
+                ?: return@withContext mapOf("ok" to false, "error" to "No active target")
+            val cur = slot.resultBitmap
+                ?: return@withContext mapOf("ok" to false, "error" to "Generate a swap first before chaining")
+            val newPath = writePreviewJpeg(context, cur, "chain_tgt_${targetIndex}_${System.currentTimeMillis()}.jpg")
+            val lm = HybridLandmarkBridge.detectAnchors(cur)
+            val newSlot = TargetSlot(
+                id = nextId("tgt"),
+                uri = slot.uri,
+                previewPath = newPath,
+                bitmap = cur.copy(Bitmap.Config.ARGB_8888, false),
+                lmResult = lm,
+                selectedFaceIdx = 0
+            )
+            analyzeTargetSlotInternal(newSlot, 0, manualActive = false)
+            targetItems[targetIndex] = newSlot
+            mapOf("ok" to true, "snapshot" to getStudioSnapshot())
+        }
+
+    suspend fun applyStudioProGrade(
+        context: Context,
+        targetIndex: Int,
+        params24: FloatArray
+    ): Map<String, Any?> = withContext(Dispatchers.Default) {
+        val slot = targetItems.getOrNull(targetIndex)
+            ?: return@withContext mapOf("ok" to false, "error" to "No active target")
+        val base = slot.rawSwapBitmap ?: slot.resultBitmap ?: slot.bitmap
+        val work = base.copy(Bitmap.Config.ARGB_8888, true)
+        NativeEngine.nativeApplyProGrade(work, params24, slot.kps5, 0.25f, (System.currentTimeMillis() and 0xffff).toInt())
+        slot.resultBitmap = work
+        val resultPath = writePreviewJpeg(context, work, "grade_${targetIndex}_${System.currentTimeMillis()}.jpg")
+        slot.resultPath = resultPath
+        mapOf("ok" to true, "resultPath" to resultPath, "snapshot" to getStudioSnapshot())
+    }
+
+    suspend fun applyStudioBrushStroke(
+        context: Context,
+        targetIndex: Int,
+        cxNorm: Float,
+        cyNorm: Float,
+        radiusPx: Float,
+        mode: Int,
+        strength: Float
+    ): Map<String, Any?> = withContext(Dispatchers.Default) {
+        val slot = targetItems.getOrNull(targetIndex)
+            ?: return@withContext mapOf("ok" to false, "error" to "No active target")
+        val cur = (slot.resultBitmap ?: slot.bitmap).copy(Bitmap.Config.ARGB_8888, true)
+        NativeEngine.nativeApplyBrushStroke(cur, slot.bitmap, cxNorm, cyNorm, radiusPx, mode, strength)
+        slot.resultBitmap = cur
+        val resultPath = writePreviewJpeg(context, cur, "brush_${targetIndex}_${System.currentTimeMillis()}.jpg")
+        slot.resultPath = resultPath
+        mapOf("ok" to true, "resultPath" to resultPath, "snapshot" to getStudioSnapshot())
+    }
+
+    suspend fun exportStudioArtifact(
+        context: Context,
+        targetIndex: Int,
+        kind: String
+    ): Map<String, Any?> = withContext(Dispatchers.IO) {
+        val slot = targetItems.getOrNull(targetIndex)
+            ?: return@withContext mapOf("ok" to false, "error" to "No active target")
+        val resBmp = slot.resultBitmap ?: slot.bitmap
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val ts = System.currentTimeMillis()
+        val outFile = when (kind) {
+            "avatar" -> File(dir, "avatar_$ts.png").also { StudioExporter.exportAvatarOrPassport(resBmp, slot.kps5, false, it) }
+            "passport" -> File(dir, "passport_$ts.png").also { StudioExporter.exportAvatarOrPassport(resBmp, slot.kps5, true, it) }
+            "collage_2x" -> File(dir, "collage_2x_$ts.jpg").also { StudioExporter.exportCollage(slot.bitmap, resBmp, false, it) }
+            "collage_2x2" -> File(dir, "collage_2x2_$ts.jpg").also { StudioExporter.exportCollage(slot.bitmap, resBmp, true, it) }
+            "sticker_png" -> File(dir, "sticker_$ts.png").also { StudioExporter.exportStickerPng(resBmp, slot.kps5, it) }
+            "wipe_mp4" -> File(dir, "wipe_$ts.mp4").also { StudioExporter.exportWipeRevealMp4(slot.bitmap, resBmp, it) }
+            "contact_sheet" -> {
+                val bmps = targetItems.mapNotNull { it.resultBitmap ?: it.bitmap }
+                File(dir, "contact_sheet_$ts.jpg").also { StudioExporter.exportBatchContactSheet(bmps, it) }
+            }
+            "batch_zip" -> {
+                val files = targetItems.mapNotNull { it.resultPath?.let(::File) }
+                File(dir, "turboswap_batch_$ts.zip").also { StudioExporter.exportBatchZip(files, it) }
+            }
+            else -> return@withContext mapOf("ok" to false, "error" to "Unknown export kind: $kind")
+        }
+        if (!outFile.exists() || outFile.length() < 100L) {
+            return@withContext mapOf("ok" to false, "error" to "Artifact export failed")
+        }
+        mapOf("ok" to true, "path" to outFile.absolutePath, "kind" to kind, "bytes" to outFile.length())
+    }
 
     fun clearAll(context: Context): Map<String, Any?> {
         sourceItems.clear()

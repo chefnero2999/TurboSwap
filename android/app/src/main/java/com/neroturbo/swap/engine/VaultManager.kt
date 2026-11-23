@@ -14,7 +14,7 @@ import java.io.FileOutputStream
 
 data class VaultItem(
     val id: String,
-    val type: String,        // "photo" | "video"
+    val type: String,        // "photo" | "video" | "gif"
     val status: String,      // "completed" | "partial"
     val createdAtMs: Long,
     val filePath: String,
@@ -26,7 +26,11 @@ data class VaultItem(
     val height: Int,
     val frames: Int,
     val durationMs: Long,
-    val sizeBytes: Long
+    val sizeBytes: Long,
+    val folder: String = "Default",
+    val favorite: Boolean = false,
+    val trashed: Boolean = false,
+    val tags: String = ""
 ) {
     fun toMap(): Map<String, Any?> = mapOf(
         "id" to id,
@@ -42,7 +46,11 @@ data class VaultItem(
         "height" to height,
         "frames" to frames,
         "durationMs" to durationMs,
-        "sizeBytes" to sizeBytes
+        "sizeBytes" to sizeBytes,
+        "folder" to folder,
+        "favorite" to favorite,
+        "trashed" to trashed,
+        "tags" to tags
     )
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -60,6 +68,10 @@ data class VaultItem(
         put("frames", frames)
         put("durationMs", durationMs)
         put("sizeBytes", sizeBytes)
+        put("folder", folder)
+        put("favorite", favorite)
+        put("trashed", trashed)
+        put("tags", tags)
     }
 
     companion object {
@@ -77,14 +89,18 @@ data class VaultItem(
             height = o.optInt("height"),
             frames = o.optInt("frames"),
             durationMs = o.optLong("durationMs"),
-            sizeBytes = o.optLong("sizeBytes")
+            sizeBytes = o.optLong("sizeBytes"),
+            folder = o.optString("folder", "Default").ifBlank { "Default" },
+            favorite = o.optBoolean("favorite", false),
+            trashed = o.optBoolean("trashed", false),
+            tags = o.optString("tags", "")
         )
     }
 }
 
 object VaultManager {
     private val lock = Any()
-    private const val MAX_ITEMS = 80
+    private const val MAX_ITEMS = 120
 
     private fun vaultDir(context: Context): File =
         File(context.filesDir, "vault").apply { mkdirs() }
@@ -121,7 +137,8 @@ object VaultManager {
         resultBmp: Bitmap,
         origPreviewFile: String?,
         title: String,
-        subtitle: String
+        subtitle: String,
+        folder: String = "Default"
     ): VaultItem = synchronized(lock) {
         val dir = vaultDir(context)
         val id = "photo_${System.currentTimeMillis()}_${(100..999).random()}"
@@ -154,7 +171,8 @@ object VaultManager {
             height = resultBmp.height,
             frames = 1,
             durationMs = 0L,
-            sizeBytes = outFile.length()
+            sizeBytes = outFile.length(),
+            folder = folder
         )
         val list = loadListLocked(context)
         list.add(0, item)
@@ -173,13 +191,16 @@ object VaultManager {
         width: Int,
         height: Int,
         frames: Int,
-        durationMs: Long
+        durationMs: Long,
+        type: String = "video",
+        folder: String = "Default"
     ): VaultItem? = synchronized(lock) {
-        if (!sourceMp4.exists() || sourceMp4.length() < 1024L) return null
+        if (!sourceMp4.exists() || sourceMp4.length() < 512L) return null
         val dir = vaultDir(context)
-        val id = "vid_${System.currentTimeMillis()}_${(100..999).random()}"
-        val destMp4 = File(dir, "$id.mp4")
-        sourceMp4.copyTo(destMp4, overwrite = true)
+        val id = "${if (type == "gif") "gif" else "vid"}_${System.currentTimeMillis()}_${(100..999).random()}"
+        val ext = if (type == "gif") "gif" else "mp4"
+        val dest = File(dir, "$id.$ext")
+        sourceMp4.copyTo(dest, overwrite = true)
 
         val thumbFile = File(dir, "${id}_thumb.jpg")
         if (thumbBmp != null && !thumbBmp.isRecycled) {
@@ -190,11 +211,11 @@ object VaultManager {
 
         val item = VaultItem(
             id = id,
-            type = "video",
+            type = type,
             status = status,
             createdAtMs = System.currentTimeMillis(),
-            filePath = destMp4.absolutePath,
-            thumbPath = if (thumbFile.exists()) thumbFile.absolutePath else "",
+            filePath = dest.absolutePath,
+            thumbPath = if (thumbFile.exists()) thumbFile.absolutePath else (if (type == "gif") dest.absolutePath else ""),
             origPath = "",
             title = title,
             subtitle = subtitle,
@@ -202,13 +223,22 @@ object VaultManager {
             height = height,
             frames = frames,
             durationMs = durationMs,
-            sizeBytes = destMp4.length()
+            sizeBytes = dest.length(),
+            folder = folder
         )
         val list = loadListLocked(context)
         list.add(0, item)
         trimOverflowLocked(list)
         saveListLocked(context, list)
         item
+    }
+
+    fun registerRestoredItem(context: Context, item: VaultItem) = synchronized(lock) {
+        val list = loadListLocked(context)
+        if (list.none { it.id == item.id }) {
+            list.add(0, item)
+            saveListLocked(context, list)
+        }
     }
 
     private fun trimOverflowLocked(list: MutableList<VaultItem>) {
@@ -220,8 +250,65 @@ object VaultManager {
         }
     }
 
+    fun listRawItems(context: Context): List<VaultItem> = synchronized(lock) {
+        loadListLocked(context)
+    }
+
     fun listItems(context: Context): List<Map<String, Any?>> = synchronized(lock) {
         loadListLocked(context).map { it.toMap() }
+    }
+
+    fun setFavorite(context: Context, id: String, fav: Boolean): Boolean = synchronized(lock) {
+        val list = loadListLocked(context)
+        val idx = list.indexOfFirst { it.id == id }
+        if (idx < 0) return false
+        list[idx] = list[idx].copy(favorite = fav)
+        saveListLocked(context, list)
+        true
+    }
+
+    fun moveToFolder(context: Context, id: String, folder: String): Boolean = synchronized(lock) {
+        val list = loadListLocked(context)
+        val idx = list.indexOfFirst { it.id == id }
+        if (idx < 0) return false
+        list[idx] = list[idx].copy(folder = folder.ifBlank { "Default" })
+        saveListLocked(context, list)
+        true
+    }
+
+    fun renameAndTag(context: Context, id: String, title: String?, tags: String?): Boolean = synchronized(lock) {
+        val list = loadListLocked(context)
+        val idx = list.indexOfFirst { it.id == id }
+        if (idx < 0) return false
+        val cur = list[idx]
+        list[idx] = cur.copy(
+            title = title?.takeIf { it.isNotBlank() } ?: cur.title,
+            tags = tags ?: cur.tags
+        )
+        saveListLocked(context, list)
+        true
+    }
+
+    fun setTrashed(context: Context, id: String, trashed: Boolean): Boolean = synchronized(lock) {
+        val list = loadListLocked(context)
+        val idx = list.indexOfFirst { it.id == id }
+        if (idx < 0) return false
+        list[idx] = list[idx].copy(trashed = trashed)
+        saveListLocked(context, list)
+        true
+    }
+
+    fun emptyTrash(context: Context): Int = synchronized(lock) {
+        val list = loadListLocked(context)
+        val trashItems = list.filter { it.trashed }
+        trashItems.forEach { item ->
+            try { File(item.filePath).delete() } catch (_: Throwable) {}
+            if (item.thumbPath.isNotEmpty()) try { File(item.thumbPath).delete() } catch (_: Throwable) {}
+            if (item.origPath.isNotEmpty()) try { File(item.origPath).delete() } catch (_: Throwable) {}
+        }
+        val keep = list.filter { !it.trashed }
+        saveListLocked(context, keep)
+        trashItems.size
     }
 
     fun totalBytes(context: Context): Long = synchronized(lock) {
@@ -260,8 +347,17 @@ object VaultManager {
         if (!src.exists()) return mapOf("ok" to false, "error" to "File missing")
 
         val isVideo = item.type == "video"
-        val ext = if (isVideo) "mp4" else "jpg"
-        val mime = if (isVideo) "video/mp4" else "image/jpeg"
+        val isGif = item.type == "gif"
+        val ext = when {
+            isVideo -> "mp4"
+            isGif -> "gif"
+            else -> "jpg"
+        }
+        val mime = when {
+            isVideo -> "video/mp4"
+            isGif -> "image/gif"
+            else -> "image/jpeg"
+        }
         val name = "TurboSwap_${System.currentTimeMillis()}.$ext"
         val relPath = (if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/TurboSwap"
         val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI

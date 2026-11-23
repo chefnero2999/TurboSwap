@@ -2,8 +2,14 @@ package com.neroturbo.swap.engine
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
@@ -19,7 +25,9 @@ import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.opengl.GLUtils
+import android.os.BatteryManager
 import android.os.Environment
+import android.os.StatFs
 import android.provider.MediaStore
 import android.view.Surface
 import kotlinx.coroutines.CoroutineScope
@@ -29,15 +37,20 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 data class VideoInspectInfo(
     val uri: Uri,
@@ -78,15 +91,41 @@ data class VideoSwapOptions(
     val skinMatch: Float = 0.94f,
     val relight: Float = 0.85f,
     val feather: Float = 0.78f,
-    val antiMosaic: Float = 0.65f
+    val antiMosaic: Float = 0.65f,
+    // v0.13.0 Pro Editor & Speed extensions
+    val editorOnlyNoSwap: Boolean = false,
+    val previewSnippet2s: Boolean = false,
+    val speed: Float = 1.0f,              // 0.5..2.0
+    val speedRampCurve: String = "flat",  // "flat" | "ease_in_out" | "pulse"
+    val aspectRatio: String = "orig",     // "orig" | "9:16" | "16:9" | "1:1" | "4:5"
+    val faceAutoZoom: Boolean = false,
+    val blurredPad: Boolean = true,
+    val rotateDeg: Int = 0,               // 0 | 90 | 180 | 270
+    val flipH: Boolean = false,
+    val flipV: Boolean = false,
+    val cutSegmentsJson: String = "",     // [[startMs, endMs], ...]
+    val freezeAtMs: Long = -1L,
+    val freezeHoldMs: Long = 0L,
+    val dualFaceMode: String = "single",  // "single" | "dual_2person" | "cross_ab" | "morph_ab"
+    val morphCurve: String = "linear",    // "linear" | "ease_in_out" | "pingpong"
+    val splitScreenBeforeAfter: Boolean = false,
+    val exportFormat: String = "mp4",     // "mp4" | "gif"
+    val maskExpand: Float = 0.0f,
+    val opticalFlowTracking: Boolean = true,
+    val temporalOccReuse: Boolean = true,
+    val fast4TapShader: Boolean = true,
+    val gradeParams24: FloatArray = FloatArray(24),
+    val vhsRetro: Float = 0f,
+    val halation: Float = 0f,
+    val glitchFx: Float = 0f,
+    val kenBurnsZoom: Float = 0f,
+    val audioMix: AudioMixOptions = AudioMixOptions()
 )
 
 private class TemporalKpsSmoother {
     private var prev: FloatArray? = null
 
-    fun reset() {
-        prev = null
-    }
+    fun reset() { prev = null }
 
     fun smooth(raw: FloatArray): FloatArray {
         val p = prev
@@ -110,9 +149,7 @@ private class TemporalKpsSmoother {
 private class TemporalAnchors103Smoother {
     private var prev: FloatArray? = null
 
-    fun reset() {
-        prev = null
-    }
+    fun reset() { prev = null }
 
     fun smooth(raw103x3: FloatArray): FloatArray {
         val p = prev
@@ -121,7 +158,6 @@ private class TemporalAnchors103Smoother {
             prev = copy
             return copy
         }
-        // Estimate eye span from anchor 0 and 18 (outer eye corners)
         val eyeDist = max(
             8f,
             hypot((raw103x3[18 * 3] - raw103x3[0]).toDouble(), (raw103x3[18 * 3 + 1] - raw103x3[1]).toDouble()).toFloat()
@@ -133,9 +169,7 @@ private class TemporalAnchors103Smoother {
             val iw = i * 3 + 2
             val w = raw103x3[iw]
             if (w <= 0.01f) {
-                out[ix] = p[ix]
-                out[iy] = p[iy]
-                out[iw] = p[iw] * 0.8f
+                out[ix] = p[ix]; out[iy] = p[iy]; out[iw] = p[iw] * 0.8f
             } else {
                 val dx = abs(raw103x3[ix] - p[ix]) / eyeDist
                 val dy = abs(raw103x3[iy] - p[iy]) / eyeDist
@@ -164,6 +198,7 @@ private class VideoEglEncoderSurface(
     private var posLoc = 0
     private var uvLoc = 0
     private var texLoc = 0
+    private var fxLoc = 0
     private var texInitialized = false
 
     private val quadVerts: FloatBuffer = ByteBuffer
@@ -185,14 +220,9 @@ private class VideoEglEncoderSurface(
     init {
         display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         val vers = IntArray(2)
-        if (!EGL14.eglInitialize(display, vers, 0, vers, 1)) {
-            throw RuntimeException("eglInitialize failed")
-        }
+        if (!EGL14.eglInitialize(display, vers, 0, vers, 1)) throw RuntimeException("eglInitialize failed")
         val attribList = intArrayOf(
-            EGL14.EGL_RED_SIZE, 8,
-            EGL14.EGL_GREEN_SIZE, 8,
-            EGL14.EGL_BLUE_SIZE, 8,
-            EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
             EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
             0x3142, 1,
             EGL14.EGL_NONE
@@ -206,12 +236,8 @@ private class VideoEglEncoderSurface(
             display, configs[0], EGL14.EGL_NO_CONTEXT,
             intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0
         )
-        surface = EGL14.eglCreateWindowSurface(
-            display, configs[0], inputSurface, intArrayOf(EGL14.EGL_NONE), 0
-        )
-        if (!EGL14.eglMakeCurrent(display, surface, surface, context)) {
-            throw RuntimeException("eglMakeCurrent failed")
-        }
+        surface = EGL14.eglCreateWindowSurface(display, configs[0], inputSurface, intArrayOf(EGL14.EGL_NONE), 0)
+        if (!EGL14.eglMakeCurrent(display, surface, surface, context)) throw RuntimeException("eglMakeCurrent failed")
 
         val vsSrc = """
             attribute vec2 aPos;
@@ -226,8 +252,27 @@ private class VideoEglEncoderSurface(
             precision mediump float;
             varying vec2 vUv;
             uniform sampler2D uTex;
+            uniform vec4 uVideoFx; // (vhs, halation, glitch, timePhase)
             void main() {
-                gl_FragColor = texture2D(uTex, vUv);
+                vec2 uv = vUv;
+                if (uVideoFx.z > 0.01) {
+                    float band = step(0.82, fract(sin(floor(uv.y * 28.0) * 19.3 + uVideoFx.w * 11.0) * 43758.5));
+                    uv.x += (band - 0.5) * 0.045 * uVideoFx.z;
+                }
+                vec3 col = texture2D(uTex, clamp(uv, 0.001, 0.999)).rgb;
+                if (uVideoFx.x > 0.01) {
+                    float shift = 0.0045 * uVideoFx.x;
+                    float r = texture2D(uTex, clamp(uv + vec2(shift, 0.0), 0.0, 1.0)).r;
+                    float b = texture2D(uTex, clamp(uv - vec2(shift, 0.0), 0.0, 1.0)).b;
+                    float scan = 0.92 + 0.08 * sin(uv.y * 420.0);
+                    col = mix(col, vec3(r, col.g, b) * scan, uVideoFx.x);
+                }
+                if (uVideoFx.y > 0.01) {
+                    float lum = dot(col, vec3(0.299, 0.587, 0.114));
+                    float glow = smoothstep(0.68, 1.0, lum) * uVideoFx.y * 0.25;
+                    col = clamp(col + vec3(glow, glow * 0.45, glow * 0.2), 0.0, 1.0);
+                }
+                gl_FragColor = vec4(col, 1.0);
             }
         """.trimIndent()
 
@@ -243,6 +288,7 @@ private class VideoEglEncoderSurface(
         posLoc = GLES20.glGetAttribLocation(program, "aPos")
         uvLoc = GLES20.glGetAttribLocation(program, "aUv")
         texLoc = GLES20.glGetUniformLocation(program, "uTex")
+        fxLoc = GLES20.glGetUniformLocation(program, "uVideoFx")
 
         val texArr = IntArray(1)
         GLES20.glGenTextures(1, texArr, 0)
@@ -261,7 +307,7 @@ private class VideoEglEncoderSurface(
         return sh
     }
 
-    fun drawBitmap(bmp: Bitmap, ptsUs: Long) {
+    fun drawBitmap(bmp: Bitmap, ptsUs: Long, vhs: Float = 0f, halation: Float = 0f, glitch: Float = 0f) {
         EGL14.eglMakeCurrent(display, surface, surface, context)
         GLES20.glViewport(0, 0, width, height)
         GLES20.glUseProgram(program)
@@ -274,6 +320,7 @@ private class VideoEglEncoderSurface(
             GLUtils.texSubImage2D(GLES20.GL_TEXTURE_2D, 0, 0, 0, bmp)
         }
         GLES20.glUniform1i(texLoc, 0)
+        GLES20.glUniform4f(fxLoc, vhs, halation, glitch, ((ptsUs / 100_000L) % 100L) / 10.0f)
 
         quadVerts.position(0)
         GLES20.glEnableVertexAttribArray(posLoc)
@@ -313,35 +360,15 @@ object VideoSwapEngine {
     @Volatile var currentVideo: VideoInspectInfo? = null
     @Volatile var lastOutputFile: File? = null
     @Volatile var lastVaultItemId: String? = null
+    @Volatile var lastVideoFormat: String = "mp4"
 
-    // Multi-source support directly on Video tab (falls back to Studio Sources if empty)
     val videoSources: MutableList<SourceSlot> = mutableListOf()
     private var seqCounter = 0L
 
-    // Runtime live toggles (adjustable even while rendering!)
     @Volatile var livePreviewEnabled: Boolean = true
     @Volatile var showMetricsEnabled: Boolean = true
     @Volatile var faceRecMetricEnabled: Boolean = false
     @Volatile private var cancelRequested: Boolean = false
-
-    private val cachedPatchRgb: ByteBuffer by lazy {
-        ByteBuffer.allocateDirect(3 * 256 * 256 * 4).order(ByteOrder.nativeOrder())
-    }
-    private val cachedPatchMask: ByteBuffer by lazy {
-        ByteBuffer.allocateDirect(256 * 256 * 4).order(ByteOrder.nativeOrder())
-    }
-    private val cachedOccMask: ByteBuffer by lazy {
-        ByteBuffer.allocateDirect(256 * 256 * 4).order(ByteOrder.nativeOrder())
-    }
-
-    private fun copyBuffer(src: ByteBuffer, dst: ByteBuffer, bytes: Int) {
-        val dup = src.duplicate()
-        dup.position(0)
-        dup.limit(bytes)
-        dst.clear()
-        dst.put(dup)
-        dst.rewind()
-    }
 
     suspend fun addVideoSourcesFromUris(
         context: Context,
@@ -350,28 +377,15 @@ object VideoSwapEngine {
     ): Map<String, Any?> = withContext(Dispatchers.Default) {
         val maxSide = AppSettings.load(context).previewMaxSide
         val dir = File(context.cacheDir, "previews").apply { mkdirs() }
-        if (replaceExisting) {
-            videoSources.clear()
-        }
+        if (replaceExisting) videoSources.clear()
         var added = 0
         for (uri in uris) {
             val bmp = SwapController.decodeBitmap(context, uri, maxSide)
             val lm = HybridLandmarkBridge.detectAnchors(bmp, 0)
             val id = "vsrc_${++seqCounter}_${System.currentTimeMillis()}"
             val thumbFile = File(dir, "$id.jpg")
-            FileOutputStream(thumbFile).use { out ->
-                bmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
-            }
-            videoSources.add(
-                SourceSlot(
-                    id = id,
-                    uri = uri,
-                    previewPath = thumbFile.absolutePath,
-                    bitmap = bmp,
-                    lmResult = lm,
-                    selectedFaceIdx = 0
-                )
-            )
+            FileOutputStream(thumbFile).use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            videoSources.add(SourceSlot(id, uri, thumbFile.absolutePath, bmp, lm, 0))
             added++
         }
         getStatusSnapshot() + mapOf("ok" to (added > 0), "added" to added)
@@ -387,34 +401,28 @@ object VideoSwapEngine {
         return getStatusSnapshot()
     }
 
+    fun clearVideo(): Map<String, Any?> {
+        if (activeJob?.isActive == true) cancelProcessing()
+        currentVideo = null
+        lastOutputFile = null
+        lastVaultItemId = null
+        return getStatusSnapshot()
+    }
+
     suspend fun inspectVideo(context: Context, uri: Uri): Map<String, Any?> =
         withContext(Dispatchers.IO) {
             val retriever = MediaMetadataRetriever()
-            var rawW = 0
-            var rawH = 0
-            var rot = 0
-            var durationMs = 0L
-            var fps = 30f
-            var hasAudio = false
-            val thumbFile = File(
-                File(context.cacheDir, "previews").apply { mkdirs() },
-                "vid_thumb_${System.currentTimeMillis()}.jpg"
-            )
+            var rawW = 0; var rawH = 0; var rot = 0; var durationMs = 0L; var fps = 30f; var hasAudio = false
+            val thumbFile = File(File(context.cacheDir, "previews").apply { mkdirs() }, "vid_thumb_${System.currentTimeMillis()}.jpg")
             try {
                 retriever.setDataSource(context, uri)
                 rawW = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 rawH = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
                 durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                val frameBmp = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                if (frameBmp != null) {
-                    if (rawW == 0 || rawH == 0) {
-                        rawW = frameBmp.width
-                        rawH = frameBmp.height
-                    }
-                    FileOutputStream(thumbFile).use { out ->
-                        frameBmp.compress(Bitmap.CompressFormat.JPEG, 88, out)
-                    }
+                retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frameBmp ->
+                    if (rawW == 0 || rawH == 0) { rawW = frameBmp.width; rawH = frameBmp.height }
+                    FileOutputStream(thumbFile).use { frameBmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
                 }
             } finally {
                 try { retriever.release() } catch (_: Throwable) {}
@@ -430,12 +438,8 @@ object VideoSwapEngine {
                         if (fmt.containsKey(MediaFormat.KEY_FRAME_RATE)) {
                             fps = fmt.getInteger(MediaFormat.KEY_FRAME_RATE).toFloat().coerceIn(5f, 120f)
                         }
-                        if (fmt.containsKey(MediaFormat.KEY_ROTATION)) {
-                            rot = fmt.getInteger(MediaFormat.KEY_ROTATION)
-                        }
-                    } else if (mime.startsWith("audio/")) {
-                        hasAudio = true
-                    }
+                        if (fmt.containsKey(MediaFormat.KEY_ROTATION)) rot = fmt.getInteger(MediaFormat.KEY_ROTATION)
+                    } else if (mime.startsWith("audio/")) hasAudio = true
                 }
             } finally {
                 try { extractor.release() } catch (_: Throwable) {}
@@ -443,19 +447,34 @@ object VideoSwapEngine {
 
             val uprightW = if (rot == 90 || rot == 270) rawH else rawW
             val uprightH = if (rot == 90 || rot == 270) rawW else rawH
-            val info = VideoInspectInfo(
-                uri = uri,
-                width = uprightW,
-                height = uprightH,
-                rotation = rot,
-                durationMs = durationMs,
-                fps = fps,
-                hasAudio = hasAudio,
-                thumbPath = if (thumbFile.exists()) thumbFile.absolutePath else ""
-            )
+            val info = VideoInspectInfo(uri, uprightW, uprightH, rot, durationMs, fps, hasAudio,
+                if (thumbFile.exists()) thumbFile.absolutePath else "")
             currentVideo = info
             info.toMap()
         }
+
+    suspend fun extractFrameThumbnail(context: Context, timeMs: Long): String? = withContext(Dispatchers.IO) {
+        val vid = currentVideo ?: return@withContext null
+        val ret = MediaMetadataRetriever()
+        try {
+            ret.setDataSource(context, vid.uri)
+            val bmp = ret.getFrameAtTime(timeMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return@withContext null
+            val f = File(File(context.cacheDir, "previews").apply { mkdirs() }, "seek_${timeMs}_${System.currentTimeMillis()}.jpg")
+            FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.JPEG, 84, it) }
+            bmp.recycle()
+            f.absolutePath
+        } catch (_: Throwable) {
+            null
+        } finally {
+            try { ret.release() } catch (_: Throwable) {}
+        }
+    }
+
+    suspend fun getWaveformPeaks(context: Context, bars: Int = 100): List<Double> = withContext(Dispatchers.IO) {
+        val vid = currentVideo ?: return@withContext List(bars) { 0.08 }
+        if (!vid.hasAudio) return@withContext List(bars) { 0.05 }
+        AudioMixerEngine.extractWaveformPeaks(context, vid.uri, bars)
+    }
 
     fun getStatusSnapshot(): Map<String, Any?> {
         val vid = currentVideo
@@ -463,28 +482,19 @@ object VideoSwapEngine {
         return mapOf(
             "running" to (activeJob?.isActive == true),
             "video" to vid?.toMap(),
-            "videoSources" to videoSources.map {
-                mapOf(
-                    "id" to it.id,
-                    "path" to it.previewPath,
-                    "ready" to (it.kps5 != null)
-                )
-            },
+            "videoSources" to videoSources.map { mapOf("id" to it.id, "path" to it.previewPath, "ready" to (it.kps5 != null)) },
             "studioSourceCount" to studioSources.count { it.kps5 != null },
             "studioSideCount" to SwapController.sideItems.count { it.kps5 != null },
             "outputPath" to lastOutputFile?.absolutePath,
             "lastVaultId" to lastVaultItemId,
+            "lastVideoFormat" to lastVideoFormat,
             "livePreview" to livePreviewEnabled,
             "showMetrics" to showMetricsEnabled,
             "faceRecMetric" to faceRecMetricEnabled
         )
     }
 
-    fun setRuntimeFlags(
-        livePreview: Boolean? = null,
-        showMetrics: Boolean? = null,
-        faceRecMetric: Boolean? = null
-    ) {
+    fun setRuntimeFlags(livePreview: Boolean? = null, showMetrics: Boolean? = null, faceRecMetric: Boolean? = null) {
         livePreview?.let { livePreviewEnabled = it }
         showMetrics?.let { showMetricsEnabled = it }
         faceRecMetric?.let { faceRecMetricEnabled = it }
@@ -498,17 +508,72 @@ object VideoSwapEngine {
         eventSink?.invoke(payload)
     }
 
-    fun startVideoSwap(context: Context, options: VideoSwapOptions): Map<String, Any?> {
-        if (activeJob?.isActive == true) {
-            return mapOf("ok" to false, "error" to "Video swap already running")
+    private fun checkHardwareGuards(context: Context, settings: AppSettingsData): Triple<Boolean, Int, String?> {
+        var extraSkip = 0
+        var warn: String? = null
+        if (settings.lowStorageGuardEnabled) {
+            try {
+                val sf = StatFs(context.filesDir.absolutePath)
+                if (sf.availableBytes < 110L * 1024L * 1024L) {
+                    return Triple(false, 0, "Low storage (< 110 MB free) — clear Vault or device space")
+                }
+            } catch (_: Throwable) {}
         }
+        try {
+            val bat = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            if (bat != null) {
+                val tempTenths = bat.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 300)
+                val level = bat.getIntExtra(BatteryManager.EXTRA_LEVEL, 80)
+                val scale = bat.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                val pct = (level * 100) / scale
+                if (settings.thermalGuardEnabled && tempTenths >= 435) {
+                    extraSkip += 1
+                    warn = "Thermal Cool Guard (${tempTenths / 10f}°C)"
+                }
+                if (settings.batteryGuardEnabled && pct in 1..10) {
+                    extraSkip += 1
+                    warn = "Low Battery Saver ($pct%)"
+                }
+            }
+        } catch (_: Throwable) {}
+        return Triple(true, extraSkip, warn)
+    }
+
+    private fun parseCutSegments(jsonStr: String): List<Pair<Long, Long>> {
+        if (jsonStr.isBlank()) return emptyList()
+        return try {
+            val arr = JSONArray(jsonStr)
+            val list = mutableListOf<Pair<Long, Long>>()
+            for (i in 0 until arr.length()) {
+                val pair = arr.optJSONArray(i) ?: continue
+                if (pair.length() >= 2) {
+                    val s = pair.getLong(0) * 1000L
+                    val e = pair.getLong(1) * 1000L
+                    if (e > s) list.add(s to e)
+                }
+            }
+            list
+        } catch (_: Throwable) {
+            emptyList()
+        }
+    }
+
+    fun startVideoSwap(context: Context, options: VideoSwapOptions): Map<String, Any?> {
+        if (activeJob?.isActive == true) return mapOf("ok" to false, "error" to "Video swap already running")
         val vid = currentVideo ?: return mapOf("ok" to false, "error" to "Pick a Target video first")
 
         val activeSources = if (videoSources.isNotEmpty()) videoSources else SwapController.sourceItems
         val validSources = activeSources.filter { it.kps5 != null }
-        if (validSources.isEmpty()) {
-            return mapOf("ok" to false, "error" to "Add at least 1 Source portrait in Video or Studio tab")
+        if (!options.editorOnlyNoSwap && options.dualFaceMode != "cross_ab" && validSources.isEmpty()) {
+            return mapOf("ok" to false, "error" to "Add at least 1 Source portrait (or enable Editor-Only mode)")
         }
+        if (options.dualFaceMode == "morph_ab" && validSources.size < 2) {
+            return mapOf("ok" to false, "error" to "Morph A→B requires at least 2 Source portraits")
+        }
+
+        val settings = AppSettings.load(context)
+        val (okGuard, _, errGuard) = checkHardwareGuards(context, settings)
+        if (!okGuard) return mapOf("ok" to false, "error" to (errGuard ?: "Guard blocked render"))
 
         livePreviewEnabled = options.livePreview
         showMetricsEnabled = options.showMetrics
@@ -516,14 +581,99 @@ object VideoSwapEngine {
         cancelRequested = false
 
         val appCtx = context.applicationContext
+        SwapForegroundService.start(appCtx, "TurboSwap Video Engine", "Rendering ${vid.width}×${vid.height}...")
         activeJob = scope.launch {
             try {
                 runVideoSwapPipeline(appCtx, vid, validSources, SwapController.sideItems, options)
             } catch (t: Throwable) {
                 emitEvent(mapOf("status" to "error", "error" to (t.message ?: t.javaClass.simpleName)))
+            } finally {
+                SwapForegroundService.stop(appCtx)
             }
         }
         return mapOf("ok" to true)
+    }
+
+    private fun computeOutputDims(srcW: Int, srcH: Int, options: VideoSwapOptions): Pair<Int, Int> {
+        val effMax = if (options.previewSnippet2s) min(480, options.maxResolution) else options.maxResolution
+        val baseW = if (options.rotateDeg == 90 || options.rotateDeg == 270) srcH else srcW
+        val baseH = if (options.rotateDeg == 90 || options.rotateDeg == 270) srcW else srcH
+        val targetAspect = when (options.aspectRatio) {
+            "9:16" -> 9f / 16f
+            "16:9" -> 16f / 9f
+            "1:1" -> 1f
+            "4:5" -> 4f / 5f
+            else -> baseW.toFloat() / max(1, baseH).toFloat()
+        }
+        var outW: Int
+        var outH: Int
+        if (targetAspect >= 1f) {
+            outW = effMax.coerceAtLeast(128)
+            outH = (outW / targetAspect).roundToInt()
+        } else {
+            outH = effMax.coerceAtLeast(128)
+            outW = (outH * targetAspect).roundToInt()
+        }
+        if (options.aspectRatio == "orig") {
+            val longest = max(baseW, baseH).coerceAtLeast(16)
+            val s = if (longest > effMax) effMax.toFloat() / longest.toFloat() else 1f
+            outW = (baseW * s).roundToInt()
+            outH = (baseH * s).roundToInt()
+        }
+        outW = (((outW + 8) / 16) * 16).coerceAtLeast(128)
+        outH = (((outH + 8) / 16) * 16).coerceAtLeast(128)
+        return outW to outH
+    }
+
+    private fun renderCanvasTransform(
+        srcBmp: Bitmap,
+        dstBmp: Bitmap,
+        options: VideoSwapOptions,
+        kps5: FloatArray?,
+        progressT: Float
+    ) {
+        val c = Canvas(dstBmp)
+        c.drawColor(Color.BLACK)
+        val dw = dstBmp.width.toFloat()
+        val dh = dstBmp.height.toFloat()
+
+        val m = Matrix()
+        val sw = srcBmp.width.toFloat()
+        val sh = srcBmp.height.toFloat()
+        m.postTranslate(-sw * 0.5f, -sh * 0.5f)
+        if (options.rotateDeg != 0) m.postRotate(options.rotateDeg.toFloat())
+        if (options.flipH || options.flipV) m.postScale(if (options.flipH) -1f else 1f, if (options.flipV) -1f else 1f)
+
+        val rotW = if (options.rotateDeg == 90 || options.rotateDeg == 270) sh else sw
+        val rotH = if (options.rotateDeg == 90 || options.rotateDeg == 270) sw else sh
+
+        val kbScale = 1.0f + options.kenBurnsZoom * 0.18f * progressT
+        if (options.blurredPad && options.aspectRatio != "orig") {
+            val coverScale = max(dw / rotW, dh / rotH) * 1.05f
+            val bgMat = Matrix(m)
+            bgMat.postScale(coverScale, coverScale)
+            bgMat.postTranslate(dw * 0.5f, dh * 0.5f)
+            val bgPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 128 }
+            c.drawBitmap(srcBmp, bgMat, bgPaint)
+        }
+
+        val fitScale = if (options.faceAutoZoom || !options.blurredPad) {
+            max(dw / rotW, dh / rotH)
+        } else {
+            min(dw / rotW, dh / rotH)
+        } * kbScale
+
+        var offsetX = dw * 0.5f
+        var offsetY = dh * 0.5f
+        if (options.faceAutoZoom && kps5 != null && kps5.size >= 6 && options.rotateDeg == 0) {
+            val fcx = (kps5[0] + kps5[2] + kps5[4]) / 3f
+            val fcy = (kps5[1] + kps5[3] + kps5[5]) / 3f
+            offsetX = (dw * 0.5f - (fcx - sw * 0.5f) * fitScale).coerceIn(dw * 0.25f, dw * 0.75f)
+            offsetY = (dh * 0.46f - (fcy - sh * 0.5f) * fitScale).coerceIn(dh * 0.25f, dh * 0.75f)
+        }
+        m.postScale(fitScale, fitScale)
+        m.postTranslate(offsetX, offsetY)
+        c.drawBitmap(srcBmp, m, Paint(Paint.FILTER_BITMAP_FLAG))
     }
 
     private suspend fun CoroutineScope.runVideoSwapPipeline(
@@ -534,49 +684,48 @@ object VideoSwapEngine {
         options: VideoSwapOptions
     ) {
         val settings = AppSettings.load(context)
+        val effSwapper = NeuralFaceEngine.effectiveModelId(settings, isVideo = true, kind = "swapper")
+        val effMasker = NeuralFaceEngine.effectiveModelId(settings, isVideo = true, kind = "masker")
+        val effRestorer = NeuralFaceEngine.effectiveModelId(settings, isVideo = true, kind = "restorer")
 
-        // 1. Prepare Source identity (multi-source + side angles)
-        val mainSrc = sources.first()
-        val firstSide = sides.firstOrNull()
-        NativeEngine.nativePrepareSource(
-            mainSrc.bitmap,
-            mainSrc.lmResult.packed103x3,
-            mainSrc.lmResult.confidence,
-            firstSide?.bitmap,
-            firstSide?.lmResult?.packed103x3,
-            firstSide?.lmResult?.confidence ?: 0f
-        )
-
-        val useNeural = (options.mode != "turbo_3d") && NeuralFaceEngine.isReady
-        if (useNeural) {
-            val frontalPairs = sources.mapNotNull { s -> s.kps5?.let { s.bitmap to it } }
-            val sidePairs = sides.mapNotNull { s -> s.kps5?.let { s.bitmap to it } }
-            NeuralFaceEngine.prepareMultiSourceEmbedding(frontalPairs, sidePairs)
+        // Prepare Source Identities
+        var embA: FloatArray? = null
+        var embB: FloatArray? = null
+        if (!options.editorOnlyNoSwap && sources.isNotEmpty()) {
+            val mainSrc = sources.first()
+            val firstSide = sides.firstOrNull()
+            NativeEngine.nativePrepareSource(
+                mainSrc.bitmap, mainSrc.lmResult.packed103x3, mainSrc.lmResult.confidence,
+                firstSide?.bitmap, firstSide?.lmResult?.packed103x3, firstSide?.lmResult?.confidence ?: 0f
+            )
+            if (NeuralFaceEngine.isReady) {
+                val frontalPairs = sources.mapNotNull { s -> s.kps5?.let { s.bitmap to it } }
+                val sidePairs = sides.mapNotNull { s -> s.kps5?.let { s.bitmap to it } }
+                NeuralFaceEngine.prepareMultiSourceEmbedding(frontalPairs, sidePairs)
+                embA = sources.getOrNull(0)?.let { s -> s.kps5?.let { NeuralFaceEngine.extractNormalizedEmbedding(s.bitmap, it) } }
+                embB = sources.getOrNull(1)?.let { s -> s.kps5?.let { NeuralFaceEngine.extractNormalizedEmbedding(s.bitmap, it) } }
+            }
         }
 
-        // 2. Encoder-safe upright dimensions (multiples of 16)
-        val longest = max(vid.width, vid.height).coerceAtLeast(16)
-        val scale = if (longest > options.maxResolution) {
-            options.maxResolution.toFloat() / longest.toFloat()
-        } else 1.0f
-        val outW = (((vid.width * scale).roundToInt() + 8) / 16 * 16).coerceAtLeast(128)
-        val outH = (((vid.height * scale).roundToInt() + 8) / 16 * 16).coerceAtLeast(128)
+        val useNeural = !options.editorOnlyNoSwap && (options.mode != "turbo_3d") && NeuralFaceEngine.isReady
+        val (outW, outH) = computeOutputDims(vid.width, vid.height, options)
+        val decW = (((vid.width * (min(outW, outH).toFloat() / min(vid.width, vid.height).coerceAtLeast(16))).roundToInt() + 8) / 16 * 16).coerceAtLeast(128)
+        val decH = (((vid.height * (decW.toFloat() / vid.width.coerceAtLeast(16))).roundToInt() + 8) / 16 * 16).coerceAtLeast(128)
 
-        // 3. Trim window [trimStartUs, trimEndUs]
-        val trimStartMs = options.trimStartMs.coerceIn(0L, max(0L, vid.durationMs - 500L))
-        val rawEndMs = if (options.trimEndMs > trimStartMs) options.trimEndMs else vid.durationMs
+        val trimStartMs = options.trimStartMs.coerceIn(0L, max(0L, vid.durationMs - 400L))
+        val rawEndMs = if (options.previewSnippet2s) min(vid.durationMs, trimStartMs + 2200L)
+        else if (options.trimEndMs > trimStartMs) options.trimEndMs else vid.durationMs
         val trimEndMs = rawEndMs.coerceIn(trimStartMs + 400L, max(trimStartMs + 400L, vid.durationMs))
         val trimStartUs = trimStartMs * 1000L
         val trimEndUs = trimEndMs * 1000L
+        val cutSegmentsUs = parseCutSegments(options.cutSegmentsJson)
         val effectiveDurationMs = (trimEndMs - trimStartMs).coerceAtLeast(400L)
 
+        val isGifExport = (options.exportFormat == "gif")
         val outDir = File(context.cacheDir, "video_out").apply { mkdirs() }
         outDir.listFiles()?.forEach { if (it.isFile) it.delete() }
-        val outFile = File(outDir, "TurboSwap_${System.currentTimeMillis()}.mp4")
-        val livePreviewFile = File(
-            File(context.cacheDir, "previews").apply { mkdirs() },
-            "vid_live_${System.currentTimeMillis()}.jpg"
-        )
+        val outFile = File(outDir, "TurboSwap_${System.currentTimeMillis()}.${if (isGifExport) "gif" else "mp4"}")
+        val livePreviewFile = File(File(context.cacheDir, "previews").apply { mkdirs() }, "vid_live_${System.currentTimeMillis()}.jpg")
 
         val extractor = MediaExtractor()
         val audioExtractor = MediaExtractor()
@@ -592,65 +741,76 @@ object VideoSwapEngine {
         var firstKeptRawPtsUs = -1L
         var lastKeptRawPtsUs = -1L
         var lastGoodPreviewBmp: Bitmap? = null
+        val gifFrames = if (isGifExport) ArrayList<Bitmap>(180) else null
 
         try {
             extractor.setDataSource(context, vid.uri, null)
             var videoTrack = -1
             var videoFmt: MediaFormat? = null
             var audioFmt: MediaFormat? = null
-
             for (i in 0 until extractor.trackCount) {
                 val fmt = extractor.getTrackFormat(i)
                 val mime = fmt.getString(MediaFormat.KEY_MIME) ?: ""
-                if (mime.startsWith("video/") && videoTrack < 0) {
-                    videoTrack = i
-                    videoFmt = fmt
-                } else if (mime.startsWith("audio/") && audioTrack < 0) {
-                    audioTrack = i
-                    audioFmt = fmt
-                }
+                if (mime.startsWith("video/") && videoTrack < 0) { videoTrack = i; videoFmt = fmt }
+                else if (mime.startsWith("audio/") && audioTrack < 0) { audioTrack = i; audioFmt = fmt }
             }
-            if (videoTrack < 0 || videoFmt == null) {
-                throw RuntimeException("No video track found")
-            }
+            if (videoTrack < 0 || videoFmt == null) throw RuntimeException("No video track found")
             extractor.selectTrack(videoTrack)
-            if (trimStartUs > 0L) {
-                extractor.seekTo(trimStartUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-            }
-            videoFmt.setInteger(
-                MediaFormat.KEY_COLOR_FORMAT,
-                MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible
-            )
+            if (trimStartUs > 0L) extractor.seekTo(trimStartUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            videoFmt.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
 
             val videoMime = videoFmt.getString(MediaFormat.KEY_MIME) ?: "video/avc"
             decoder = MediaCodec.createDecoderByType(videoMime)
             decoder.configure(videoFmt, null, null, 0)
             decoder.start()
 
-            val targetFps = if (options.fpsCap > 0) {
-                minOf(options.fpsCap.toFloat(), vid.fps)
-            } else vid.fps
-            val minFrameIntervalUs = if (options.fpsCap > 0) (1_000_000L / options.fpsCap) else 0L
-            val estimatedTotalFrames = ((effectiveDurationMs / 1000.0) * targetFps).roundToInt().coerceAtLeast(1)
-
-            val encFmt = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, outW, outH).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                val bitrate = (outW.toLong() * outH.toLong() * 4L).coerceIn(2_500_000L, 12_000_000L).toInt()
-                setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-                setInteger(MediaFormat.KEY_FRAME_RATE, targetFps.roundToInt().coerceIn(10, 60))
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            val targetFps = when {
+                isGifExport -> minOf(12f, vid.fps)
+                options.fpsCap > 0 -> minOf(options.fpsCap.toFloat(), vid.fps)
+                else -> vid.fps
             }
-            encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-            encoder.configure(encFmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            val encInputSurface = encoder.createInputSurface()
-            encoder.start()
-            eglSurface = VideoEglEncoderSurface(encInputSurface, outW, outH)
+            val minFrameIntervalUs = if (targetFps > 0) (1_000_000L / targetFps.toLong()).coerceAtLeast(1L) else 0L
+            val estimatedTotalFrames = ((effectiveDurationMs / 1000.0) * targetFps / options.speed.coerceIn(0.5f, 2.0f)).roundToInt().coerceAtLeast(1)
 
-            muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            // Mix/stretch custom audio track upfront if needed
+            val customAudioFile = if (!isGifExport && !options.previewSnippet2s &&
+                (options.audioMix.bgmUri != null || abs(options.speed - 1.0f) > 0.03f ||
+                    abs(options.audioMix.eqBass) > 0.05f || abs(options.audioMix.eqMid) > 0.05f ||
+                    abs(options.audioMix.eqTreble) > 0.05f || options.audioMix.voiceFx != "none" ||
+                    abs(options.audioMix.originalVolume - 1.0f) > 0.05f)
+            ) {
+                val aOut = File(outDir, "mixed_audio_${System.currentTimeMillis()}.mp4")
+                val targetDurUs = ((effectiveDurationMs * 1000L) / options.speed.coerceIn(0.5f, 2.0f)).toLong()
+                if (AudioMixerEngine.processAndEncodeAudioTrack(
+                        context, vid.uri, trimStartUs, trimEndUs, targetDurUs, options.audioMix, aOut
+                    )
+                ) aOut else null
+            } else null
+
             var muxVideoTrack = -1
+            if (!isGifExport) {
+                val useHevc = settings.videoCodec == "hevc"
+                val outMime = if (useHevc) MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+                val encFmt = MediaFormat.createVideoFormat(outMime, outW, outH).apply {
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                    val userBitrate = settings.videoBitrateMbps.coerceIn(6, 32) * 1_000_000
+                    val bitrate = (outW.toLong() * outH.toLong() * 5L).coerceIn(2_500_000L, userBitrate.toLong()).toInt()
+                    setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+                    setInteger(MediaFormat.KEY_FRAME_RATE, targetFps.roundToInt().coerceIn(10, 60))
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+                }
+                encoder = MediaCodec.createEncoderByType(outMime)
+                encoder.configure(encFmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                val encInputSurface = encoder.createInputSurface()
+                encoder.start()
+                eglSurface = VideoEglEncoderSurface(encInputSurface, outW, outH)
+                muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            }
 
-            val frameBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-            val swapOutBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val decBmp = Bitmap.createBitmap(decW, decH, Bitmap.Config.ARGB_8888)
+            val prevDecBmp = Bitmap.createBitmap(decW, decH, Bitmap.Config.ARGB_8888)
+            val swapOutBmp = Bitmap.createBitmap(decW, decH, Bitmap.Config.ARGB_8888)
+            val finalOutBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
             val thumbSnapBmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
 
             val kpsSmoother = TemporalKpsSmoother()
@@ -658,25 +818,29 @@ object VideoSwapEngine {
             var lastKnownKps: FloatArray? = null
             var lastKnown103: FloatArray? = null
             var missedFaceStreak = 0
+            var hasPrevFrame = false
 
             var hasCachedPatch = false
-            var cachedOcc = false
             var cachedSwapperId = "hififace"
             var keyframeKps: FloatArray? = null
             var framesSinceKeyframe = 0
             var keyframeCount = 0
+            val hist16 = FloatArray(16)
+            val frameMetrics3 = FloatArray(3)
 
             var lastBaseSimPct: Float? = null
             var lastSwapSimPct: Float? = null
 
             var inputDone = false
             var decodeDone = false
-            var encoderDone = false
+            var encoderDone = isGifExport
+            var freezeInjected = false
 
             var lastKeptPtsUs = -1_000_000L
             var lastEncodedPtsUs = -1L
             var lastPreviewEmitNs = 0L
             val tPipelineStart = System.nanoTime()
+            val hasProGrade = options.gradeParams24.any { abs(it) > 0.005f }
 
             val decInfo = MediaCodec.BufferInfo()
             val encInfo = MediaCodec.BufferInfo()
@@ -684,26 +848,30 @@ object VideoSwapEngine {
             fun drainEncoder(endOfStream: Boolean) {
                 val enc = encoder ?: return
                 val mx = muxer ?: return
-                if (endOfStream) {
-                    try { enc.signalEndOfInputStream() } catch (_: Throwable) {}
-                }
+                if (endOfStream) try { enc.signalEndOfInputStream() } catch (_: Throwable) {}
                 var emptyWaits = 0
                 while (true) {
                     val outIdx = enc.dequeueOutputBuffer(encInfo, if (endOfStream) 10_000L else 0L)
                     when {
-                        outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                            if (!endOfStream || ++emptyWaits > 240) break
-                        }
+                        outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> if (!endOfStream || ++emptyWaits > 240) break
                         outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             emptyWaits = 0
                             if (!muxerStarted) {
                                 muxVideoTrack = mx.addTrack(enc.outputFormat)
-                                if (audioTrack >= 0 && audioFmt != null) {
+                                if (customAudioFile != null) {
                                     try {
-                                        muxAudioTrack = mx.addTrack(audioFmt)
-                                    } catch (_: Throwable) {
-                                        muxAudioTrack = -1
-                                    }
+                                        audioExtractor.setDataSource(customAudioFile.absolutePath)
+                                        for (t in 0 until audioExtractor.trackCount) {
+                                            val af = audioExtractor.getTrackFormat(t)
+                                            if (af.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true) {
+                                                muxAudioTrack = mx.addTrack(af)
+                                                audioTrack = t
+                                                break
+                                            }
+                                        }
+                                    } catch (_: Throwable) { muxAudioTrack = -1 }
+                                } else if (audioTrack >= 0 && audioFmt != null && abs(options.speed - 1.0f) < 0.03f && options.audioMix.originalVolume > 0.02f) {
+                                    try { muxAudioTrack = mx.addTrack(audioFmt) } catch (_: Throwable) { muxAudioTrack = -1 }
                                 }
                                 mx.start()
                                 muxerStarted = true
@@ -713,8 +881,7 @@ object VideoSwapEngine {
                             emptyWaits = 0
                             val encodedBuf = enc.getOutputBuffer(outIdx)
                             if (encodedBuf != null && muxerStarted &&
-                                (encInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 &&
-                                encInfo.size > 0
+                                (encInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && encInfo.size > 0
                             ) {
                                 encodedBuf.position(encInfo.offset)
                                 encodedBuf.limit(encInfo.offset + encInfo.size)
@@ -722,8 +889,7 @@ object VideoSwapEngine {
                             }
                             enc.releaseOutputBuffer(outIdx, false)
                             if ((encInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                                encoderDone = true
-                                break
+                                encoderDone = true; break
                             }
                         }
                     }
@@ -732,31 +898,25 @@ object VideoSwapEngine {
 
             emitEvent(
                 mapOf(
-                    "status" to "running",
-                    "frame" to 0,
-                    "totalFrames" to estimatedTotalFrames,
-                    "progress" to 0.0,
-                    "avgMs" to 0.0,
-                    "etaSeconds" to 0.0,
-                    "logic" to if (useNeural) "Initializing Neural Keyframe" else "Initializing Turbo 3D"
+                    "status" to "running", "frame" to 0, "totalFrames" to estimatedTotalFrames,
+                    "progress" to 0.0, "avgMs" to 0.0, "etaSeconds" to 0.0,
+                    "logic" to when {
+                        options.editorOnlyNoSwap -> "Editor-Only Pipeline"
+                        useNeural -> "Optical-Flow + Cached GLES"
+                        else -> "Turbo 3D"
+                    }
                 )
             )
 
-            while (!encoderDone && isActive) {
-                // Handle clean user cancel -> finalize partial MP4!
+            while ((!encoderDone || (isGifExport && !decodeDone)) && isActive) {
                 if (cancelRequested) {
                     if (!decodeDone) {
                         decodeDone = true
-                        if (processedFrames > 0) {
-                            drainEncoder(endOfStream = true)
-                        } else {
-                            encoderDone = true
-                        }
+                        if (!isGifExport && processedFrames > 0) drainEncoder(true) else encoderDone = true
                     }
                     break
                 }
 
-                // Feed decoder
                 if (!inputDone) {
                     val inIdx = decoder.dequeueInputBuffer(10_000L)
                     if (inIdx >= 0) {
@@ -773,14 +933,14 @@ object VideoSwapEngine {
                     }
                 }
 
-                // Read decoded frame
                 if (!decodeDone) {
                     val outIdx = decoder.dequeueOutputBuffer(decInfo, 10_000L)
                     if (outIdx >= 0) {
                         val isEos = (decInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
                         val rawPtsUs = decInfo.presentationTimeUs
                         val pastEnd = (trimEndUs > 0L && rawPtsUs > trimEndUs)
-                        val inTrimWindow = (rawPtsUs >= trimStartUs) && !pastEnd
+                        val inCutSeg = cutSegmentsUs.isEmpty() || cutSegmentsUs.any { rawPtsUs in it.first..it.second }
+                        val inTrimWindow = (rawPtsUs >= trimStartUs) && !pastEnd && inCutSeg
                         val keepFrame = !isEos && decInfo.size > 0 && inTrimWindow &&
                             (minFrameIntervalUs == 0L || (rawPtsUs - lastKeptPtsUs) >= (minFrameIntervalUs * 9L / 10L))
 
@@ -794,203 +954,262 @@ object VideoSwapEngine {
                                 try {
                                     val planes = image.planes
                                     NativeEngine.nativeYuv420ToBitmap(
-                                        planes[0].buffer,
-                                        planes[1].buffer,
-                                        planes[2].buffer,
-                                        planes[0].rowStride,
-                                        planes[1].rowStride,
-                                        planes[1].pixelStride,
-                                        image.width,
-                                        image.height,
-                                        vid.rotation,
-                                        frameBmp
+                                        planes[0].buffer, planes[1].buffer, planes[2].buffer,
+                                        planes[0].rowStride, planes[1].rowStride, planes[1].pixelStride,
+                                        image.width, image.height, vid.rotation, decBmp
                                     )
-                                } finally {
-                                    image.close()
-                                }
+                                } finally { image.close() }
                                 decoder.releaseOutputBuffer(outIdx, false)
 
                                 val tFrame0 = System.nanoTime()
                                 var detectMs = 0.0
                                 var swapMs = 0.0
                                 var encodeMs = 0.0
-                                var logicTag = if (useNeural) "GLES Pyramid Reuse" else "Turbo 3D Smooth"
+                                val progressT = ((rawPtsUs - trimStartUs).toFloat() / (effectiveDurationMs * 1000f)).coerceIn(0f, 1f)
+                                var logicTag = when {
+                                    options.editorOnlyNoSwap -> "Pro Editor Pass"
+                                    useNeural -> "Cached Patch + LK Flow"
+                                    else -> "Turbo 3D Smooth"
+                                }
 
-                                var frameResultBmp: Bitmap = frameBmp
+                                // Periodically check thermal/battery guard every 25 frames
+                                var effKf = options.keyframeInterval
+                                if (processedFrames % 25 == 0) {
+                                    val (_, extraSkip, warn) = checkHardwareGuards(context, settings)
+                                    effKf += extraSkip
+                                    if (warn != null) logicTag = warn
+                                }
 
-                                if (useNeural) {
+                                NativeEngine.nativeComputeFrameMetrics(decBmp, hist16, hist16, frameMetrics3)
+                                val sceneCut = processedFrames > 0 && frameMetrics3[0] > 0.28f
+
+                                var swappedDecBmp: Bitmap = decBmp
+
+                                if (!options.editorOnlyNoSwap && useNeural) {
                                     val td0 = System.nanoTime()
-                                    val fastKps = HybridLandmarkBridge.detectVideoFast(frameBmp)
-                                    val rawKps = fastKps ?: if (missedFaceStreak >= 2 || processedFrames == 0) {
-                                        HybridLandmarkBridge.detectAnchors(frameBmp, 0).kps5
-                                    } else null
-                                    detectMs = (System.nanoTime() - td0) / 1_000_000.0
-
-                                    val smoothedKps = if (rawKps != null) {
-                                        missedFaceStreak = 0
-                                        val s = kpsSmoother.smooth(rawKps)
-                                        lastKnownKps = s
-                                        s
-                                    } else {
-                                        missedFaceStreak++
-                                        if (missedFaceStreak <= 3) {
-                                            logicTag = "Hold Last Track"
-                                            lastKnownKps
-                                        } else null
-                                    }
-
-                                    if (smoothedKps != null) {
+                                    if (options.dualFaceMode == "dual_2person" || options.dualFaceMode == "cross_ab") {
+                                        val multi = HybridLandmarkBridge.detectVideoMultiFast(decBmp, 2)
+                                        detectMs = (System.nanoTime() - td0) / 1_000_000.0
                                         val ts0 = System.nanoTime()
-                                        val eyeDist = max(
-                                            8f,
-                                            hypot(
-                                                (smoothedKps[2] - smoothedKps[0]).toDouble(),
-                                                (smoothedKps[3] - smoothedKps[1]).toDouble()
-                                            ).toFloat()
-                                        )
-                                        val kfKps = keyframeKps
-                                        var motionShift = 0f
-                                        if (kfKps != null) {
-                                            for (i in 0 until 5) {
-                                                val d = hypot(
-                                                    (smoothedKps[i * 2] - kfKps[i * 2]).toDouble(),
-                                                    (smoothedKps[i * 2 + 1] - kfKps[i * 2 + 1]).toDouble()
-                                                ).toFloat()
-                                                if (d > motionShift) motionShift = d
+                                        if (multi.size >= 2) {
+                                            var curWork = decBmp.copy(Bitmap.Config.ARGB_8888, true)
+                                            val f0Emb = if (options.dualFaceMode == "cross_ab") {
+                                                NeuralFaceEngine.extractNormalizedEmbedding(decBmp, multi[1])
+                                            } else embA
+                                            val f1Emb = if (options.dualFaceMode == "cross_ab") {
+                                                NeuralFaceEngine.extractNormalizedEmbedding(decBmp, multi[0])
+                                            } else (embB ?: embA)
+                                            for ((slotIdx, pair) in listOf(multi[0] to f0Emb, multi[1] to f1Emb).withIndex()) {
+                                                val patch = NeuralFaceEngine.runSwapPatchWithRawEmbedding(
+                                                    curWork, pair.first, pair.second, options.identityBlend,
+                                                    options.keepOcclusion, options.temporalOccReuse && processedFrames % effKf != 0,
+                                                    effSwapper, effMasker
+                                                ) ?: continue
+                                                val stepOut = Bitmap.createBitmap(decW, decH, Bitmap.Config.ARGB_8888)
+                                                val br = NativeEngine.nativeBlendNeuralPatchEx(
+                                                    curWork, stepOut, patch.patchRgbNchw, patch.patchMask, patch.occKeepMask,
+                                                    patch.patchSize, patch.mats12, options.skinMatch, options.relight, 1.0f,
+                                                    options.feather, if (options.keepOcclusion) 0.88f else 0.25f, 0.18f,
+                                                    options.antiMosaic, options.maskExpand, options.fast4TapShader, slotIdx
+                                                )
+                                                if (br[0] > 0.5f) curWork = stepOut
                                             }
-                                        }
-
-                                        val needKeyframe = !hasCachedPatch ||
-                                            framesSinceKeyframe >= options.keyframeInterval ||
-                                            (motionShift / eyeDist) > 0.08f
-
-                                        val mats12 = FloatArray(12)
-                                        var blendOk = false
-
-                                        if (needKeyframe) {
-                                            logicTag = "Neural Keyframe"
-                                            if (faceRecMetricEnabled) {
-                                                lastBaseSimPct = NeuralFaceEngine.computeFaceSimilarity(frameBmp, smoothedKps)
-                                            }
-                                            val patch = NeuralFaceEngine.runSwapPatch(
-                                                dstBmp = frameBmp,
-                                                dstKps5 = smoothedKps,
-                                                identityBlend = options.identityBlend,
-                                                useOcclusionMask = options.keepOcclusion,
-                                                preferredSwapper = settings.activeSwapper,
-                                                preferredMasker = settings.activeMasker
-                                            )
-                                            if (patch != null) {
-                                                copyBuffer(patch.patchRgbNchw, cachedPatchRgb, 3 * 256 * 256 * 4)
-                                                copyBuffer(patch.patchMask, cachedPatchMask, 256 * 256 * 4)
-                                                if (patch.occKeepMask != null) {
-                                                    copyBuffer(patch.occKeepMask, cachedOccMask, 256 * 256 * 4)
-                                                    cachedOcc = true
-                                                } else {
-                                                    cachedOcc = false
-                                                }
-                                                System.arraycopy(patch.mats12, 0, mats12, 0, 12)
-                                                cachedSwapperId = patch.swapperId
-                                                keyframeKps = smoothedKps.copyOf()
-                                                framesSinceKeyframe = 0
-                                                keyframeCount++
-                                                hasCachedPatch = true
-                                                blendOk = true
-                                            }
-                                        } else {
-                                            val tpl = NeuralFaceEngine.templateTypeForSwapper(cachedSwapperId)
-                                            if (NativeEngine.nativeComputeTemplateMats(smoothedKps, 256, tpl, mats12)) {
-                                                framesSinceKeyframe++
-                                                blendOk = true
-                                            }
-                                        }
-
-                                        if (blendOk && hasCachedPatch) {
-                                            cachedPatchRgb.rewind()
-                                            cachedPatchMask.rewind()
-                                            if (cachedOcc) cachedOccMask.rewind()
-                                            val bRes = NativeEngine.nativeBlendNeuralPatch(
-                                                frameBmp,
-                                                swapOutBmp,
-                                                cachedPatchRgb,
-                                                cachedPatchMask,
-                                                if (cachedOcc) cachedOccMask else null,
-                                                256,
-                                                mats12,
-                                                options.skinMatch,
-                                                options.relight,
-                                                1.0f,
-                                                options.feather,
-                                                if (options.keepOcclusion) 0.88f else 0.25f,
-                                                0.18f,
-                                                options.antiMosaic
-                                            )
-                                            if (bRes[0] > 0.5f) {
-                                                if (options.hdRestore256 && needKeyframe && NeuralFaceEngine.hasRestorer) {
-                                                    NeuralFaceEngine.runFaceRestore(swapOutBmp, smoothedKps, 0.55f, "gpen")
-                                                }
-                                                if (faceRecMetricEnabled && needKeyframe) {
-                                                    lastSwapSimPct = NeuralFaceEngine.computeFaceSimilarity(swapOutBmp, smoothedKps)
-                                                }
-                                                frameResultBmp = swapOutBmp
-                                            }
+                                            Canvas(swapOutBmp).drawBitmap(curWork, 0f, 0f, null)
+                                            curWork.recycle()
+                                            swappedDecBmp = swapOutBmp
+                                            lastKnownKps = multi.first()
+                                            logicTag = if (options.dualFaceMode == "cross_ab") "Cross-Swap A↔B" else "Dual 2-Face Swap"
+                                        } else if (multi.size == 1) {
+                                            lastKnownKps = kpsSmoother.smooth(multi.first())
                                         }
                                         swapMs = (System.nanoTime() - ts0) / 1_000_000.0
-                                    }
-                                } else {
-                                    // Turbo 3D Ultra-Fast (temporally smoothed 103 anchors + eye/pore-upgraded GLES 3.0)
-                                    val td0 = System.nanoTime()
-                                    val lm = HybridLandmarkBridge.detectAnchors(frameBmp, 0)
-                                    detectMs = (System.nanoTime() - td0) / 1_000_000.0
-
-                                    val smoothed103 = if (lm.packed103x3 != null) {
-                                        missedFaceStreak = 0
-                                        val s103 = anchors103Smoother.smooth(lm.packed103x3)
-                                        lastKnown103 = s103
-                                        lm.kps5?.let { lastKnownKps = kpsSmoother.smooth(it) }
-                                        s103
                                     } else {
-                                        missedFaceStreak++
-                                        if (missedFaceStreak <= 3) {
-                                            logicTag = "Hold Last 3D Mesh"
-                                            lastKnown103
-                                        } else null
-                                    }
+                                        // Single-face ultra-fast Optical Flow + Cropped-ROI ML Kit + Cached GPU Pyramid
+                                        val needKeyframeDetect = !hasCachedPatch || sceneCut ||
+                                            framesSinceKeyframe >= effKf || !options.opticalFlowTracking || !hasPrevFrame
+                                        var rawKps: FloatArray? = null
+                                        if (!needKeyframeDetect && lastKnownKps != null) {
+                                            val flowKps = FloatArray(10)
+                                            val flowConf = NativeEngine.nativeTrackKps5OpticalFlow(prevDecBmp, decBmp, lastKnownKps!!, flowKps)
+                                            if (flowConf >= 0.55f) {
+                                                rawKps = flowKps
+                                            }
+                                        }
+                                        if (rawKps == null) {
+                                            rawKps = HybridLandmarkBridge.detectVideoFastRoi(decBmp, lastKnownKps)
+                                                ?: if (missedFaceStreak >= 2 || processedFrames == 0) {
+                                                    HybridLandmarkBridge.detectAnchors(decBmp, 0).kps5
+                                                } else null
+                                        }
+                                        detectMs = (System.nanoTime() - td0) / 1_000_000.0
 
-                                    if (smoothed103 != null) {
-                                        val ts0 = System.nanoTime()
-                                        val prep = NativeEngine.nativePrepareTarget(
-                                            frameBmp, smoothed103, 0.85f, false, null, null, 0f
-                                        )
-                                        if (prep[0] > 0.5f) {
-                                            val gen = NativeEngine.nativeGenerate(
-                                                frameBmp, swapOutBmp,
-                                                options.skinMatch, options.relight, 1.0f, options.feather, 0.82f
-                                            )
-                                            if (gen[0] > 0.5f) {
-                                                frameResultBmp = swapOutBmp
-                                                if (faceRecMetricEnabled && processedFrames % max(1, options.keyframeInterval) == 0) {
-                                                    lastKnownKps?.let { kp ->
-                                                        lastBaseSimPct = NeuralFaceEngine.computeFaceSimilarity(frameBmp, kp)
-                                                        lastSwapSimPct = NeuralFaceEngine.computeFaceSimilarity(swapOutBmp, kp)
+                                        val smoothedKps = if (rawKps != null) {
+                                            missedFaceStreak = 0
+                                            kpsSmoother.smooth(rawKps).also { lastKnownKps = it }
+                                        } else {
+                                            missedFaceStreak++
+                                            if (missedFaceStreak <= 3) { logicTag = "Hold Track"; lastKnownKps } else null
+                                        }
+
+                                        if (smoothedKps != null) {
+                                            val ts0 = System.nanoTime()
+                                            val eyeDist = max(8f, hypot((smoothedKps[2] - smoothedKps[0]).toDouble(), (smoothedKps[3] - smoothedKps[1]).toDouble()).toFloat())
+                                            val kfKps = keyframeKps
+                                            var motionShift = 0f
+                                            if (kfKps != null) {
+                                                for (i in 0 until 5) {
+                                                    motionShift = max(motionShift, hypot((smoothedKps[i * 2] - kfKps[i * 2]).toDouble(), (smoothedKps[i * 2 + 1] - kfKps[i * 2 + 1]).toDouble()).toFloat())
+                                                }
+                                            }
+                                            val isMorph = (options.dualFaceMode == "morph_ab" && embA != null && embB != null)
+                                            val needNeuralKeyframe = !hasCachedPatch || sceneCut || isMorph ||
+                                                framesSinceKeyframe >= effKf || (motionShift / eyeDist) > 0.08f
+
+                                            if (needNeuralKeyframe) {
+                                                logicTag = if (isMorph) "Identity Morph A→B" else if (sceneCut) "Scene-Cut Keyframe" else "Neural Keyframe"
+                                                val activeEmb = if (isMorph && embA != null && embB != null) {
+                                                    val mt = when (options.morphCurve) {
+                                                        "ease_in_out" -> progressT * progressT * (3f - 2f * progressT)
+                                                        "pingpong" -> if (progressT < 0.5f) progressT * 2f else (1f - progressT) * 2f
+                                                        else -> progressT
+                                                    }
+                                                    NeuralFaceEngine.blendEmbeddings(embA, embB, mt)
+                                                } else null
+
+                                                if (faceRecMetricEnabled && !isMorph) {
+                                                    lastBaseSimPct = NeuralFaceEngine.computeFaceSimilarity(decBmp, smoothedKps)
+                                                }
+                                                val patch = NeuralFaceEngine.runSwapPatchWithRawEmbedding(
+                                                    decBmp, smoothedKps, activeEmb, options.identityBlend,
+                                                    options.keepOcclusion, options.temporalOccReuse && processedFrames > 0 && !sceneCut && (keyframeCount % 2 == 1),
+                                                    effSwapper, effMasker
+                                                )
+                                                if (patch != null) {
+                                                    val bRes = NativeEngine.nativeBlendNeuralPatchEx(
+                                                        decBmp, swapOutBmp, patch.patchRgbNchw, patch.patchMask, patch.occKeepMask,
+                                                        patch.patchSize, patch.mats12, options.skinMatch, options.relight, 1.0f,
+                                                        options.feather, if (options.keepOcclusion) 0.88f else 0.25f, 0.18f,
+                                                        options.antiMosaic, options.maskExpand, options.fast4TapShader, 0
+                                                    )
+                                                    if (bRes[0] > 0.5f) {
+                                                        cachedSwapperId = patch.swapperId
+                                                        keyframeKps = smoothedKps.copyOf()
+                                                        framesSinceKeyframe = 0
+                                                        keyframeCount++
+                                                        hasCachedPatch = true
+                                                        if (options.hdRestore256 && NeuralFaceEngine.hasRestorer) {
+                                                            NeuralFaceEngine.runFaceRestore(swapOutBmp, smoothedKps, 0.55f, effRestorer)
+                                                        }
+                                                        if (faceRecMetricEnabled) {
+                                                            lastSwapSimPct = NeuralFaceEngine.computeFaceSimilarity(swapOutBmp, smoothedKps)
+                                                        }
+                                                        swappedDecBmp = swapOutBmp
+                                                    }
+                                                }
+                                            } else {
+                                                // Ultra-fast skip frame: reuse GPU-resident texNeuralPatch + 4-tap Mitchell!
+                                                val tpl = NeuralFaceEngine.templateTypeForSwapper(cachedSwapperId)
+                                                val mats12 = FloatArray(12)
+                                                if (NativeEngine.nativeComputeTemplateMats(smoothedKps, 256, tpl, mats12)) {
+                                                    val rRes = NativeEngine.nativeReuseCachedNeuralBlend(
+                                                        decBmp, swapOutBmp, mats12, options.skinMatch, options.relight,
+                                                        1.0f, options.feather, if (options.keepOcclusion) 0.88f else 0.25f,
+                                                        0.18f, options.antiMosaic, options.fast4TapShader, 0.35f, 0
+                                                    )
+                                                    if (rRes[0] > 0.5f) {
+                                                        framesSinceKeyframe++
+                                                        swappedDecBmp = swapOutBmp
                                                     }
                                                 }
                                             }
+                                            swapMs = (System.nanoTime() - ts0) / 1_000_000.0
+                                        }
+                                    }
+                                } else if (!options.editorOnlyNoSwap) {
+                                    // Turbo 3D Ultra-Fast (fixed eyes + pore transfer + temporal 103 anchors)
+                                    val td0 = System.nanoTime()
+                                    val lm = HybridLandmarkBridge.detectAnchors(decBmp, 0)
+                                    detectMs = (System.nanoTime() - td0) / 1_000_000.0
+                                    val smoothed103 = if (lm.packed103x3 != null) {
+                                        missedFaceStreak = 0
+                                        lm.kps5?.let { lastKnownKps = kpsSmoother.smooth(it) }
+                                        anchors103Smoother.smooth(lm.packed103x3).also { lastKnown103 = it }
+                                    } else {
+                                        missedFaceStreak++
+                                        if (missedFaceStreak <= 3) { logicTag = "Hold Last 3D Mesh"; lastKnown103 } else null
+                                    }
+                                    if (smoothed103 != null) {
+                                        val ts0 = System.nanoTime()
+                                        val prep = NativeEngine.nativePrepareTarget(decBmp, smoothed103, 0.85f, false, null, null, 0f)
+                                        if (prep[0] > 0.5f) {
+                                            val gen = NativeEngine.nativeGenerate(decBmp, swapOutBmp, options.skinMatch, options.relight, 1.0f, options.feather, 0.82f)
+                                            if (gen[0] > 0.5f) swappedDecBmp = swapOutBmp
                                         }
                                         swapMs = (System.nanoTime() - ts0) / 1_000_000.0
                                     }
                                 }
 
+                                // Copy current raw frame for next Optical Flow step
+                                Canvas(prevDecBmp).drawBitmap(decBmp, 0f, 0f, null)
+                                hasPrevFrame = true
+
+                                // Apply optional Pro Grade LUT/Tone/Retouch onto swapped frame
+                                if (hasProGrade) {
+                                    NativeEngine.nativeApplyProGrade(swappedDecBmp, options.gradeParams24, lastKnownKps, 0.25f, processedFrames)
+                                }
+
+                                // Render Aspect Ratio / Rotate / Flip / Ken Burns / Auto-Zoom onto finalOutBmp
+                                renderCanvasTransform(swappedDecBmp, finalOutBmp, options, lastKnownKps, progressT)
+
+                                // Optional Split-Screen Before | After divider
+                                if (options.splitScreenBeforeAfter) {
+                                    val origOut = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                                    renderCanvasTransform(decBmp, origOut, options, lastKnownKps, progressT)
+                                    val c = Canvas(finalOutBmp)
+                                    val halfX = outW / 2
+                                    c.drawBitmap(origOut, Rect(0, 0, halfX, outH), Rect(0, 0, halfX, outH), null)
+                                    c.drawLine(halfX.toFloat(), 0f, halfX.toFloat(), outH.toFloat(),
+                                        Paint().apply { color = Color.rgb(0, 229, 195); strokeWidth = 4f })
+                                    origOut.recycle()
+                                }
+
                                 val te0 = System.nanoTime()
-                                val relPtsUs = max(0L, rawPtsUs - firstKeptRawPtsUs)
-                                val ptsUs = max(relPtsUs, lastEncodedPtsUs + 1L)
+                                // Compute PTS with Speed / Speed Ramp
+                                val effSpd = when (options.speedRampCurve) {
+                                    "ease_in_out" -> options.speed * (0.65f + 0.7f * sin(progressT * PI).toFloat())
+                                    "pulse" -> options.speed * (0.75f + 0.5f * abs(sin(progressT * PI * 2.0)).toFloat())
+                                    else -> options.speed
+                                }.coerceIn(0.4f, 2.5f)
+                                val relPtsUs = (max(0L, rawPtsUs - firstKeptRawPtsUs) / effSpd).toLong()
+                                val ptsUs = max(relPtsUs, lastEncodedPtsUs + 16_666L)
                                 lastEncodedPtsUs = ptsUs
-                                eglSurface.drawBitmap(frameResultBmp, ptsUs)
-                                drainEncoder(endOfStream = false)
+
+                                if (isGifExport) {
+                                    if (gifFrames != null && gifFrames.size < 160) {
+                                        gifFrames.add(finalOutBmp.copy(Bitmap.Config.ARGB_8888, false))
+                                    }
+                                } else {
+                                    eglSurface?.drawBitmap(finalOutBmp, ptsUs, options.vhsRetro, options.halation, options.glitchFx)
+                                    drainEncoder(false)
+
+                                    // Optional Freeze-Frame Hold
+                                    if (!freezeInjected && options.freezeHoldMs > 200L && options.freezeAtMs >= 0L &&
+                                        (rawPtsUs / 1000L) >= options.freezeAtMs
+                                    ) {
+                                        freezeInjected = true
+                                        val holdFrames = ((options.freezeHoldMs / 1000.0) * targetFps).roundToInt().coerceIn(2, 120)
+                                        val stepUs = (1_000_000L / targetFps.toLong()).coerceAtLeast(16_666L)
+                                        for (hf in 0 until holdFrames) {
+                                            lastEncodedPtsUs += stepUs
+                                            eglSurface?.drawBitmap(finalOutBmp, lastEncodedPtsUs, options.vhsRetro, options.halation, options.glitchFx)
+                                            drainEncoder(false)
+                                        }
+                                    }
+                                }
                                 encodeMs = (System.nanoTime() - te0) / 1_000_000.0
 
                                 if (processedFrames == 0 || processedFrames % 12 == 0) {
-                                    android.graphics.Canvas(thumbSnapBmp).drawBitmap(frameResultBmp, 0f, 0f, null)
+                                    Canvas(thumbSnapBmp).drawBitmap(finalOutBmp, 0f, 0f, null)
                                     lastGoodPreviewBmp = thumbSnapBmp
                                 }
 
@@ -1003,11 +1222,17 @@ object VideoSwapEngine {
                                 val etaSec = (remainingFrames * avgMs) / 1000.0
                                 val prog = (processedFrames.toDouble() / estimatedTotalFrames.toDouble()).coerceIn(0.0, 0.99)
 
+                                if (processedFrames % 15 == 0) {
+                                    SwapForegroundService.updateProgress(
+                                        context, "TurboSwap Rendering",
+                                        "Frame $processedFrames/$estimatedTotalFrames · ETA ${etaSec.roundToInt()}s",
+                                        (prog * 100).roundToInt()
+                                    )
+                                }
+
                                 var previewPathToEmit: String? = null
                                 if (livePreviewEnabled && (processedFrames == 1 || (nowNs - lastPreviewEmitNs) >= 380_000_000L)) {
-                                    FileOutputStream(livePreviewFile).use { out ->
-                                        frameResultBmp.compress(Bitmap.CompressFormat.JPEG, 80, out)
-                                    }
+                                    FileOutputStream(livePreviewFile).use { finalOutBmp.compress(Bitmap.CompressFormat.JPEG, 80, it) }
                                     lastPreviewEmitNs = nowNs
                                     previewPathToEmit = livePreviewFile.absolutePath
                                 }
@@ -1041,23 +1266,46 @@ object VideoSwapEngine {
 
                         if (isEos || pastEnd) {
                             decodeDone = true
-                            drainEncoder(endOfStream = true)
+                            if (!isGifExport) drainEncoder(true)
                         }
                     } else if (outIdx == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                        drainEncoder(endOfStream = false)
+                        if (!isGifExport) drainEncoder(false)
                     }
                 }
             }
 
             val wasCancelled = cancelRequested || !isActive
-            val hasPlayableOutput = processedFrames >= 2 && muxerStarted
+            if (isGifExport) {
+                val okGif = GifExporter.exportGif(gifFrames ?: emptyList(), targetFps.roundToInt().coerceIn(6, 15), outFile)
+                gifFrames?.forEach { it.recycle() }
+                lastVideoFormat = "gif"
+                val totalSec = (System.nanoTime() - tPipelineStart) / 1_000_000_000.0
+                if (okGif) {
+                    lastOutputFile = outFile
+                    val vItem = VaultManager.saveVideoToVault(
+                        context, outFile, lastGoodPreviewBmp, "completed",
+                        "Animated GIF (${outW}×${outH})", "${processedFrames}f · GIF", outW, outH, processedFrames, (processedFrames * 83L), type = "gif"
+                    )
+                    lastVaultItemId = vItem?.id
+                    emitEvent(mapOf(
+                        "status" to "completed", "frame" to processedFrames, "totalFrames" to processedFrames,
+                        "progress" to 1.0, "totalSeconds" to totalSec, "outputPath" to outFile.absolutePath,
+                        "vaultId" to vItem?.id, "format" to "gif"
+                    ))
+                } else {
+                    emitEvent(mapOf("status" to "error", "error" to "GIF export failed"))
+                }
+                return
+            }
 
-            // 4. Mux trimmed original audio track
-            if (hasPlayableOutput && muxAudioTrack >= 0 && audioTrack >= 0 && firstKeptRawPtsUs >= 0L) {
-                audioExtractor.setDataSource(context, vid.uri, null)
-                audioExtractor.selectTrack(audioTrack)
-                if (firstKeptRawPtsUs > 0L) {
-                    audioExtractor.seekTo(firstKeptRawPtsUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            val hasPlayableOutput = processedFrames >= 2 && muxerStarted
+            if (hasPlayableOutput && muxAudioTrack >= 0 && firstKeptRawPtsUs >= 0L) {
+                if (customAudioFile == null) {
+                    audioExtractor.setDataSource(context, vid.uri, null)
+                    audioExtractor.selectTrack(audioTrack)
+                    if (firstKeptRawPtsUs > 0L) audioExtractor.seekTo(firstKeptRawPtsUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                } else {
+                    audioExtractor.selectTrack(audioTrack)
                 }
                 val audioBuf = ByteBuffer.allocate(256 * 1024)
                 val audioInfo = MediaCodec.BufferInfo()
@@ -1065,63 +1313,43 @@ object VideoSwapEngine {
                     val sampleSize = audioExtractor.readSampleData(audioBuf, 0)
                     if (sampleSize < 0) break
                     val pts = audioExtractor.sampleTime
-                    if (pts < firstKeptRawPtsUs) {
-                        audioExtractor.advance()
-                        continue
+                    if (customAudioFile == null) {
+                        if (pts < firstKeptRawPtsUs) { audioExtractor.advance(); continue }
+                        if (lastKeptRawPtsUs > firstKeptRawPtsUs && pts > lastKeptRawPtsUs + 50_000L) break
+                        audioInfo.presentationTimeUs = (pts - firstKeptRawPtsUs).coerceAtLeast(0L)
+                    } else {
+                        audioInfo.presentationTimeUs = pts.coerceAtLeast(0L)
                     }
-                    if (lastKeptRawPtsUs > firstKeptRawPtsUs && pts > lastKeptRawPtsUs + 50_000L) break
                     audioInfo.offset = 0
                     audioInfo.size = sampleSize
-                    audioInfo.presentationTimeUs = (pts - firstKeptRawPtsUs).coerceAtLeast(0L)
                     audioInfo.flags = audioExtractor.sampleFlags
-                    muxer.writeSampleData(muxAudioTrack, audioBuf, audioInfo)
+                    muxer?.writeSampleData(muxAudioTrack, audioBuf, audioInfo)
                     audioExtractor.advance()
                 }
             }
 
-            // Release muxer BEFORE saving file to App Vault so MP4 moov atom is flushed to disk!
-            try { eglSurface.release() } catch (_: Throwable) {}
-            eglSurface = null
-            try { decoder.stop(); decoder.release() } catch (_: Throwable) {}
-            decoder = null
-            try { encoder.stop(); encoder.release() } catch (_: Throwable) {}
-            encoder = null
-            try { muxer.stop(); muxer.release() } catch (_: Throwable) {}
-            muxer = null
+            try { eglSurface?.release() } catch (_: Throwable) {}; eglSurface = null
+            try { decoder.stop(); decoder.release() } catch (_: Throwable) {}; decoder = null
+            try { encoder?.stop(); encoder?.release() } catch (_: Throwable) {}; encoder = null
+            try { muxer?.stop(); muxer?.release() } catch (_: Throwable) {}; muxer = null
 
             val totalSec = (System.nanoTime() - tPipelineStart) / 1_000_000_000.0
             val avgMs = if (processedFrames > 0) (totalSec * 1000.0) / processedFrames else 0.0
             val savedDurMs = if (lastEncodedPtsUs > 0L) (lastEncodedPtsUs / 1000L) else 0L
+            lastVideoFormat = "mp4"
 
             if (wasCancelled) {
                 if (hasPlayableOutput && options.keepPartialOnCancel && outFile.exists() && outFile.length() > 1024L) {
                     lastOutputFile = outFile
                     val vItem = VaultManager.saveVideoToVault(
-                        context = context,
-                        sourceMp4 = outFile,
-                        thumbBmp = lastGoodPreviewBmp,
-                        status = "partial",
-                        title = "Partial Video (${processedFrames}f)",
-                        subtitle = "${if (useNeural) "Adaptive Neural" else "Turbo 3D"} · Cancelled partway",
-                        width = outW,
-                        height = outH,
-                        frames = processedFrames,
-                        durationMs = savedDurMs
+                        context, outFile, lastGoodPreviewBmp, "partial",
+                        "Partial Video (${processedFrames}f)", "Cancelled partway", outW, outH, processedFrames, savedDurMs
                     )
                     lastVaultItemId = vItem?.id
-                    emitEvent(
-                        mapOf(
-                            "status" to "cancelled_saved",
-                            "frame" to processedFrames,
-                            "totalFrames" to processedFrames,
-                            "avgMs" to avgMs,
-                            "totalSeconds" to totalSec,
-                            "outputPath" to outFile.absolutePath,
-                            "vaultId" to vItem?.id,
-                            "baseMatchPct" to lastBaseSimPct?.toDouble(),
-                            "swapMatchPct" to lastSwapSimPct?.toDouble()
-                        )
-                    )
+                    emitEvent(mapOf(
+                        "status" to "cancelled_saved", "frame" to processedFrames, "totalFrames" to processedFrames,
+                        "avgMs" to avgMs, "totalSeconds" to totalSec, "outputPath" to outFile.absolutePath, "vaultId" to vItem?.id
+                    ))
                 } else {
                     try { outFile.delete() } catch (_: Throwable) {}
                     emitEvent(mapOf("status" to "cancelled", "frame" to processedFrames))
@@ -1129,34 +1357,19 @@ object VideoSwapEngine {
             } else {
                 lastOutputFile = outFile
                 val vItem = VaultManager.saveVideoToVault(
-                    context = context,
-                    sourceMp4 = outFile,
-                    thumbBmp = lastGoodPreviewBmp,
-                    status = "completed",
-                    title = "Video Swap (${outW}×${outH})",
-                    subtitle = "${if (useNeural) "Adaptive Neural k=${options.keyframeInterval}" else "Turbo 3D"} · ${processedFrames}f",
-                    width = outW,
-                    height = outH,
-                    frames = processedFrames,
-                    durationMs = savedDurMs
+                    context, outFile, lastGoodPreviewBmp, "completed",
+                    "Video (${outW}×${outH})",
+                    "${if (options.editorOnlyNoSwap) "Pro Editor" else if (useNeural) "Neural k=${options.keyframeInterval}" else "Turbo 3D"} · ${processedFrames}f",
+                    outW, outH, processedFrames, savedDurMs
                 )
                 lastVaultItemId = vItem?.id
-                emitEvent(
-                    mapOf(
-                        "status" to "completed",
-                        "frame" to processedFrames,
-                        "totalFrames" to processedFrames,
-                        "progress" to 1.0,
-                        "avgMs" to avgMs,
-                        "fps" to if (avgMs > 0.5) 1000.0 / avgMs else 0.0,
-                        "totalSeconds" to totalSec,
-                        "outputPath" to outFile.absolutePath,
-                        "vaultId" to vItem?.id,
-                        "previewPath" to (if (livePreviewFile.exists()) livePreviewFile.absolutePath else null),
-                        "baseMatchPct" to lastBaseSimPct?.toDouble(),
-                        "swapMatchPct" to lastSwapSimPct?.toDouble()
-                    )
-                )
+                emitEvent(mapOf(
+                    "status" to "completed", "frame" to processedFrames, "totalFrames" to processedFrames,
+                    "progress" to 1.0, "avgMs" to avgMs, "fps" to if (avgMs > 0.5) 1000.0 / avgMs else 0.0,
+                    "totalSeconds" to totalSec, "outputPath" to outFile.absolutePath, "vaultId" to vItem?.id,
+                    "previewPath" to (if (livePreviewFile.exists()) livePreviewFile.absolutePath else null),
+                    "baseMatchPct" to lastBaseSimPct?.toDouble(), "swapMatchPct" to lastSwapSimPct?.toDouble()
+                ))
             }
         } finally {
             try { eglSurface?.release() } catch (_: Throwable) {}
@@ -1170,29 +1383,23 @@ object VideoSwapEngine {
 
     suspend fun saveVideoToGallery(context: Context): Map<String, Any?> = withContext(Dispatchers.IO) {
         val vidId = lastVaultItemId
-        if (!vidId.isNullOrBlank()) {
-            return@withContext VaultManager.exportToAndroidGallery(context, vidId)
-        }
+        if (!vidId.isNullOrBlank()) return@withContext VaultManager.exportToAndroidGallery(context, vidId)
         val src = lastOutputFile
-        if (src == null || !src.exists()) {
-            return@withContext mapOf("ok" to false, "error" to "Render a video swap first")
-        }
-        val filename = "TurboSwap_${System.currentTimeMillis()}.mp4"
+        if (src == null || !src.exists()) return@withContext mapOf("ok" to false, "error" to "Render a video first")
+        val isGif = lastVideoFormat == "gif"
+        val filename = "TurboSwap_${System.currentTimeMillis()}.${if (isGif) "gif" else "mp4"}"
         val values = ContentValues().apply {
-            put(MediaStore.Video.Media.DISPLAY_NAME, filename)
-            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/TurboSwap")
-            put(MediaStore.Video.Media.IS_PENDING, 1)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+            put(MediaStore.MediaColumns.MIME_TYPE, if (isGif) "image/gif" else "video/mp4")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (isGif) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_MOVIES) + "/TurboSwap")
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-            ?: return@withContext mapOf("ok" to false, "error" to "MediaStore insert failed")
+        val coll = if (isGif) MediaStore.Images.Media.EXTERNAL_CONTENT_URI else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val uri = resolver.insert(coll, values) ?: return@withContext mapOf("ok" to false, "error" to "MediaStore insert failed")
         try {
-            resolver.openOutputStream(uri)?.use { out ->
-                src.inputStream().use { inp -> inp.copyTo(out) }
-            }
-            values.clear()
-            values.put(MediaStore.Video.Media.IS_PENDING, 0)
+            resolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
+            values.clear(); values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
             mapOf("ok" to true, "filename" to filename, "bytes" to src.length())
         } catch (t: Throwable) {

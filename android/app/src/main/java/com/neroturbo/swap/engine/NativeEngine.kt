@@ -71,6 +71,76 @@ object NativeEngine {
         antiMosaic: Float
     ): FloatArray
 
+    external fun nativeBlendNeuralPatchEx(
+        dstBmp: Bitmap,
+        outBmp: Bitmap,
+        patchRgbNchwBuf: ByteBuffer,
+        patchMaskBuf: ByteBuffer,
+        occMaskBuf: ByteBuffer?,
+        patchSize: Int,
+        mats12: FloatArray,
+        skinMatch: Float,
+        relight: Float,
+        sharpness: Float,
+        feather: Float,
+        occlusion: Float,
+        poreTransfer: Float,
+        antiMosaic: Float,
+        maskExpand: Float,
+        fastMode: Boolean,
+        cacheSlot: Int
+    ): FloatArray
+
+    external fun nativeReuseCachedNeuralBlend(
+        dstBmp: Bitmap,
+        outBmp: Bitmap,
+        mats12: FloatArray,
+        skinMatch: Float,
+        relight: Float,
+        sharpness: Float,
+        feather: Float,
+        occlusion: Float,
+        poreTransfer: Float,
+        antiMosaic: Float,
+        fastMode: Boolean,
+        colorEma: Float,
+        cacheSlot: Int
+    ): FloatArray
+
+    external fun nativeTrackKps5OpticalFlow(
+        prevBmp: Bitmap,
+        currBmp: Bitmap,
+        prevKps5: FloatArray,
+        outCurrKps5: FloatArray
+    ): Float
+
+    external fun nativeComputeFrameMetrics(
+        bmp: Bitmap,
+        prevHist16: FloatArray?,
+        outHist16: FloatArray,
+        outMetrics3: FloatArray
+    ): Boolean
+
+    external fun nativeApplyProGrade(
+        bmp: Bitmap,
+        params24: FloatArray,
+        kps5: FloatArray?,
+        faceRadius: Float,
+        frameSeed: Int
+    ): Boolean
+
+    external fun nativeApplyBrushStroke(
+        bmp: Bitmap,
+        origBmp: Bitmap?,
+        cxNorm: Float,
+        cyNorm: Float,
+        radiusPx: Float,
+        mode: Int,
+        strength: Float
+    ): Boolean
+
+    external fun nativePinBigCores(enable: Boolean): Boolean
+
     external fun nativeBlendRestoredPatch(
         baseAndOutBmp: Bitmap,
         restoredRgbNchwBuf: ByteBuffer,
