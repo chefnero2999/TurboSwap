@@ -1,0 +1,37 @@
+# Lint rules for this project. Written after the audit found the analyzer had no ruleset at
+# all, so `flutter analyze` could only ever report syntax errors -- the three real
+# BuildContext-across-await bugs it now catches were invisible before this file existed.
+#
+# `analyzer.errors` promotes the unused-code family from "info" to "warning" because dead
+# fields and imports are how a removed feature leaves rot behind.
+#
+# The linter list is deliberately short. Every rule here is one the tree currently passes,
+# so a failure means something new broke rather than that the codebase has always been untidy.
+analyzer:
+  errors:
+    unused_element: warning
+    unused_field: warning
+    unused_local_variable: warning
+    unused_import: warning
+    dead_code: warning
+  exclude:
+    - build/**
+    - android/**
+linter:
+  rules:
+    - avoid_empty_else
+    - avoid_slow_async_io
+    - await_only_futures
+    - curly_braces_in_flow_control_structures
+    - empty_catches
+    - no_duplicate_case_values
+    - prefer_const_constructors
+    - unnecessary_overrides
+    - unnecessary_statements
+    - unrelated_type_equality_checks
+    - use_build_context_synchronously
+    - valid_regexps
+    - avoid_print
+    - prefer_final_fields
+    - unnecessary_null_aware_assignments
+    - use_key_in_widget_constructors

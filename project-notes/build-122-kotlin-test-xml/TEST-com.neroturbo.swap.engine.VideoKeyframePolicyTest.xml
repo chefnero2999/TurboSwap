@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.neroturbo.swap.engine.VideoKeyframePolicyTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-14T17:57:39.263Z" hostname="e2b.local" time="0.002">
+  <properties/>
+  <testcase name="a still face reuses its patch" classname="com.neroturbo.swap.engine.VideoKeyframePolicyTest" time="0.001"/>
+  <testcase name="real head motion spends a neural pass" classname="com.neroturbo.swap.engine.VideoKeyframePolicyTest" time="0.0"/>
+  <testcase name="loosening is capped so a turning head cannot lag forever" classname="com.neroturbo.swap.engine.VideoKeyframePolicyTest" time="0.0"/>
+  <testcase name="a still face with a big expression change still refreshes" classname="com.neroturbo.swap.engine.VideoKeyframePolicyTest" time="0.001"/>
+  <testcase name="thresholds loosen as more reuse has already been accepted" classname="com.neroturbo.swap.engine.VideoKeyframePolicyTest" time="0.0"/>
+  <testcase name="hard triggers always win regardless of settings" classname="com.neroturbo.swap.engine.VideoKeyframePolicyTest" time="0.0"/>
+  <testcase name="the default keyframe interval is a real speedup, not every frame" classname="com.neroturbo.swap.engine.VideoKeyframePolicyTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

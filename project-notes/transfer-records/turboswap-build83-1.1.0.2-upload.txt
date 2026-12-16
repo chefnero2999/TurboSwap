@@ -1,0 +1,19 @@
+TurboSwap build 83 / 1.1.0.2 — upload record
+Generated: 2026-12-03T18:21:03
+
+File        : dist/TurboSwap-build83-1.1.0.2-arm64.apk
+Size        : 36,962,934 bytes
+SHA-256     : 664aaaf1f46847e967a7562c20121b03a96d36b7c0a0f509454d78b9e3101865
+Package     : com.neroturbo.swap
+versionCode : 83
+versionName : 1.1.0.2
+ABI         : arm64-v8a
+Signer      : 96a53bc0f0a2af81f2cae73e8b32815d7bb5973cb1054081008a7b2dcda1ac70 (V2, unchanged)
+
+Host        : tempfile.org
+File id     : oDgD9KH1FwT
+Download    : [link deleted]
+Expiry      : requested 72 hours
+Verified    : re-downloaded and re-hashed; byte-identical to the local file.
+
+Embedded changelog verified inside the APK: 6 entries, build 83 first.

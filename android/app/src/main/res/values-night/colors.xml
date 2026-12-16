@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Same value as the day background on purpose. The icon is artwork, not UI: it
+      should look identical whether the launcher is in light or dark mode, the way
+      every other app's icon does. A separate night colour here would make the app
+      change appearance with the system theme, which no user expects.
+    -->
+    <color name="ic_launcher_bg">#070414</color>
+</resources>

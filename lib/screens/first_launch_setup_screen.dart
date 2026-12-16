@@ -67,7 +67,7 @@ class _FirstLaunchSetupScreenState extends State<FirstLaunchSetupScreen> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: Image.asset('assets/brand_logo.png', width: 32, height: 32),
+                    child: Image.asset('assets/brand/icon_192.png', width: 32, height: 32),
                   ),
                   const SizedBox(width: 10),
                   const Text(
@@ -177,7 +177,7 @@ class _FirstLaunchSetupScreenState extends State<FirstLaunchSetupScreen> {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
-              child: Image.asset('assets/brand_logo.png', width: 108, height: 108),
+              child: Image.asset('assets/brand/icon_192.png', width: 108, height: 108),
             ),
           ),
         ),
@@ -195,7 +195,7 @@ class _FirstLaunchSetupScreenState extends State<FirstLaunchSetupScreen> {
         ),
         const SizedBox(height: 12),
         Text(
-          '100% on-device ONNX Runtime inference fused with an OpenGL ES 3.0 5-level Laplacian Pyramid & anti-mosaic engine.',
+          'Face swaps run fully on your phone. No uploads, no account.',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 14, height: 1.5, color: cs.onSurfaceVariant),
         ),
@@ -210,7 +210,7 @@ class _FirstLaunchSetupScreenState extends State<FirstLaunchSetupScreen> {
         _FeatureHighlightCard(
           icon: Icons.blur_off_rounded,
           title: 'Anti-Mosaic Mitchell-Netravali Pipeline',
-          subtitle: 'Adaptive flat-skin deblocking, Target pore transfer & 512px HD restoration eliminate blocky patches.',
+          subtitle: 'Cleans up blocky patches and restores skin detail up to 512px.',
           color: cs.secondary,
         ),
         if (wu != null) ...[
@@ -222,6 +222,13 @@ class _FirstLaunchSetupScreenState extends State<FirstLaunchSetupScreen> {
             color: const Color(0xFF10B981),
           ),
         ],
+        const SizedBox(height: 12),
+        _FeatureHighlightCard(
+          icon: Icons.gavel_rounded,
+          title: 'Lawful & Consensual Use Only',
+          subtitle: 'Use it lawfully, and only with people who agreed. Provided as is, with no liability.',
+          color: cs.tertiary,
+        ),
       ],
     );
   }
@@ -256,7 +263,7 @@ class _FirstLaunchSetupScreenState extends State<FirstLaunchSetupScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Fuse multiple frontal & side-angle portraits into one identity, or pair sources 1-to-1 across a batch of targets.',
+                      'Combine several photos into one face, or pair each source with its own target.',
                       style: TextStyle(fontSize: 13, height: 1.4, color: cs.onSurfaceVariant),
                     ),
                   ],
@@ -269,22 +276,22 @@ class _FirstLaunchSetupScreenState extends State<FirstLaunchSetupScreen> {
         _FeatureHighlightCard(
           icon: Icons.groups_rounded,
           title: 'Swap All Faces & Tap-to-Pick',
-          subtitle: 'Tap any detected face box on group photos or enable Swap All Faces for one-click multi-person swaps.',
+          subtitle: 'Tap a face in a group photo, or swap every face at once.',
           color: cs.primary,
         ),
         const SizedBox(height: 10),
         _FeatureHighlightCard(
           icon: Icons.history_rounded,
           title: 'Undo / Redo & Quick Save',
-          subtitle: 'Compare variations instantly with the built-in history stack and save full-res exports up to 4096px.',
+          subtitle: 'Undo and redo any change, and export up to 4096px.',
           color: cs.secondary,
         ),
         const SizedBox(height: 10),
-        _FeatureHighlightCard(
+        const _FeatureHighlightCard(
           icon: Icons.palette_rounded,
           title: 'Custom Themes, Fonts & Models',
-          subtitle: 'Switch Dark/Light themes, 6 accent colors, 5 bundled fonts, and HyperSwap / SimSwap / GFPGAN in Settings.',
-          color: const Color(0xFFF59E0B),
+          subtitle: 'Dark or light, 6 accents, 5 fonts, and all three swappers in Settings.',
+          color: Color(0xFFF59E0B),
         ),
       ],
     );

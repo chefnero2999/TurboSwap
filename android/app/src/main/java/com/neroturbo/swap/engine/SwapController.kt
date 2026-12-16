@@ -3,12 +3,14 @@ package com.neroturbo.swap.engine
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max
@@ -126,6 +128,9 @@ object SwapController {
     private fun nextId(prefix: String): String = "${prefix}_${++seqCounter}_${System.currentTimeMillis()}"
 
     suspend fun warmUp(context: Context): HardwareReport = withContext(Dispatchers.Default) {
+        try {
+            SecurityGuard.verify(context)
+        } catch (_: Throwable) {}
         val gpu = try {
             NativeEngine.nativeInitEngine()
             NativeEngine.nativeGetGpuProfile()
@@ -136,9 +141,100 @@ object SwapController {
             NeuralFaceEngine.init(context)
         } catch (_: Throwable) {
         }
+        try {
+            ModelHubManager.clearTransientVideoScratch(context)
+        } catch (_: Throwable) {}
         val report = HardwareGuard.inspect(context, gpu)
         lastHardwareReport = report
         report
+    }
+
+    fun trimHeavyBitmaps() {
+        for (i in targetItems.indices) {
+            val t = targetItems[i]
+            t.rawSwapBitmap?.let {
+                if (!it.isRecycled && it !== t.resultBitmap) {
+                    try { it.recycle() } catch (_: Throwable) {}
+                }
+            }
+            t.rawSwapBitmap = null
+            if (i != activeTargetIndex && !t.resultPath.isNullOrBlank() && File(t.resultPath!!).exists()) {
+                t.resultBitmap?.let {
+                    if (!it.isRecycled && it !== t.bitmap) {
+                        try { it.recycle() } catch (_: Throwable) {}
+                    }
+                }
+                t.resultBitmap = null
+            }
+        }
+    }
+
+    private fun resolveResultBitmap(slot: TargetSlot): Bitmap {
+        slot.resultBitmap?.let { if (!it.isRecycled) return it }
+        val rp = slot.resultPath
+        if (!rp.isNullOrBlank() && File(rp).exists()) {
+            BitmapFactory.decodeFile(rp)?.let {
+                slot.resultBitmap = it
+                return it
+            }
+        }
+        return slot.bitmap
+    }
+
+    private fun buildPhotoMetaMap(
+        kind: String,
+        options: GenerateOptions,
+        settings: AppSettingsData,
+        tel: SwapTelemetry,
+        outW: Int,
+        outH: Int,
+        maskerUsed: String?,
+        restorerUsed: String?
+    ): Map<String, Any?> {
+        return mapOf(
+            "kind" to kind,
+            "models" to mapOf(
+                "swapper" to tel.swapperId,
+                "masker" to (maskerUsed ?: "none"),
+                "restorer" to (restorerUsed ?: "none"),
+                "upscaler" to (if (options.upscale4x && NeuralFaceEngine.hasUpscaler) "span_x4" else "none"),
+                "embedder" to "arcface",
+                "executionMode" to tel.executionMode
+            ),
+            "tuning" to mapOf(
+                "identityBlend" to options.identityBlend.toDouble(),
+                "skinMatch" to options.skinMatch.toDouble(),
+                "relight" to options.relight.toDouble(),
+                "feather" to options.feather.toDouble(),
+                "antiMosaic" to options.antiMosaic.toDouble(),
+                "restoreStrength" to options.restoreStrength.toDouble(),
+                "maskExpand" to options.maskExpand.toDouble(),
+                "gazePreserve" to options.gazePreserve.toDouble()
+            ),
+            "toggles" to mapOf(
+                "hdRestore" to options.hdRestore,
+                "keepOcclusion" to options.keepOcclusion,
+                "swapAllFaces" to options.swapAllFaces,
+                "upscale4x" to options.upscale4x
+            ),
+            "sourceInfo" to mapOf(
+                "sourceCount" to sourceItems.size,
+                "sideCount" to sideItems.size,
+                "personaName" to (activePersonaName ?: "")
+            ),
+            "stats" to mapOf(
+                "width" to outW,
+                "height" to outH,
+                "totalMs" to tel.totalMs.toDouble(),
+                "swapMs" to tel.swapMs.toDouble(),
+                "maskMs" to tel.maskMs.toDouble(),
+                "restoreMs" to tel.restoreMs.toDouble(),
+                "blendMs" to tel.blendMs.toDouble(),
+                "usedGpu" to tel.usedGpu,
+                "onnxThreads" to settings.onnxThreads,
+                "exportFormat" to settings.exportFormat
+            )
+        )
     }
 
     suspend fun decodeBitmap(context: Context, uri: Uri, maxSide: Int): Bitmap =
@@ -427,7 +523,7 @@ object SwapController {
         val dstLm = if (manualActive) {
             slot.lmResult
         } else {
-            HybridLandmarkBridge.detectAnchors(slot.bitmap, faceIdx)
+            HybridLandmarkBridge.detectAnchors(slot.bitmap, faceIdx, retrySmallTarget = true)
         }
         val mlMs = ((System.nanoTime() - t0) / 1_000_000.0).toFloat()
 
@@ -690,7 +786,13 @@ object SwapController {
         }
 
         val tEnc = System.nanoTime()
-        slot.rawSwapBitmap = outBmp.copy(Bitmap.Config.ARGB_8888, false)
+        // Keep only 1 full-res result bitmap in RAM; clear rawSwapBitmap on other slots to save memory
+        for (i in targetItems.indices) {
+            if (i != targetIndex) {
+                targetItems[i].rawSwapBitmap = null
+            }
+        }
+        slot.rawSwapBitmap = null
         slot.resultBitmap = outBmp
         val resultPath = writePreviewJpeg(context, outBmp, "res_${targetIndex}_${System.currentTimeMillis()}.jpg")
         slot.resultPath = resultPath
@@ -700,13 +802,31 @@ object SwapController {
             totalMs = tel.totalMs + encodeMs
         )
 
+        val effMasker = if (options.keepOcclusion && NeuralFaceEngine.hasMasker) {
+            NeuralFaceEngine.resolveMaskerId(NeuralFaceEngine.effectiveModelId(settings, false, "masker"))
+        } else null
+        val effRestorer = if (options.hdRestore && NeuralFaceEngine.hasRestorer) {
+            NeuralFaceEngine.resolveRestorerId(NeuralFaceEngine.effectiveModelId(settings, false, "restorer"))
+        } else null
+        val metaMap = buildPhotoMetaMap(
+            kind = "photo",
+            options = options,
+            settings = settings,
+            tel = finalTel,
+            outW = outBmp.width,
+            outH = outBmp.height,
+            maskerUsed = effMasker,
+            restorerUsed = effRestorer
+        )
+
         // Save automatically to app-only Gallery Vault (NOT Android Gallery)
         VaultManager.savePhotoToVault(
             context = context,
             resultBmp = outBmp,
             origPreviewFile = slot.previewPath,
             title = "Photo Swap (${outBmp.width}×${outBmp.height})",
-            subtitle = "${finalTel.swapperId} · ${finalTel.totalMs.roundToInt()} ms"
+            subtitle = "${finalTel.swapperId} · ${finalTel.totalMs.roundToInt()} ms",
+            metaJson = JSONObject(metaMap).toString()
         )
 
         mapOf(
@@ -716,6 +836,7 @@ object SwapController {
             "width" to outBmp.width,
             "height" to outBmp.height,
             "telemetry" to finalTel.toMap(),
+            "meta" to metaMap,
             "snapshot" to getStudioSnapshot()
         )
     }
@@ -732,7 +853,7 @@ object SwapController {
         }
         val t0 = System.nanoTime()
         val settings = AppSettings.load(context)
-        var working = (slot.resultBitmap ?: slot.bitmap).copy(Bitmap.Config.ARGB_8888, true)
+        var working = resolveResultBitmap(slot).copy(Bitmap.Config.ARGB_8888, true)
         var restoreMs = 0f
         if (NeuralFaceEngine.hasRestorer) {
             val faces = if (slot.lmResult.allFaces.isNotEmpty()) {
@@ -749,25 +870,33 @@ object SwapController {
         val resultPath = writePreviewJpeg(context, working, "enh_${activeTargetIndex}_${System.currentTimeMillis()}.jpg")
         slot.resultPath = resultPath
         val totalMs = ((System.nanoTime() - t0) / 1_000_000.0).toFloat()
+        val tel = SwapTelemetry(
+            restoreMs = restoreMs,
+            totalMs = totalMs,
+            swapperId = "enhance_only",
+            executionMode = NeuralFaceEngine.executionModeLabel
+        )
+        val effRestorer = if (NeuralFaceEngine.hasRestorer) {
+            NeuralFaceEngine.resolveRestorerId(settings.activeRestorer)
+        } else null
+        val enhOpts = lastOptions.copy(restoreStrength = restoreStrength, upscale4x = upscale4x, hdRestore = NeuralFaceEngine.hasRestorer)
+        val metaMap = buildPhotoMetaMap("enhance", enhOpts, settings, tel, working.width, working.height, null, effRestorer)
 
         VaultManager.savePhotoToVault(
             context = context,
             resultBmp = working,
             origPreviewFile = slot.previewPath,
             title = if (upscale4x) "Enhance ×4 (${working.width}×${working.height})" else "HD Restore (${working.width}×${working.height})",
-            subtitle = "Enhance-Only · ${totalMs.roundToInt()} ms"
+            subtitle = "Enhance-Only · ${totalMs.roundToInt()} ms",
+            metaJson = JSONObject(metaMap).toString()
         )
 
         mapOf(
             "ok" to true,
             "targetIndex" to activeTargetIndex,
             "resultPath" to resultPath,
-            "telemetry" to SwapTelemetry(
-                restoreMs = restoreMs,
-                totalMs = totalMs,
-                swapperId = "enhance_only",
-                executionMode = NeuralFaceEngine.executionModeLabel
-            ).toMap(),
+            "telemetry" to tel.toMap(),
+            "meta" to metaMap,
             "snapshot" to getStudioSnapshot()
         )
     }
@@ -810,7 +939,8 @@ object SwapController {
 
     fun createComparisonCardFile(context: Context, targetIndex: Int = activeTargetIndex): File? {
         val slot = targetItems.getOrNull(targetIndex) ?: return null
-        val resBmp = slot.resultBitmap ?: return null
+        if (slot.resultPath.isNullOrBlank() && slot.resultBitmap == null) return null
+        val resBmp = resolveResultBitmap(slot)
         val origBmp = slot.bitmap
         val targetH = minOf(1080, max(origBmp.height, resBmp.height))
         val origW = (origBmp.width * (targetH.toFloat() / origBmp.height)).roundToInt().coerceAtLeast(64)
@@ -853,6 +983,7 @@ object SwapController {
         val tBatch = System.nanoTime()
         var succeeded = 0
         var lastTel: Map<String, Any>? = null
+        var lastMeta: Map<String, Any?>? = null
 
         for (i in targetItems.indices) {
             val srcOverride = if (batchMode == "oneToOne" && sourceItems.isNotEmpty()) {
@@ -863,6 +994,8 @@ object SwapController {
                 succeeded++
                 @Suppress("UNCHECKED_CAST")
                 lastTel = res["telemetry"] as? Map<String, Any>
+                @Suppress("UNCHECKED_CAST")
+                lastMeta = res["meta"] as? Map<String, Any?>
             }
         }
         val batchMs = ((System.nanoTime() - tBatch) / 1_000_000.0).toFloat()
@@ -872,6 +1005,7 @@ object SwapController {
             "total" to targetItems.size,
             "batchMs" to batchMs.toDouble(),
             "telemetry" to lastTel,
+            "meta" to lastMeta,
             "snapshot" to getStudioSnapshot()
         )
     }
@@ -889,8 +1023,10 @@ object SwapController {
             val f = File(overrideResultPath)
             if (f.exists()) android.graphics.BitmapFactory.decodeFile(f.absolutePath) else null
         } else null) ?: run {
-            var bmp = slot.resultBitmap
-                ?: return@withContext mapOf("ok" to false, "error" to "Generate a swap first")
+            if (slot.resultPath.isNullOrBlank() && slot.resultBitmap == null) {
+                return@withContext mapOf("ok" to false, "error" to "Generate a swap first")
+            }
+            var bmp = resolveResultBitmap(slot)
 
             val fullDst = decodeBitmap(context, slot.uri, MAX_EXPORT_SIDE)
             if (fullDst.width > slot.bitmap.width || fullDst.height > slot.bitmap.height) {
@@ -935,11 +1071,11 @@ object SwapController {
             }
             var savedCount = 0
             for (i in targetItems.indices) {
-                if (targetItems[i].resultBitmap == null) {
+                if (targetItems[i].resultPath == null && targetItems[i].resultBitmap == null) {
                     val srcOverride = if (batchMode == "oneToOne" && sourceItems.isNotEmpty()) i % sourceItems.size else null
                     generatePreview(context, lastOptions, targetIndex = i, sourceIndexOverride = srcOverride)
                 }
-                if (targetItems[i].resultBitmap != null) {
+                if (targetItems[i].resultPath != null || targetItems[i].resultBitmap != null) {
                     val res = saveTargetToGallery(context, targetIndex = i)
                     if (res["ok"] == true) savedCount++
                 }
@@ -1044,7 +1180,7 @@ object SwapController {
                 NativeEngine.nativeGenerate(
                     slot.bitmap, outBmp, options.skinMatch, options.relight, 1.0f, options.feather, 0.82f
                 )
-                label = "Turbo 3D"
+                label = "Geometric 3D"
             }
             val ms = (System.nanoTime() - t0) / 1_000_000.0
             val pPath = writePreviewJpeg(context, outBmp, "3up_${modelId}_${System.currentTimeMillis()}.jpg")
@@ -1134,22 +1270,35 @@ object SwapController {
                 working = stepOut
             }
         }
-        slot.rawSwapBitmap = working.copy(Bitmap.Config.ARGB_8888, false)
+        slot.rawSwapBitmap = null
         slot.resultBitmap = working
         val resultPath = writePreviewJpeg(context, working, "xswap_${targetIndex}_${System.currentTimeMillis()}.jpg")
         slot.resultPath = resultPath
         val totalMs = ((System.nanoTime() - t0) / 1_000_000.0).toFloat()
+        val xTel = SwapTelemetry(totalMs = totalMs, swapperId = "cross_swap_1_2", executionMode = NeuralFaceEngine.executionModeLabel)
+        val metaMap = buildPhotoMetaMap(
+            kind = "cross_swap",
+            options = options,
+            settings = settings,
+            tel = xTel,
+            outW = working.width,
+            outH = working.height,
+            maskerUsed = if (options.keepOcclusion && NeuralFaceEngine.hasMasker) NeuralFaceEngine.resolveMaskerId(effMasker) else null,
+            restorerUsed = if (options.hdRestore && NeuralFaceEngine.hasRestorer) NeuralFaceEngine.resolveRestorerId(effRestorer) else null
+        )
 
         VaultManager.savePhotoToVault(
             context, working, slot.previewPath,
             "Cross-Swap 1↔2 (${working.width}×${working.height})",
-            "Auto Cross-Swap · ${totalMs.roundToInt()} ms"
+            "Auto Cross-Swap · ${totalMs.roundToInt()} ms",
+            metaJson = JSONObject(metaMap).toString()
         )
         mapOf(
             "ok" to true,
             "targetIndex" to targetIndex,
             "resultPath" to resultPath,
-            "telemetry" to SwapTelemetry(totalMs = totalMs, swapperId = "cross_swap_1_2", executionMode = NeuralFaceEngine.executionModeLabel).toMap(),
+            "telemetry" to xTel.toMap(),
+            "meta" to metaMap,
             "snapshot" to getStudioSnapshot()
         )
     }
@@ -1158,8 +1307,10 @@ object SwapController {
         withContext(Dispatchers.Default) {
             val slot = targetItems.getOrNull(targetIndex)
                 ?: return@withContext mapOf("ok" to false, "error" to "No active target")
-            val cur = slot.resultBitmap
-                ?: return@withContext mapOf("ok" to false, "error" to "Generate a swap first before chaining")
+            val cur = resolveResultBitmap(slot)
+            if (slot.resultPath.isNullOrBlank() && slot.resultBitmap == null) {
+                return@withContext mapOf("ok" to false, "error" to "Generate a swap first before chaining")
+            }
             val newPath = writePreviewJpeg(context, cur, "chain_tgt_${targetIndex}_${System.currentTimeMillis()}.jpg")
             val lm = HybridLandmarkBridge.detectAnchors(cur)
             val newSlot = TargetSlot(
@@ -1182,7 +1333,7 @@ object SwapController {
     ): Map<String, Any?> = withContext(Dispatchers.Default) {
         val slot = targetItems.getOrNull(targetIndex)
             ?: return@withContext mapOf("ok" to false, "error" to "No active target")
-        val base = slot.rawSwapBitmap ?: slot.resultBitmap ?: slot.bitmap
+        val base = slot.rawSwapBitmap ?: resolveResultBitmap(slot)
         val work = base.copy(Bitmap.Config.ARGB_8888, true)
         NativeEngine.nativeApplyProGrade(work, params24, slot.kps5, 0.25f, (System.currentTimeMillis() and 0xffff).toInt())
         slot.resultBitmap = work
@@ -1202,7 +1353,7 @@ object SwapController {
     ): Map<String, Any?> = withContext(Dispatchers.Default) {
         val slot = targetItems.getOrNull(targetIndex)
             ?: return@withContext mapOf("ok" to false, "error" to "No active target")
-        val cur = (slot.resultBitmap ?: slot.bitmap).copy(Bitmap.Config.ARGB_8888, true)
+        val cur = resolveResultBitmap(slot).copy(Bitmap.Config.ARGB_8888, true)
         NativeEngine.nativeApplyBrushStroke(cur, slot.bitmap, cxNorm, cyNorm, radiusPx, mode, strength)
         slot.resultBitmap = cur
         val resultPath = writePreviewJpeg(context, cur, "brush_${targetIndex}_${System.currentTimeMillis()}.jpg")

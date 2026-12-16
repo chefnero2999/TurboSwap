@@ -30,14 +30,40 @@ NativeSession& session() {
     return s;
 }
 
+/**
+ * Fills a fresh jfloatArray, or returns nullptr if the VM could not allocate it.
+ *
+ * Why this exists: every one of the twelve sites below passed NewFloatArray(...) straight into
+ * SetFloatArrayRegion(...). Under memory pressure NewFloatArray returns nullptr instead of
+ * throwing, and SetFloatArrayRegion on nullptr is undefined behaviour - on ART that is a crash
+ * with no Java stack, which reads to the user as "the render tab closes itself". The array is
+ * tiny (3-5 floats), so the allocation only fails when the process is already at its heap
+ * ceiling, which is exactly when a graceful nullptr is worth having.
+ *
+ * Returning nullptr to Java is legal: the Kotlin side already treats a null result as failure.
+ */
+static jfloatArray fillFloatArray(JNIEnv* env, const jfloat* src, jsize n) {
+    jfloatArray out = env->NewFloatArray(n);
+    // nullptr here means the VM is out of heap. Writing into it anyway is undefined behaviour;
+    // returning nullptr is legal and the Kotlin side already treats a null result as failure.
+    if (out == nullptr) return nullptr;
+    env->SetFloatArrayRegion(out, 0, n, src);
+    return out;
+}
+
 ExternalLandmarks parseLandmarks(JNIEnv* env, jfloatArray ptsArr, jfloat conf) {
     ExternalLandmarks ext;
     if (!ptsArr || conf <= 0.0f) return ext;
     jsize len = env->GetArrayLength(ptsArr);
     int count = std::min(ANCHOR_COUNT, static_cast<int>(len / 3));
     if (count <= 0) return ext;
-    std::vector<jfloat> buf(static_cast<size_t>(count) * 3u);
-    env->GetFloatArrayRegion(ptsArr, 0, count * 3, buf.data());
+    // Fixed-size on the stack instead of a std::vector heap allocation on every call.
+    // parseLandmarks runs once per frame in the video path, and at ANCHOR_COUNT=103 this is
+    // 309 floats - about 1.2 KB, which is nothing for a stack frame and avoids a malloc/free
+    // pair per frame. Same values, same order; the JNI copy below is the only work that was
+    // ever necessary.
+    jfloat buf[ANCHOR_COUNT * 3];
+    env->GetFloatArrayRegion(ptsArr, 0, count * 3, buf);
     ext.provided = true;
     ext.confidence = conf;
     for (int i = 0; i < count; ++i) {
@@ -124,9 +150,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativePrepareSource(
     BitmapLock srcLock;
     if (!srcLock.lock(env, srcBmp)) {
         jfloat fail[4] = {0.f, 0.f, 0.f, 0.f};
-        jfloatArray out = env->NewFloatArray(4);
-        env->SetFloatArrayRegion(out, 0, 4, fail);
-        return out;
+        return fillFloatArray(env, fail, 4);
     }
 
     ExternalLandmarks extSrc = parseLandmarks(env, srcLm, srcConf);
@@ -148,9 +172,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativePrepareSource(
         al.visibleRatio,
         static_cast<jfloat>(s.engine.timings().sourceAnalyzeMs)
     };
-    jfloatArray out = env->NewFloatArray(4);
-    env->SetFloatArrayRegion(out, 0, 4, res);
-    return out;
+    return fillFloatArray(env, res, 4);
 }
 
 JNIEXPORT jfloatArray JNICALL
@@ -165,9 +187,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativePrepareTarget(
     BitmapLock dstLock;
     if (!dstLock.lock(env, dstBmp)) {
         jfloat fail[5] = {0.f, 1.f, 0.f, 0.f, 0.f};
-        jfloatArray out = env->NewFloatArray(5);
-        env->SetFloatArrayRegion(out, 0, 5, fail);
-        return out;
+        return fillFloatArray(env, fail, 5);
     }
 
     ExternalLandmarks extDst = parseLandmarks(env, dstLm, dstConf);
@@ -198,9 +218,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativePrepareTarget(
         al.visibleRatio,
         static_cast<jfloat>(s.engine.timings().targetAnalyzeMs)
     };
-    jfloatArray out = env->NewFloatArray(5);
-    env->SetFloatArrayRegion(out, 0, 5, res);
-    return out;
+    return fillFloatArray(env, res, 5);
 }
 
 JNIEXPORT jfloatArray JNICALL
@@ -216,9 +234,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeGenerate(
     BitmapLock dstLock, outLock;
     if (!dstLock.lock(env, dstBmp) || !outLock.lock(env, outBmp)) {
         jfloat fail[4] = {0.f, 0.f, 0.f, 0.f};
-        jfloatArray out = env->NewFloatArray(4);
-        env->SetFloatArrayRegion(out, 0, 4, fail);
-        return out;
+        return fillFloatArray(env, fail, 4);
     }
 
     SwapTuning tuning{skinMatch, relight, sharpness, feather, occlusion, 0.0f, 0.55f};
@@ -268,9 +284,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeGenerate(
         static_cast<jfloat>(totalMs),
         static_cast<jfloat>(totalMs)
     };
-    jfloatArray out = env->NewFloatArray(4);
-    env->SetFloatArrayRegion(out, 0, 4, res);
-    return out;
+    return fillFloatArray(env, res, 4);
 }
 
 JNIEXPORT jboolean JNICALL
@@ -436,9 +450,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeBlendNeuralPatch(
 
     auto failArr = [&]() {
         jfloat fail[3] = {0.f, 0.f, 0.f};
-        jfloatArray out = env->NewFloatArray(3);
-        env->SetFloatArrayRegion(out, 0, 3, fail);
-        return out;
+        return fillFloatArray(env, fail, 3);
     };
 
     if (!dstBmp || !outBmp || !patchRgbNchwBuf || !patchMaskBuf || !mats12Arr ||
@@ -512,9 +524,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeBlendNeuralPatch(
         std::chrono::steady_clock::now() - t0).count();
 
     jfloat res[3] = {ok ? 1.f : 0.f, usedGpu ? 1.f : 0.f, static_cast<jfloat>(ms)};
-    jfloatArray out = env->NewFloatArray(3);
-    env->SetFloatArrayRegion(out, 0, 3, res);
-    return out;
+    return fillFloatArray(env, res, 3);
 }
 
 JNIEXPORT jboolean JNICALL
@@ -641,6 +651,13 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeYuv420ToBitmap(
     jlong uCap = env->GetDirectBufferCapacity(uBuf);
     jlong vCap = env->GetDirectBufferCapacity(vBuf);
     if (!yPtr || !uPtr || !vPtr || yCap <= 0 || uCap <= 0 || vCap <= 0) return JNI_FALSE;
+    // Strides come from the platform Image.Plane, so a negative value should be impossible - but
+    // the index maths below only bounds-checked the upper end (yIdx < yCap). A negative stride
+    // would make yIdx negative, sail past that check, and read in front of the buffer. Rejecting
+    // here is one comparison per frame; the alternative is an out-of-bounds read whose symptom
+    // is a garbled frame or a SIGSEGV with no Java stack.
+    if (yRowStride < 0 || uvRowStride < 0 || uvPixelStride < 0) return JNI_FALSE;
+    if (srcW <= 0 || srcH <= 0) return JNI_FALSE;
 
     BitmapLock outLock;
     if (!outLock.lock(env, outBmp)) return JNI_FALSE;
@@ -679,9 +696,9 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeYuv420ToBitmap(
             int cy = std::min(sy >> 1, maxR);
             jlong uvIdx = static_cast<jlong>(cy) * uvRowStride + static_cast<jlong>(cx) * uvPixelStride;
 
-            int Y = (yIdx < yCap) ? static_cast<int>(yPtr[yIdx]) : 16;
-            int U = (uvIdx < uCap) ? static_cast<int>(uPtr[uvIdx]) : 128;
-            int V = (uvIdx < vCap) ? static_cast<int>(vPtr[uvIdx]) : 128;
+            int Y = (yIdx >= 0 && yIdx < yCap) ? static_cast<int>(yPtr[yIdx]) : 16;
+            int U = (uvIdx >= 0 && uvIdx < uCap) ? static_cast<int>(uPtr[uvIdx]) : 128;
+            int V = (uvIdx >= 0 && uvIdx < vCap) ? static_cast<int>(vPtr[uvIdx]) : 128;
 
             int c = Y - 16;
             int d = U - 128;
@@ -714,9 +731,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeBlendNeuralPatchEx(
     auto t0 = std::chrono::steady_clock::now();
     auto failArr = [&]() {
         jfloat z[3] = {0.f, 0.f, 0.f};
-        jfloatArray out = env->NewFloatArray(3);
-        env->SetFloatArrayRegion(out, 0, 3, z);
-        return out;
+        return fillFloatArray(env, z, 3);
     };
 
     auto& s = session();
@@ -782,9 +797,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeBlendNeuralPatchEx(
 
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     jfloat res[3] = {ok ? 1.f : 0.f, usedGpu ? 1.f : 0.f, static_cast<jfloat>(ms)};
-    jfloatArray out = env->NewFloatArray(3);
-    env->SetFloatArrayRegion(out, 0, 3, res);
-    return out;
+    return fillFloatArray(env, res, 3);
 }
 
 JNIEXPORT jfloatArray JNICALL
@@ -798,9 +811,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeReuseCachedNeuralBlend(
     auto t0 = std::chrono::steady_clock::now();
     auto failArr = [&]() {
         jfloat z[3] = {0.f, 0.f, 0.f};
-        jfloatArray out = env->NewFloatArray(3);
-        env->SetFloatArrayRegion(out, 0, 3, z);
-        return out;
+        return fillFloatArray(env, z, 3);
     };
 
     auto& s = session();
@@ -846,29 +857,7 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativeReuseCachedNeuralBlend(
 
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     jfloat res[3] = {ok ? 1.f : 0.f, usedGpu ? 1.f : 0.f, static_cast<jfloat>(ms)};
-    jfloatArray out = env->NewFloatArray(3);
-    env->SetFloatArrayRegion(out, 0, 3, res);
-    return out;
-}
-
-JNIEXPORT jfloat JNICALL
-Java_com_neroturbo_swap_engine_NativeEngine_nativeTrackKps5OpticalFlow(
-    JNIEnv* env, jobject,
-    jobject prevBmp, jobject currBmp, jfloatArray prevKps5Arr, jfloatArray outCurrKps5Arr) {
-
-    if (!prevBmp || !currBmp || !prevKps5Arr || !outCurrKps5Arr ||
-        env->GetArrayLength(prevKps5Arr) < 10 || env->GetArrayLength(outCurrKps5Arr) < 10) {
-        return 0.0f;
-    }
-    BitmapLock prevLock, currLock;
-    if (!prevLock.lock(env, prevBmp) || !currLock.lock(env, currBmp)) return 0.0f;
-
-    jfloat prevKps[10], currKps[10];
-    env->GetFloatArrayRegion(prevKps5Arr, 0, 10, prevKps);
-    float conf = 0.0f;
-    RelightAndBlend::trackKps5OpticalFlow(prevLock.view(), currLock.view(), prevKps, currKps, conf);
-    env->SetFloatArrayRegion(outCurrKps5Arr, 0, 10, currKps);
-    return conf;
+    return fillFloatArray(env, res, 3);
 }
 
 JNIEXPORT jboolean JNICALL
@@ -981,6 +970,94 @@ Java_com_neroturbo_swap_engine_NativeEngine_nativePinBigCores(JNIEnv*, jobject, 
         for (long i = 0; i < nCores; ++i) CPU_SET(static_cast<int>(i), &set);
     }
     return (sched_setaffinity(0, sizeof(set), &set) == 0) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_neroturbo_swap_engine_NativeEngine_nativeVerifyRuntimeIntegrity(
+    JNIEnv* env, jobject,
+    jobject contextObj, jstring expectedCertSha256, jboolean enforceStrict) {
+
+    int flags = 0;
+    if (!contextObj) return 1;
+
+    // 1. Verify package name equals "com.neroturbo.swap"
+    jclass ctxCls = env->GetObjectClass(contextObj);
+    jmethodID getPkgMid = env->GetMethodID(ctxCls, "getPackageName", "()Ljava/lang/String;");
+    if (getPkgMid) {
+        auto pkgJstr = static_cast<jstring>(env->CallObjectMethod(contextObj, getPkgMid));
+        if (pkgJstr) {
+            const char* pkgChars = env->GetStringUTFChars(pkgJstr, nullptr);
+            if (!pkgChars || std::strcmp(pkgChars, "com.neroturbo.swap") != 0) {
+                flags |= 1;
+            }
+            if (pkgChars) env->ReleaseStringUTFChars(pkgJstr, pkgChars);
+            env->DeleteLocalRef(pkgJstr);
+        } else {
+            flags |= 1;
+        }
+    }
+    env->DeleteLocalRef(ctxCls);
+
+    // 2. Check /proc/self/status TracerPid and /proc/self/maps for Frida/Xposed
+    FILE* fStatus = std::fopen("/proc/self/status", "r");
+    if (fStatus) {
+        char line[256];
+        while (std::fgets(line, sizeof(line), fStatus)) {
+            if (std::strncmp(line, "TracerPid:", 10) == 0) {
+                int pid = std::atoi(line + 10);
+                if (pid > 0) flags |= 4;
+                break;
+            }
+        }
+        std::fclose(fStatus);
+    }
+
+    FILE* fMaps = std::fopen("/proc/self/maps", "r");
+    if (fMaps) {
+        char line[512];
+        while (std::fgets(line, sizeof(line), fMaps)) {
+            if (std::strstr(line, "frida") || std::strstr(line, "XposedBridge") || std::strstr(line, "substrate")) {
+                flags |= 8;
+                break;
+            }
+        }
+        std::fclose(fMaps);
+    }
+
+    // 3. Optional strict APK signing cert check when final cert SHA-256 is pinned
+    if (expectedCertSha256) {
+        const char* expChars = env->GetStringUTFChars(expectedCertSha256, nullptr);
+        if (expChars && expChars[0] != '\0') {
+            jclass secCls = env->FindClass("com/neroturbo/swap/engine/SecurityGuard");
+            if (secCls) {
+                jmethodID shaMid = env->GetStaticMethodID(secCls, "getSigningCertSha256", "(Landroid/content/Context;)Ljava/lang/String;");
+                if (shaMid) {
+                    auto actualJstr = static_cast<jstring>(env->CallStaticObjectMethod(secCls, shaMid, contextObj));
+                    if (actualJstr) {
+                        const char* actualChars = env->GetStringUTFChars(actualJstr, nullptr);
+                        if (!actualChars || strcasecmp(actualChars, expChars) != 0) {
+                            flags |= 2;
+                        }
+                        if (actualChars) env->ReleaseStringUTFChars(actualJstr, actualChars);
+                        env->DeleteLocalRef(actualJstr);
+                    } else {
+                        flags |= 2;
+                    }
+                }
+                env->DeleteLocalRef(secCls);
+            }
+        }
+        if (expChars) env->ReleaseStringUTFChars(expectedCertSha256, expChars);
+    }
+
+    if (enforceStrict && ((flags & 1) != 0 || (flags & 2) != 0)) {
+        auto& s = session();
+        std::lock_guard<std::mutex> lock(s.mtx);
+        s.gl.release();
+        s.initialized = false;
+    }
+
+    return static_cast<jint>(flags);
 }
 
 } // extern "C"

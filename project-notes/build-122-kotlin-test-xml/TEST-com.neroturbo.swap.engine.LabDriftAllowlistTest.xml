@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.neroturbo.swap.engine.LabDriftAllowlistTest" tests="10" skipped="0" failures="0" errors="0" timestamp="2026-12-14T17:57:39.177Z" hostname="e2b.local" time="0.056">
+  <properties/>
+  <testcase name="inert list flags nnapi only when it is actually set" classname="com.neroturbo.swap.engine.LabDriftAllowlistTest" time="0.031"/>
+  <testcase name="a snapshot written by a newer format version is refused rather than half read" classname="com.neroturbo.swap.engine.LabDriftAllowlistTest" time="0.0"/>
+  <testcase name="dev email is never in the allowlist" classname="com.neroturbo.swap.engine.LabDriftAllowlistTest" time="0.0"/>
+  <testcase name="vault pin hash is never in the allowlist" classname="com.neroturbo.swap.engine.LabDriftAllowlistTest" time="0.0"/>
+  <testcase name="inert list names the duplicate spellings so a user is not misled" classname="com.neroturbo.swap.engine.LabDriftAllowlistTest" time="0.006"/>
+  <testcase name="the allowlist never contains a key from the deny list" classname="com.neroturbo.swap.engine.LabDriftAllowlistTest" time="0.0"/>
+  <testcase name="the mirrored key list matches what AppSettings actually publishes" classname="com.neroturbo.swap.engine.LabDriftAllowlistTest" time="0.006"/>
+  <testcase name="filtering a full settings map drops the pin hash and the email" classname="com.neroturbo.swap.engine.LabDriftAllowlistTest" time="0.002"/>
+  <testcase name="every allowed key exists in the settings map" classname="com.neroturbo.swap.engine.LabDriftAllowlistTest" time="0.0"/>
+  <testcase name="snapshot object is valid json and carries format and app info" classname="com.neroturbo.swap.engine.LabDriftAllowlistTest" time="0.004"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

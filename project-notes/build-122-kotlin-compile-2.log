@@ -1,0 +1,400 @@
+Picked up JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2
+Initialized native services in: /var/tmp/turboswap-gradle/native
+Initialized jansi services in: /var/tmp/turboswap-gradle/native
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Starting process 'Gradle build daemon'. Working directory: /var/tmp/turboswap-gradle/daemon/9.3.1 Command: /var/tmp/turboswap-tools/jdk21/bin/java --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.prefs/java.util.prefs=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.prefs/java.util.prefs=ALL-UNNAMED --add-opens=java.base/java.nio.charset=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.xml/javax.xml.namespace=ALL-UNNAMED --add-opens=java.base/java.time=ALL-UNNAMED -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=128m -XX:+UseSerialGC -Xmx384m -Dfile.encoding=UTF-8 -Duser.country=US -Duser.language=en -Duser.variant -cp /var/tmp/turboswap-gradle/wrapper/dists/gradle-9.3.1-bin/23ovyewtku6u96viwx3xl3oks/gradle-9.3.1/lib/gradle-daemon-main-9.3.1.jar -javaagent:/var/tmp/turboswap-gradle/wrapper/dists/gradle-9.3.1-bin/23ovyewtku6u96viwx3xl3oks/gradle-9.3.1/lib/agents/gradle-instrumentation-agent-9.3.1.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 9.3.1
+Successfully started process 'Gradle build daemon'
+An attempt to start the daemon took 0.99 secs.
+The client will now receive all logging from the daemon (pid: 24466). The daemon log file: /var/tmp/turboswap-gradle/daemon/9.3.1/daemon-24466.out.log
+Daemon will be stopped at the end of the build 
+Using 1 worker leases.
+Operational build model parameters: {requiresToolingModels=false, parallelProjectExecution=false, configureOnDemand=false, configurationCache=false, configurationCacheParallelStore=false, configurationCacheParallelLoad=true, isolatedProjects=false, parallelProjectConfiguration=false, intermediateModelCache=false, parallelToolingApiActions=false, invalidateCoupledProjects=false, modelAsProjectDependency=false, resilientModelBuilding=false}
+Received JVM installation metadata from '/var/tmp/turboswap-tools/jdk21': {JAVA_HOME=/var/tmp/turboswap-tools/jdk21, JAVA_VERSION=21.0.13.1, JAVA_VENDOR=Eclipse Adoptium, RUNTIME_NAME=OpenJDK Runtime Environment, RUNTIME_VERSION=21.0.13.1+2-LTS, VM_NAME=OpenJDK 64-Bit Server VM, VM_VERSION=21.0.13.1+2-LTS, VM_VENDOR=Eclipse Adoptium, OS_ARCH=amd64}
+Watching the file system is configured to be enabled if available
+Now considering [/home/user/android] as hierarchies to watch
+File system watching is active
+Starting Build
+Now considering [/var/tmp/turboswap-tools/flutter/packages/flutter_tools/gradle, /home/user/android] as hierarchies to watch
+
+> Configure project :gradle
+Evaluating project ':gradle' using build file '/var/tmp/turboswap-tools/flutter/packages/flutter_tools/gradle/build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-gradle-plugin']
+Resolved plugin [id: 'org.gradle.groovy']
+Resolved plugin [id: 'org.gradle.kotlin.kotlin-dsl', version: '6.4.2']
+Resolved plugin [id: 'org.jetbrains.kotlin.jvm', version: '2.2.20']
+Build afb6c046-3ac4-4767-88e4-aa973521aa52 is started
+Using Kotlin Gradle Plugin gradle813 variant
+kotlin scripting plugin: created the scripting discovery configuration: kotlinScriptDef
+kotlin scripting plugin: created the scripting discovery configuration: testKotlinScriptDef
+file or directory '/var/tmp/turboswap-tools/flutter/packages/flutter_tools/gradle/src/main/java', not found
+Resolved plugin [id: 'dev.flutter.flutter-plugin-loader', version: '1.0.0']
+Resolved plugin [id: 'com.android.application', version: '9.1.1', apply: false]
+Resolved plugin [id: 'org.jetbrains.kotlin.android', version: '2.4.20', apply: false]
+Resolved plugin [id: 'org.jetbrains.kotlin.plugin.compose', version: '2.4.20', apply: false]
+Resolve mutations for :gradle:checkKotlinGradlePluginConfigurationErrors (Thread[#43,included builds,5,main]) started.
+:gradle:checkKotlinGradlePluginConfigurationErrors (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:checkKotlinGradlePluginConfigurationErrors SKIPPED
+Skipping task ':gradle:checkKotlinGradlePluginConfigurationErrors' as task onlyIf 'errorDiagnostics are present' is false.
+Resolve mutations for :gradle:compileKotlin (Thread[#43,included builds,5,main]) started.
+:gradle:compileKotlin (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:compileKotlin UP-TO-DATE
+Caching disabled for task ':gradle:compileKotlin' because:
+  Build cache is disabled
+Skipping task ':gradle:compileKotlin' as it is up-to-date.
+Resolve mutations for :gradle:compileJava (Thread[#43,included builds,5,main]) started.
+:gradle:compileJava (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:compileJava NO-SOURCE
+Skipping task ':gradle:compileJava' as it has no source files and no previous output files.
+Resolve mutations for :gradle:compileGroovy (Thread[#43,included builds,5,main]) started.
+:gradle:compileGroovy (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:compileGroovy NO-SOURCE
+Skipping task ':gradle:compileGroovy' as it has no source files and no previous output files.
+Resolve mutations for :gradle:pluginDescriptors (Thread[#43,included builds,5,main]) started.
+:gradle:pluginDescriptors (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:pluginDescriptors UP-TO-DATE
+Caching disabled for task ':gradle:pluginDescriptors' because:
+  Build cache is disabled
+  Not worth caching
+Skipping task ':gradle:pluginDescriptors' as it is up-to-date.
+Resolve mutations for :gradle:processResources (Thread[#43,included builds,5,main]) started.
+:gradle:processResources (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:processResources UP-TO-DATE
+Caching disabled for task ':gradle:processResources' because:
+  Build cache is disabled
+  Not worth caching
+Skipping task ':gradle:processResources' as it is up-to-date.
+Resolve mutations for :gradle:classes (Thread[#43,included builds,5,main]) started.
+:gradle:classes (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:classes UP-TO-DATE
+Skipping task ':gradle:classes' as it has no actions.
+Resolve mutations for :gradle:jar (Thread[#43,included builds,5,main]) started.
+:gradle:jar (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:jar UP-TO-DATE
+Caching disabled for task ':gradle:jar' because:
+  Build cache is disabled
+  Not worth caching
+Skipping task ':gradle:jar' as it is up-to-date.
+Settings evaluated using settings file '/home/user/android/settings.gradle.kts'.
+Projects loaded. Root project using build file '/home/user/android/build.gradle.kts'.
+Included projects: [root project 'android', project ':app']
+
+> Configure project :
+Evaluating root project 'android' using build file '/home/user/android/build.gradle.kts'.
+
+> Configure project :app
+Evaluating project ':app' using build file '/home/user/android/app/build.gradle.kts'.
+Resolved plugin [id: 'com.android.application']
+Resolved plugin [id: 'dev.flutter.flutter-gradle-plugin']
+Resolved plugin [id: 'org.jetbrains.kotlin.android']
+WARNING: The option setting 'android.enableR8.fullMode=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.builtInKotlin=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.newDsl=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Using default execution profile
+Warning: Flutter support for your project's Gradle version (9.3.1) will soon be dropped. Please upgrade your Gradle version to a version of at least 9.5.0 soon.
+Alternatively, use the flag "--android-skip-build-dependency-validation" to bypass this check.
+
+Potential fix: Your project's gradle version is typically defined in the gradle wrapper file. By default, this can be found at /home/user/android/gradle/wrapper/gradle-wrapper.properties. 
+For more information, see https://docs.gradle.org/current/userguide/gradle_wrapper.html.
+
+Warning: Flutter support for your project's Android Gradle Plugin version (Android Gradle Plugin version 9.1.1) will soon be dropped. Please upgrade your Android Gradle Plugin version to a version of at least Android Gradle Plugin version 9.3.1 soon.
+Alternatively, use the flag "--android-skip-build-dependency-validation" to bypass this check.
+
+Potential fix: Your project's AGP version is typically defined in the plugins block of the `settings.gradle` file (/home/user/android/settings.gradle), by a plugin with the id of com.android.application. 
+If you don't see a plugins block, your project was likely created with an older template version. In this case it is most likely defined in the top-level build.gradle file (/home/user/android/build.gradle) by the following line in the dependencies block of the buildscript: "classpath 'com.android.tools.build:gradle:<version>'".
+
+Build 43279aae-1c9a-4aef-a8ac-1e91c387baae is started
+Using Kotlin Gradle Plugin gradle813 variant
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':app' is no longer required for Kotlin support since AGP 9.0.
+Solution: Remove both `android.builtInKotlin=true` and `android.newDsl=false` from `gradle.properties`, then migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+All projects evaluated.
+WARNING: Your Android app project: app located at: /home/user/android/app/build.gradle.kts
+applies the Kotlin Gradle Plugin, which will cause build failures in future versions of Flutter.
+Please migrate your app to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers
+
+Task path ':app:compileDebugKotlin' matched project ':app'
+Task name matched 'compileDebugKotlin'
+Adding -Xuse-inline-scopes-numbers Kotlin compiler flag for task :app:compileDebugKotlin
+Selected primary task 'compileDebugKotlin' from project :app
+Tasks to be executed: [task ':app:checkKotlinGradlePluginConfigurationErrors', task ':app:syncChangelogJson', task ':app:validateCompileSdkVersion', task ':app:preBuild', task ':app:preDebugBuild', task ':app:generateDebugBuildConfig', task ':app:generateDebugResources', task ':app:packageDebugResources', task ':app:processDebugNavigationResources', task ':app:parseDebugLocalResources', task ':app:generateDebugRFile', task ':app:compileDebugKotlin']
+Tasks that were excluded: []
+Resolve mutations for :app:checkKotlinGradlePluginConfigurationErrors (Thread[#43,included builds,5,main]) started.
+:app:checkKotlinGradlePluginConfigurationErrors (Thread[#43,included builds,5,main]) started.
+
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+Skipping task ':app:checkKotlinGradlePluginConfigurationErrors' as task onlyIf 'errorDiagnostics are present' is false.
+Resolve mutations for :app:syncChangelogJson (Thread[#43,included builds,5,main]) started.
+:app:syncChangelogJson (Thread[#43,included builds,5,main]) started.
+
+> Task :app:syncChangelogJson
+Caching disabled for task ':app:syncChangelogJson' because:
+  Build cache is disabled
+Task ':app:syncChangelogJson' is not up-to-date because:
+  Task has not declared any outputs despite executing actions.
+Synced 6 changelog entries to assets/changelog.json
+Resolve mutations for :app:validateCompileSdkVersion (Thread[#43,included builds,5,main]) started.
+:app:validateCompileSdkVersion (Thread[#43,included builds,5,main]) started.
+
+> Task :app:validateCompileSdkVersion
+Caching disabled for task ':app:validateCompileSdkVersion' because:
+  Build cache is disabled
+Task ':app:validateCompileSdkVersion' is not up-to-date because:
+  Task has not declared any outputs despite executing actions.
+Resolve mutations for :app:preBuild (Thread[#43,included builds,5,main]) started.
+:app:preBuild (Thread[#43,included builds,5,main]) started.
+
+> Task :app:preBuild
+Skipping task ':app:preBuild' as it has no actions.
+Resolve mutations for :app:preDebugBuild (Thread[#43,included builds,5,main]) started.
+:app:preDebugBuild (Thread[#43,included builds,5,main]) started.
+
+> Task :app:preDebugBuild
+Skipping task ':app:preDebugBuild' as it has no actions.
+Resolve mutations for :app:generateDebugBuildConfig (Thread[#43,included builds,5,main]) started.
+:app:generateDebugBuildConfig (Thread[#43,included builds,5,main]) started.
+
+> Task :app:generateDebugBuildConfig
+Caching disabled for task ':app:generateDebugBuildConfig' because:
+  Build cache is disabled
+  Gradle does not know how file '/home/user/build/app/generated/source/buildConfig/debug/com/neroturbo/swap/BuildConfig.java' was created (output property 'sourceOutputDir'). Task output caching requires exclusive access to output paths to guarantee correctness (i.e. multiple tasks are not allowed to produce output in the same location).
+Task ':app:generateDebugBuildConfig' is not up-to-date because:
+  Value of input property 'items' has changed for task ':app:generateDebugBuildConfig'
+  Value of input property 'versionCode' has changed for task ':app:generateDebugBuildConfig'
+  Value of input property 'versionName' has changed for task ':app:generateDebugBuildConfig'
+Resolve mutations for :app:generateDebugResources (Thread[#43,included builds,5,main]) started.
+:app:generateDebugResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:generateDebugResources UP-TO-DATE
+Caching disabled for task ':app:generateDebugResources' because:
+  Build cache is disabled
+Skipping task ':app:generateDebugResources' as it is up-to-date.
+Resolve mutations for :app:packageDebugResources (Thread[#43,included builds,5,main]) started.
+:app:packageDebugResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:packageDebugResources
+Caching disabled for task ':app:packageDebugResources' because:
+  Build cache is disabled
+  Gradle does not know how file '/home/user/build/app/intermediates/incremental/debug/packageDebugResources/compile-file-map.properties' was created (output property 'incrementalFolder'). Task output caching requires exclusive access to output paths to guarantee correctness (i.e. multiple tasks are not allowed to produce output in the same location).
+Task ':app:packageDebugResources' is not up-to-date because:
+  Output property 'incrementalFolder' file /home/user/build/app/intermediates/incremental/debug/packageDebugResources/compile-file-map.properties has changed.
+The input changes require a full rebuild for incremental task ':app:packageDebugResources'.
+[MergeResources] Inputs are non-incremental full task action.
+Resolve mutations for :app:processDebugNavigationResources (Thread[#43,included builds,5,main]) started.
+:app:processDebugNavigationResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:processDebugNavigationResources UP-TO-DATE
+Caching disabled for task ':app:processDebugNavigationResources' because:
+  Build cache is disabled
+Skipping task ':app:processDebugNavigationResources' as it is up-to-date.
+Resolve mutations for :app:parseDebugLocalResources (Thread[#43,included builds,5,main]) started.
+:app:parseDebugLocalResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:parseDebugLocalResources UP-TO-DATE
+Caching disabled for task ':app:parseDebugLocalResources' because:
+  Build cache is disabled
+Skipping task ':app:parseDebugLocalResources' as it is up-to-date.
+Resolve mutations for :app:generateDebugRFile (Thread[#43,included builds,5,main]) started.
+:app:generateDebugRFile (Thread[#43,included builds,5,main]) started.
+
+> Task :app:generateDebugRFile UP-TO-DATE
+Caching disabled for task ':app:generateDebugRFile' because:
+  Build cache is disabled
+Skipping task ':app:generateDebugRFile' as it is up-to-date.
+Resolve mutations for :app:compileDebugKotlin (Thread[#43,included builds,5,main]) started.
+:app:compileDebugKotlin (Thread[#43,included builds,5,main]) started.
+
+> Task :app:compileDebugKotlin
+Adding -Xuse-inline-scopes-numbers Kotlin compiler flag for task :app:compileDebugAndroidTestKotlin
+Caching disabled for task ':app:compileDebugKotlin' because:
+  Build cache is disabled
+  Gradle does not know how file '/home/user/build/app/tmp/kotlin-classes/debug/com/neroturbo/swap/MainActivity.class' was created (output property 'destinationDirectory'). Task output caching requires exclusive access to output paths to guarantee correctness (i.e. multiple tasks are not allowed to produce output in the same location).
+Task ':app:compileDebugKotlin' is not up-to-date because:
+  Output property 'destinationDirectory' file /home/user/build/app/tmp/kotlin-classes/debug/com/neroturbo/swap/MainActivity$captureOwnWindow$1$1$1.class has changed.
+  Output property 'destinationDirectory' file /home/user/build/app/tmp/kotlin-classes/debug/com/neroturbo/swap/MainActivity$captureOwnWindow$1$1.class has changed.
+  Output property 'destinationDirectory' file /home/user/build/app/tmp/kotlin-classes/debug/com/neroturbo/swap/MainActivity$configureFlutterEngine$3$13.class has changed.
+  and more...
+The input changes require a full rebuild for incremental task ':app:compileDebugKotlin'.
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/debug/java', not found
+file or directory '/home/user/android/app/src/main/kotlin', not found
+file or directory '/home/user/android/app/src/debug/kotlin', not found
+Kotlin source files: /home/user/android/app/src/main/java/com/neroturbo/swap/InlineVideoViewFactory.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/MainActivity.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2ReportHistoryPolicy.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2VideoDetector.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2ReportHistory.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2EncodedInput.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2ProtectionStore.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2ResultStore.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2VideoExport.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2VideoEncoder.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2VideoStage.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2ResourceCleanup.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2ModelManager.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2VideoReject.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2DevicePerformance.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2RenderClock.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2LandmarkSmoother.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2VerifiedCopy.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2EncoderSurface.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2VideoPreview.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2RenderNotification.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2PartialLandmarkRecovery.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2VideoFrames.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2ImageLimits.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2LivePreview.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2TestClipLimit.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2StillJob.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2DiagnosticPixels.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2ExperimentalRender.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2FaceTracker.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2SelectionStore.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2StageInspector.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2PerformanceSampler.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2DetectorCounts.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2DetectorScale.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2ProtectionModel.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2VideoDecoder.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2SourceRoles.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2RegionMasks.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2RenderReport.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2PhotoExport.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2VideoJob.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2ModelArchive.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2Yuv420.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/TurboSwapApplication.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/NativeEngine.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/HardwareGuard.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/GifExporter.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/IdentityBlendLab.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/FaceMaskReduction.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/VaultExportFormat.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/AppLogger.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/LabDrift.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/NeuralFaceEngine.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/LabPreflight.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/ModelHubManager.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/StudioExporter.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/LabProbe.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/VideoSwapEngine.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/VaultManager.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/VideoKeyframePolicy.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/SwapForegroundService.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/BenchmarkLog.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/SecurityGuard.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/VaultSecurity.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/StudioFaceTilePlanner.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/ProfileLandmarkCompletion.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/MaskInspector.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/OnnxProfiler.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/AudioMixerEngine.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/PersonaVault.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/SwapController.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/AppSettings.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/HybridLandmarkBridge.kt, /home/user/android/app/src/main/java/com/neroturbo/swap/engine/VideoPipelineGuards.kt
+Java source files: /home/user/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2Alignment.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2BlendDump.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2SourceFusion.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2TensorRuntime.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2MaskTaper.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2OcclusionRuntime.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2OcclusionPreparation.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2StillPipeline.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2ColorMatch.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2FaceOvalMask.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2EyeBandMask.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2MaskCrop.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2FrameDiagnostics.java, /home/user/android/app/src/main/java/com/neroturbo/swap/v2/V2Composite.java, /home/user/build/app/generated/source/buildConfig/debug/com/neroturbo/swap/BuildConfig.java
+Script source files: 
+Script file extensions: 
+Using Kotlin/JVM incremental compilation
+[KOTLIN] Kotlin compilation 'jdkHome' argument: null
+i: Non-incremental compilation will be performed: Unknown inputs changes
+w: file:///home/user/android/app/src/main/java/com/neroturbo/swap/engine/VaultManager.kt:46:22 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+i: Finished executing kotlin compiler using IN_PROCESS strategy
+Build afb6c046-3ac4-4767-88e4-aa973521aa52 is closed
+Build 43279aae-1c9a-4aef-a8ac-1e91c387baae is closed
+
+[Incubating] Problems report is available at: file:///home/user/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 1m 51s
+13 actionable tasks: 5 executed, 8 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.3.1/userguide/configuration_cache_enabling.html
+COMPILE_EXIT=0

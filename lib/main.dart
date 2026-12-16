@@ -1,15 +1,19 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'navigation_tabs.dart';
 import 'screens/about_screen.dart';
 import 'screens/first_launch_setup_screen.dart';
 import 'screens/gallery_screen.dart';
+import 'screens/lab_screen.dart';
 import 'screens/models_hub_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/studio_screen.dart';
 import 'screens/video_swap_screen.dart';
+import 'screens/v2_swap_screen.dart';
 import 'services/engine_bridge.dart';
 import 'theme/app_theme.dart';
+import 'widgets/app_lock_gate.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,6 +32,32 @@ class _TurboSwapAppState extends State<TurboSwapApp>
   AppSettingsModel _settings = const AppSettingsModel();
   Color? _dynamicSeed;
 
+  // Building a theme creates a color scheme and new state-property callbacks.
+  // Keep it stable across navigation and other unrelated root rebuilds.
+  (bool, String, String, Color?, bool)? _themeKey;
+  ThemeData? _cachedTheme;
+
+  ThemeData get _theme {
+    final key = (
+      _settings.themeMode != 'light',
+      _settings.accentId,
+      _settings.fontId,
+      _dynamicSeed,
+      _settings.materialThemeUi,
+    );
+    if (_themeKey != key || _cachedTheme == null) {
+      _cachedTheme = AppTheme.buildTheme(
+        isDark: key.$1,
+        accentId: key.$2,
+        fontId: key.$3,
+        dynamicSeed: key.$4,
+        materialUi: key.$5,
+      );
+      _themeKey = key;
+    }
+    return _cachedTheme!;
+  }
+
   WarmUpInfo? _warmUp;
   StudioSnapshot _studio = const StudioSnapshot();
   EngineCapabilities _capabilities = const EngineCapabilities();
@@ -44,9 +74,12 @@ class _TurboSwapAppState extends State<TurboSwapApp>
   bool _tabSwipeLocked = false;
   late final PageController _pageCtrl = PageController(initialPage: 0);
 
+  final GlobalKey<ScaffoldState> _navigationScaffoldKey = GlobalKey<ScaffoldState>();
+  final GlobalKey<StudioScreenState> _studioKey = GlobalKey<StudioScreenState>();
   final GlobalKey<GalleryVaultScreenState> _galleryKey = GlobalKey<GalleryVaultScreenState>();
   final GlobalKey<VideoSwapScreenState> _videoKey = GlobalKey<VideoSwapScreenState>();
   StreamSubscription<Map<dynamic, dynamic>>? _eventSub;
+  Timer? _menuStatusTimer;
 
   @override
   void initState() {
@@ -77,8 +110,9 @@ class _TurboSwapAppState extends State<TurboSwapApp>
       setState(() => _tabIndex = 1);
       if (_pageCtrl.hasClients) _pageCtrl.jumpToPage(1);
       _videoKey.currentState?.refresh();
-    } else if (tab != null && tab >= 0 && tab <= 5) {
-      _switchTab(tab);
+    } else if (tab != null) {
+      final destination = AppTab.fromShortcut(tab);
+      if (destination != null) _switchTab(destination);
     }
   }
 
@@ -153,13 +187,14 @@ class _TurboSwapAppState extends State<TurboSwapApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _eventSub?.cancel();
+    _menuStatusTimer?.cancel();
     _pageCtrl.dispose();
     super.dispose();
   }
 
   void _onTabSideEffects(int idx) {
-    if (idx == 2) _galleryKey.currentState?.refresh();
-    if (idx == 3 || idx == 4) _refreshModels();
+    if (idx == AppTab.gallery) _galleryKey.currentState?.refresh();
+    if (idx == AppTab.models || idx == AppTab.settings) _refreshModels();
   }
 
   void _switchTab(int idx) {
@@ -178,12 +213,7 @@ class _TurboSwapAppState extends State<TurboSwapApp>
 
   @override
   Widget build(BuildContext context) {
-    final theme = AppTheme.buildTheme(
-      isDark: _settings.themeMode != 'light',
-      accentId: _settings.accentId,
-      fontId: _settings.fontId,
-      dynamicSeed: _dynamicSeed,
-    );
+    final theme = _theme;
 
     Widget home;
     if (_loading) {
@@ -228,19 +258,20 @@ class _TurboSwapAppState extends State<TurboSwapApp>
         models: _models,
         warmUp: _warmUp,
         onRefreshModels: _refreshModels,
-        onOpenModelsHub: () => _completeOnboarding(openTab: 3),
+        onOpenModelsHub: () => _completeOnboarding(openTab: AppTab.models),
         onEnterStudio: () => _completeOnboarding(openTab: 0),
       );
     } else {
       final pages = [
         _KeepAlivePage(
           child: StudioScreen(
+            key: _studioKey,
             settings: _settings,
             studio: _studio,
             capabilities: _capabilities,
             coreModelsReady: _models.coreReady,
             onStudioChanged: (snap) => setState(() => _studio = snap),
-            onOpenModelsHub: () => _switchTab(3),
+            onOpenModelsHub: () => _switchTab(AppTab.models),
             onVaultUpdated: () => _galleryKey.currentState?.refresh(),
             onUpdateSettings: _updateSettings,
             onTabSwipeLockChanged: (locked) {
@@ -254,9 +285,10 @@ class _TurboSwapAppState extends State<TurboSwapApp>
             settings: _settings,
             studio: _studio,
             coreModelsReady: _models.coreReady,
+            models: _models,
             onOpenGallery: () {
               _galleryKey.currentState?.refresh();
-              _switchTab(2);
+              _switchTab(AppTab.gallery);
             },
             onVaultUpdated: () => _galleryKey.currentState?.refresh(),
             onSendFrameToStudio: (snap) {
@@ -268,9 +300,20 @@ class _TurboSwapAppState extends State<TurboSwapApp>
             },
           ),
         ),
+        _KeepAlivePage(child: V2SwapScreen(
+          isVisible: _tabIndex == AppTab.v2,
+          onOpenModelsHub: () => _switchTab(AppTab.models),
+          // Restored: this screen can hold the tab still while the user paints. The
+          // callback used to be supplied by the deleted Heimdal page; dropping it left
+          // _tabSwipeLocked a field nothing could ever set.
+          onTabSwipeLockChanged: (locked) {
+            if (_tabSwipeLocked != locked) setState(() => _tabSwipeLocked = locked);
+          },
+        )),
         _KeepAlivePage(
           child: GalleryVaultScreen(
             key: _galleryKey,
+            isVisible: _tabIndex == AppTab.gallery,
             settings: _settings,
             onUpdateSettings: _updateSettings,
             onSendPhotoToStudio: (snap) {
@@ -282,10 +325,19 @@ class _TurboSwapAppState extends State<TurboSwapApp>
               _switchTab(1);
             },
             onJumpToStudio: () => _switchTab(0),
+            onReusePhotoRecipe: (meta) {
+              _studioKey.currentState?.applyReuseRecipe(meta);
+              _switchTab(0);
+            },
+            onReuseVideoRecipe: (meta) {
+              _videoKey.currentState?.applyReuseRecipe(meta);
+              _switchTab(1);
+            },
           ),
         ),
         _KeepAlivePage(
           child: ModelsHubScreen(
+            isVisible: _tabIndex == AppTab.models,
             snapshot: _models,
             settings: _settings,
             onRefresh: _refreshModels,
@@ -302,63 +354,73 @@ class _TurboSwapAppState extends State<TurboSwapApp>
             onRefreshModels: _refreshModels,
           ),
         ),
+        _KeepAlivePage(
+          child: LabScreen(
+            settings: _settings,
+            onUpdateSettings: _updateSettings,
+            onRefreshModels: _refreshModels,
+          ),
+        ),
         const _KeepAlivePage(child: AboutScreen()),
       ];
 
       home = Scaffold(
-        body: PageView(
-          controller: _pageCtrl,
-          physics: _tabSwipeLocked
-              ? const NeverScrollableScrollPhysics()
-              : const BouncingScrollPhysics(),
-          onPageChanged: (idx) {
-            if (_tabIndex != idx) {
-              HapticFeedback.selectionClick();
-              setState(() => _tabIndex = idx);
-              _onTabSideEffects(idx);
-            }
-          },
-          children: pages,
-        ),
-        bottomNavigationBar: NavigationBar(
+        key: _navigationScaffoldKey,
+        body: Column(children: [
+          Expanded(key: const ValueKey('navigation-pages'), child: Builder(builder: (pageContext) => MediaQuery.removePadding(
+            context: pageContext,
+            // Each page draws its own AppBar and there is no shell header consuming the
+            // status-bar inset any more, so the pages must keep their own top padding.
+            removeTop: false,
+            child: PageView(
+            controller: _pageCtrl,
+            // Build 110c: the only horizontal pager left.
+            //
+            // This is the second pager the app has had on this axis, and until now both were
+            // draggable. A horizontal drag starting on a section's tab strip or a crop slider
+            // was claimed by whichever pager won the gesture arena that time, so the same
+            // gesture sometimes changed section and sometimes left the tab - and it stole the
+            // pinch gesture as well.
+            //
+            // Sections became tap-only in build 110 and the complaint did not change, because
+            // they were never the pager that was winning: this one is. Tabs are switched by the
+            // navigation bar and by app actions, neither of which needs a drag, so the drag is
+            // removed here rather than papered over with a lock.
+            //
+            // `_tabSwipeLocked` stays in place as the single report from screens that are
+            // mid-gesture; it is now always false in effect, and the honest thing is to keep the
+            // field (so the Studio brush and V2 sliders keep working) while making the physics
+            // constant. A one-pass refactor that deletes the plumbing is exactly the kind of
+            // "tidy while you are in there" change that breaks the one-fix-per-build method.
+            physics: const NeverScrollableScrollPhysics(),
+            onPageChanged: (idx) {
+              if (_tabIndex != idx) {
+                HapticFeedback.selectionClick();
+                setState(() => _tabIndex = idx);
+                _onTabSideEffects(idx);
+              }
+            },
+            children: pages,
+          )))),
+        ]),
+        bottomNavigationBar: LayoutBuilder(
+          builder: (context, constraints) => NavigationBar(
           selectedIndex: _tabIndex,
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          labelBehavior: constraints.maxWidth < 480
+              ? NavigationDestinationLabelBehavior.onlyShowSelected
+              : NavigationDestinationLabelBehavior.alwaysShow,
           onDestinationSelected: _switchTab,
           destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.auto_fix_high_outlined),
-              selectedIcon: Icon(Icons.auto_fix_high_rounded),
-              label: 'Studio',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.movie_outlined),
-              selectedIcon: Icon(Icons.movie_rounded),
-              label: 'Video',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.photo_library_outlined),
-              selectedIcon: Icon(Icons.photo_library_rounded),
-              label: 'Gallery',
-            ),
-            NavigationDestination(
-              icon: Badge(
-                isLabelVisible: !_models.coreReady,
-                child: const Icon(Icons.hub_outlined),
-              ),
-              selectedIcon: const Icon(Icons.hub_rounded),
-              label: 'Models',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.settings_outlined),
-              selectedIcon: Icon(Icons.settings_rounded),
-              label: 'Settings',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.info_outline_rounded),
-              selectedIcon: Icon(Icons.info_rounded),
-              label: 'About',
-            ),
+            const NavigationDestination(icon: Icon(Icons.auto_fix_high_outlined), selectedIcon: Icon(Icons.auto_fix_high_rounded), label: 'Studio'),
+            const NavigationDestination(icon: Icon(Icons.movie_outlined), selectedIcon: Icon(Icons.movie_rounded), label: 'Video'),
+            const NavigationDestination(icon: Icon(Icons.face_retouching_natural_outlined), selectedIcon: Icon(Icons.face_retouching_natural), label: 'V2'),
+            const NavigationDestination(icon: Icon(Icons.photo_library_outlined), selectedIcon: Icon(Icons.photo_library_rounded), label: 'Gallery'),
+            NavigationDestination(icon: Badge(isLabelVisible: !_models.coreReady, child: const Icon(Icons.hub_outlined)), selectedIcon: const Icon(Icons.hub_rounded), label: 'Models'),
+            const NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings_rounded), label: 'Settings'),
+            const NavigationDestination(icon: Icon(Icons.science_outlined), selectedIcon: Icon(Icons.science_rounded), label: 'Lab'),
+            const NavigationDestination(icon: Icon(Icons.info_outline_rounded), selectedIcon: Icon(Icons.info_rounded), label: 'About'),
           ],
+        ),
         ),
       );
     }
@@ -370,7 +432,10 @@ class _TurboSwapAppState extends State<TurboSwapApp>
         physics: const BouncingScrollPhysics(),
       ),
       theme: theme,
-      home: home,
+      // Wraps every screen, including onboarding. It does nothing at all unless a PIN is
+      // set AND the scope is set to the whole app, so the default Vault-only behaviour is
+      // unchanged.
+      home: AppLockGate(settings: _settings, child: home),
     );
   }
 }

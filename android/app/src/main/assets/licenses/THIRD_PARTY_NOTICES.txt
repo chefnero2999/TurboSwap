@@ -1,0 +1,136 @@
+TurboSwap — third-party notices
+===============================
+
+This file lists every third-party component this application depends on, the licence each one
+is distributed under, and the upstream project each model family comes from. It is a notice
+file, not a grant: a name here means "this is whose work it is", not "permission has been
+obtained". Where a licence has not been established, that is stated rather than implied.
+
+--------------------------------------------------------------------------------
+SOFTWARE RUNTIMES AND LIBRARIES
+--------------------------------------------------------------------------------
+
+Flutter and the Dart SDK
+  Google LLC and contributors. BSD-3-Clause.
+  https://github.com/flutter/flutter/blob/master/LICENSE
+
+material_ui (Flutter package)
+  Third-party Dart/Flutter UI package declared in pubspec.yaml.
+
+ONNX Runtime (onnxruntime-android)
+  Microsoft Corporation and contributors. MIT.
+  https://github.com/microsoft/onnxruntime/blob/main/LICENSE
+
+Google ML Kit (face detection)
+  Google LLC. Governed by the ML Kit SDK terms of service, not an open-source licence.
+  https://developers.google.com/ml-kit/terms
+
+  THIS IS THE ONLY MODEL MATERIAL INSIDE THIS APK. It is worth stating plainly, because it
+  was previously left out of this file entirely and an earlier version of this notice wrongly
+  implied that no model weights ship:
+
+  The dependency com.google.mlkit:face-detection:16.1.7 (declared in android/app/build.gradle.kts)
+  bundles fourteen model files inside its AAR, and Gradle merges them into the built APK at
+  assets/models_bundled/. They are:
+
+    blazeface.tfl                     347,928 B   face detection (BlazeFace)
+    contours.tfl                    1,124,144 B   face contour landmarks
+    LMprec_600.emd                  1,078,354 B   landmark refinement
+    fssd_25_8bit_v2.tflite            232,096 B   face detection (FSSD, 25% scale)
+    fssd_25_8bit_gray_v2.tflite       231,816 B   the same, grayscale
+    fssd_medium_8bit_v5.tflite        613,352 B   face detection (FSSD, medium)
+    fssd_medium_8bit_gray_v5.tflite   613,080 B   the same, grayscale
+    BCLjoy_200.emd                     17,916 B   classification model
+    BCLlefteyeclosed_200.emd            8,630 B   classification model
+    BCLrighteyeclosed_200.emd           8,655 B   classification model
+    MFT_fssd_accgray.pb / MFT_fssd_fastgray.pb     793 / 792 B   tuning parameters
+    fssd_anchors_v2.pb / fssd_anchors_v5.pb        146 / 144 B   anchor tables
+
+  About 4.1 MB in total. They are NOT redistributed under this application's Apache-2.0
+  licence (see LICENSE); they remain Google's, and their use is governed by the ML Kit terms
+  linked above. They cannot be removed from the APK without removing the dependency, which
+  would remove face detection - the ML Kit AAR brings them along, this app does not package
+  them itself, and no separate copy exists in this repository.
+
+  No .onnx file ships in this APK. The face-swap, parsing, restoration and V2 models are
+  user-supplied and are never bundled - see MODEL_LICENCES.txt.
+
+AndroidX / Jetpack (via the Android Gradle Plugin defaults)
+  The Android Open Source Project. Apache-2.0.
+
+Material Icons / Material Design components
+  Google LLC. Apache-2.0.
+
+kotlinx.coroutines
+  JetBrains s.r.o. and contributors. Apache-2.0.
+
+Bundled fonts
+  Eight families ship inside this app: Poppins, Plus Jakarta Sans, Space Grotesk, Outfit,
+  Inter, Nunito, Lato and JetBrains Mono. Each is licensed under the SIL Open Font License,
+  Version 1.1, by its own authors, and each OFL text ships in this folder:
+  inter-OFL.txt, lato-OFL.txt, nunito-OFL.txt, poppins-OFL.txt, outfit-OFL.txt,
+  spacegrotesk-OFL.txt, plusjakartasans-OFL.txt, jetbrainsmono-OFL.txt.
+  (Corrected in 2026-12: this file used to say five of those texts were missing. They are
+  present; the sentence was stale, not the compliance.)
+
+--------------------------------------------------------------------------------
+MODEL FAMILIES
+--------------------------------------------------------------------------------
+
+Every model below is used as a runtime dependency. None of the FACE-SWAP family is
+redistributed inside this application; where one is required, the user supplies or downloads
+it separately and the application imports it. Rights to redistribute any of these weights have
+NOT been verified, and the status line in the in-app credits says so for each one.
+
+The single exception is Google ML Kit's own detection models, which ship inside the ML Kit AAR
+and therefore inside the APK. They are listed and sized under "Google ML Kit (face detection)"
+above, and they are Google's, not redistributed under this application's licence.
+
+Face swapping
+  InsightFace / ArcFace ............ insightface project (MIT for code; weight terms separate)
+  SimSwap .......................... research release, Neural Computing and Applications
+  HiFiFace ......................... research release (GuijiAI); non-commercial research terms
+  FaceFusion ....................... code is MIT; the model weights it mirrors carry their own
+                                     upstream terms, which are not MIT
+  HyperSwap ........................ FaceFusion distribution; upstream terms unverified
+
+Face parsing and segmentation
+  BiSeNet (ResNet-18 / ResNet-34) .. OpenMMLab; Apache-2.0 for code
+  XSeg ............................. DeepFaceLab (GPL-3.0 project); XSeg weight terms separate
+  XSeg (CountFloyd) ................ community model repository; provenance unverified
+
+Restoration and upscaling
+  GPEN (256 / 512) ................. research release; non-commercial terms
+  GFPGAN 1.4 ....................... TencentARC; Apache-2.0 for code, weight terms separate
+  SPAN (kendata x4) ................ research release; terms unverified
+
+V2 device self-check weights - REMOVED 2026-12
+  This APK previously bundled assets/v2_device_check/{identity,predictor,dynamic_swap}.onnx -
+  4.4 KB of placeholder graphs used only to prove ONNX Runtime loads on a device. They were
+  not weights, but they were .onnx files, and the owner's instruction is that no .onnx file of
+  any kind ships in this app. They have been deleted along with the one code path that read
+  them (V2PhoneCheck and the `deviceCheck` channel, which nothing in the Flutter UI called).
+  This APK now contains zero .onnx files. Nothing was lost: the feature was unreachable.
+  (The fourteen .tfl/.tflite/.emd files under assets/models_bundled/ are a different thing -
+  they belong to ML Kit and are described above. "No .onnx" is not the same claim as "no
+  models", and this file states both.)
+
+V2 pipeline
+  MobileFaceSwap (Seanseattle) ..... research release. The V2 engine is a fork of this work.
+  identity.onnx / predictor.onnx / dynamic_swap.onnx are converted checkpoints of that
+  lineage. Conversion and redistribution rights are unverified.
+  See V2-Swap-NOTICE.txt for the fork's own notice and V2-Swap-Apache-2.0.txt for the
+  licence text that the upstream repository states.
+
+--------------------------------------------------------------------------------
+WHAT THIS FILE DOES NOT DO
+--------------------------------------------------------------------------------
+
+It does not make redistribution lawful. If you intend to publish this application, the
+unresolved item is not attribution - it is permission for the model weights. Attribution
+being complete and permission being granted are different conditions, and only the second
+one is a licence.
+
+It also does not cover content rights: swapping a real person's face raises consent and
+publicity questions that no software licence addresses, and store policy on synthetic media
+applies on top of that.

@@ -1,0 +1,61 @@
+TurboSwap build 94 / 1.1.0.13 — transfer record
+===============================================
+versionCode  : 94
+versionName  : 1.1.0.13
+SHA-256      : 6385ec543e7223cf6c9c85d4be5ca924c21c0f62a03db87ae6e60dbd9ab36e4a
+(first fetch returned a 16-byte 502 placeholder; re-fetch after 20s matched exactly)
+Signer       : 6beb0829... unchanged
+
+THE ORT_INVALID_ARGUMENT ERROR WAS MINE — build 87
+--------------------------------------------------
+Device screenshot showed:
+  index: 1 Got: 3 Expected: 256
+  index: 2 Got: 128 Expected: 256
+  index: 3 Got: 128 Expected: 3
+
+Build 87 set XSEG_INPUT_SIZE = 128 with the claim "XSeg-1 is fully convolutional, so it
+runs at whatever crop size the buffer is sized for." That claim was wrong. XSeg-1's input
+is fixed at 256x256. The tensor was therefore built at 128x128 while the session expected
+256x256, and every mask call raised ORT_INVALID_ARGUMENT.
+
+Consequence chain: mask fails -> occlusion fails -> Studio swap refused to run -> the lab
+tools inherited the same error string.
+
+Fix: the crop size is now read from xs.inputInfo (shape dims 2 and 3) at call time, falling
+back to 256. XSEG_INPUT_SIZE remains only as a constant that logs when it disagrees.
+
+AVG < MIN — a real reporting bug
+--------------------------------
+Video tab showed Avg 1367 ms/f beside Min 2037 ms/f.
+Cause: avgMs = (now - tPipelineStart) / processedFrames   [wall clock]
+       min/max = per-frame (now - tFrame0) spans          [frame clock]
+With patch reuse, several frames are emitted from one inference, so the wall-clock average
+per frame is BELOW the per-frame inference span. Two different clocks, one display.
+Fix: totalFrameMs accumulates frameMs and avgMs is reported from that sum, so
+min <= avg <= max holds by construction. Test: FpsAccountingTest.
+
+IDENTITY BLEND SCORES — meaningless, now labelled
+-------------------------------------------------
+They were negative (-0.057 .. -0.035). blendScore compared lastBlendedEmb against
+cachedRawNormEmb, which is only written by prepareMultiSourceEmbedding. In the lab those
+are populated by different calls, so the cosine compared two different images.
+Fix: lastSourceEmb is captured in the same patch as lastBlendedEmb, and lastBlendedEmb is
+cleared when the blend is skipped so a stale vector cannot be paired with a new source.
+A negative score is now displayed as "not comparable", never as a quality figure.
+
+WHAT WAS NOT CHANGED, ON PURPOSE
+--------------------------------
+The 2071 ms swap per frame. VideoSwapEngine invalidates the cached patch and re-runs the
+swapper whenever keyframeKps differs materially from the current landmarks, so on a moving
+face nearly every frame is a fresh inference. That is the architecture, not a provider
+fault, and no provider setting will change it. Making it faster means reusing patches over
+more frames, which trades face lock for speed. That is a product decision, not a bug fix.
+
+VERIFICATION
+------------
+aapt2 94 / 1.1.0.13 | signer unchanged | changelog top 1.1.0.13
+flutter analyze clean | Flutter 53/53 | Kotlin 217 tests 0 failures 2 skipped
+round trip hash identical
+
+Transfer: tempfile.org, file id AYJzf3H4M1N
+Delete: [delete command run]

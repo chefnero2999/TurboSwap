@@ -36,3 +36,4 @@ target_link_libraries(hybrid_swap_jni
     android
     log
 )
+

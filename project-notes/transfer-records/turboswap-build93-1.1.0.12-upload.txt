@@ -1,0 +1,49 @@
+TurboSwap build 93 / 1.1.0.12 — transfer record
+===============================================
+versionCode  : 93
+versionName  : 1.1.0.12
+SHA-256      : 5eef6b124d802cce0352f118cc7f42317c0474c6a2669a67063778544b082ee3
+Signer       : 6beb0829933b281893898f1940b911b5e0f2d10f94bdffe65ed314163fb9a206 (unchanged)
+
+XNNPACK — honest status
+-----------------------
+Build 92 fixed NNAPI's forced USE_NCHW. XNNPACK has NO equivalent offending flag found:
+options for the xnnpack tier are setIntraOpNumThreads + addXnnpack({intra_op_num_threads}),
+both of which are correct usage.
+
+So XNNPACK is NOT "solved" in this build. What was added instead is the instrument that can
+actually answer it:
+
+  NeuralFaceEngine.probeProviders()  — opens a session on the smallest installed model per
+  provider using buildSessionOptions() (the SAME builder a real render uses), and records
+  either the open time or the exact exception text.
+
+  Lab → Diagnostics → "Provider probe"  — prints one line: tier: opened in N ms, or
+  tier: FAILED — <runtime message>.
+
+Why this is the right next step rather than a guess: XNNPACK is compiled into the bundled
+ORT (verified: XnnpackExecutionProvider present in libonnxruntime.so from the official
+1.32.0 AAR). If it fails, the runtime knows why and the probe will print it. If it opens,
+the failure is in inference rather than session creation, which is a different fix entirely.
+
+buildSessionOptions() was extracted from openSessionLocked so the probe and a render cannot
+diverge — a probe using different options would be testing something else.
+
+LAB TOOLS IN ALL THREE TABS
+---------------------------
+Studio  : flask icon in the AppBar, passes widget.studio.activeTarget?.path with isImage=true
+Video   : flask icon, passes _videoUri
+V2      : flask icon, passes input (video.uri)
+
+frameFromUri(context, uri, isImage) decodes a still via BitmapFactory when isImage, else
+MediaMetadataRetriever.getFrameAtTime(0).
+The sheet now renders overlay.png (200px) and mask.png (120px) with Image.file, with an
+errorBuilder fallback to the path, instead of dumping paths only.
+
+VERIFICATION
+------------
+aapt2 93 / 1.1.0.12 | signer unchanged | changelog top 1.1.0.12
+flutter analyze clean | Flutter 53/53 | Kotlin 214 tests 0 failures | round trip identical
+
+Transfer: tempfile.org, file id JCQPNGAKndQ
+Delete: [delete command run]

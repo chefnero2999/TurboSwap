@@ -1,0 +1,39 @@
+TurboSwap build 99 — transfer record
+====================================
+Version        1.1.0.18  (versionCode 99)
+File           dist/TurboSwap-build99-1.1.0.18-arm64.apk
+Size           37,036,282 bytes
+sha256         928d2faff27a807656c758163c06eaa65d5ac68384fb5ccf2118ccf6947b1f44
+ABI            arm64-v8a only
+Signer SHA-256 6beb0829933b281893898f1940b911b5e0f2d10f94bdffe65ed314163fb9a206
+               (unchanged — installs over b98/b96/b94 without uninstalling)
+Download       [link deleted]
+Delete         curl -X [delete command run]
+
+Re-downloaded after upload and hashed: 37,036,282 bytes, identical to dist/.
+
+Gates
+  flutter analyze                 No issues
+  flutter test                    77 passed (8 FrameStats, 11 trim/clock)
+  :app:compileDebugKotlin         BUILD SUCCESSFUL
+  :app:compileFlutterBuildRelease BUILD SUCCESSFUL (AOT)
+  :app:assembleRelease            BUILD SUCCESSFUL
+
+  Kotlin unit tests were NOT re-run this build — compiled only. The sole Kotlin change is
+  InlineVideoViewFactory's position sampling (postOnDelayed -> postOnAnimation).
+
+WHAT SHIPPED
+  Always-visible render clock on both tabs (elapsed / estimate / remaining / frames /
+  finished wall time).
+  FrameStats: one population for avg/min/max, trimmed extremes, median, average clamped into
+  the measured range. Fixes min and avg crossing.
+  Unified TrimBar on both tabs: times on both handles, band, steppers, Whole clip.
+  Frame-paced player position reporting (was a drifting 120 ms timer).
+
+WHAT DID NOT CHANGE
+  Swapper/masker/restorer models, blending, V2 tracker, accelerator paths, render defaults.
+
+UNTESTED ON HARDWARE
+  The frame-paced scrubber has not been watched playing.
+  Trimming has never rendered a frame (in/out on VFR and a non-zero encoder timeline unverified).
+  The Video tab estimate is derived from etaSeconds, whose accuracy is unmeasured.

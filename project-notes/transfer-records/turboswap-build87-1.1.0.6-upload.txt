@@ -1,0 +1,46 @@
+TurboSwap build 87 / 1.1.0.6 — transfer record
+==============================================
+versionCode  : 87
+versionName  : 1.1.0.6
+ABI          : arm64-v8a
+Size         : 36,966,966 bytes
+SHA-256      : 29512518335a5018fd0a19f5cbe8b8f4131a63906f763cd42b1239727ff24731
+Signer SHA256: 6beb0829933b281893898f1940b911b5e0f2d10f94bdffe65ed314163fb9a206
+
+Signature matches build 86 -> installs over it, no uninstall, models survive.
+
+What changed
+------------
+1. Lab self-test / clear-cache / reopen-sessions now run on Dispatchers.IO.
+   benchmarkProviders is a blocking synchronized function that reloads every session
+   for three providers; it ran on Dispatchers.Main.immediate, which froze the window
+   until Android offered force-close.
+2. Font weights: SpaceGrotesk, Outfit, Inter and Nunito were declared with NO weight
+   entry in pubspec, so only weight 400 existed in each family. Every 500-800 run of
+   text fell back to the platform font. All weights declared; chosen family also applied
+   to ThemeData.textTheme.
+3. XSEG_INPUT_SIZE = 128 (was 256). resampleMaskSquare() upsamples to the 256 grid so
+   downstream is unchanged. SPEED FOR QUALITY TRADE - see note below.
+4. Lab planned list: added Mask inspector; mouth pass marked blocked.
+
+NOT built, and why
+------------------
+Frame-accurate mouth pass. Swappers only accept a whole 5-point aligned face crop
+(nativeWarpAlignedFace, fixed 256). There is no mouth-crop entry point, so a second
+mouth-only inference is not possible without a new model. Every mouth idea found is a
+whole-face change with a mouth-shaped mask.
+
+Verification
+------------
+- aapt2: 87 / 1.1.0.6 / arm64-v8a
+- apksigner: cert 6beb0829... identical to 86
+- changelog in APK: 6 entries, top = 1.1.0.6 "Lab stops freezing, fonts stop switching"
+- Flutter analyze clean, 53/53 tests
+- Kotlin 192 tests, 0 failures, 2 skipped
+- round trip: re-downloaded and re-hashed, byte identical
+
+OPEN RISK: the 128 XSeg change is unmeasured on device. If seams look worse after this
+build, that constant is the first thing to revert.
+
+Transfer: tempfile.org, file id oFs2wyfDSPA
+Delete: [delete command run]

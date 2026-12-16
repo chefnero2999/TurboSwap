@@ -1,0 +1,14 @@
+== javac (javac 21.0.13.1) ==
+   pure sources: 11
+   reference sources: 7
+   kotlin sources: 23 (some reference Android-only classes; failures ignored)
+   tests skipped (target class not compiled): V2AcceleratorBoundary V2DetectorCounts V2DetectorScale V2DiagnosticPixels V2EncodedInput V2FaceTrackerIdentity V2FaceTrackerSeed V2FaceTracker V2ImageLimits V2ModelArchive V2NeonJniHost V2PartialLandmarkRecovery V2PerformanceSampler V2ProtectionStore V2RegionMasks V2RenderClock V2RenderReport V2ReportHistoryPolicy V2ResultStore V2SourceRoles V2TestClipLimit V2TrackerAmbiguity V2VerifiedCopy V2VideoReject V2Yuv420ChromaBenchmark V2Yuv420
+   single-pass compile failed; retrying per file to isolate it
+   SKIP V2CompositeMaskCropTest.kt: 
+   SKIP V2LandmarkSmootherTest.kt: unresolved reference 'V2LandmarkSmoother'.
+   SKIP V2ProtectionCompositeTest.kt: 
+   kotlin tests compiled: 18
+== JUnit: 21 class(es) ==
+OK (73 tests)
+
+classes: com.neroturbo.swap.v2.V2AlignmentSamplingTest com.neroturbo.swap.v2.V2AlignmentTargetOptimizationTest com.neroturbo.swap.v2.V2ColorMatchLocalTest com.neroturbo.swap.v2.V2ColorMatchTest com.neroturbo.swap.v2.V2CompositeFullMaskShapeTest com.neroturbo.swap.v2.V2CompositeOpaqueTest com.neroturbo.swap.v2.V2CompositeOptimizationTest com.neroturbo.swap.v2.V2CompositeRegionTest com.neroturbo.swap.v2.V2CompositeUniformMaskTest com.neroturbo.swap.v2.V2EyeBandMaskTest com.neroturbo.swap.v2.V2FaceOvalMaskTest com.neroturbo.swap.v2.V2FrameDiagnosticsTest com.neroturbo.swap.v2.V2GeometryTest com.neroturbo.swap.v2.V2MaskCropTest com.neroturbo.swap.v2.V2MaskGapsExperimentTest com.neroturbo.swap.v2.V2MaskTaperTest com.neroturbo.swap.v2.V2MouthBlendExperimentTest com.neroturbo.swap.v2.V2OcclusionInvestigationTest com.neroturbo.swap.v2.V2OcclusionPreparationTest com.neroturbo.swap.v2.V2SourceFusionTest com.neroturbo.swap.v2.V2WideMouthExperimentTest

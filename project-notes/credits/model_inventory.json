@@ -1,0 +1,121 @@
+[
+  {
+    "key": "arcface",
+    "file": "arcface_w600k_r50.onnx",
+    "credit": "InsightFace / ArcFace",
+    "source": "https://huggingface.co/facefusion/models-3.0.0/resolve/main/arcface_w600k_r50.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "crossface",
+    "file": "crossface_hififace.onnx",
+    "credit": "FaceFusion / CrossFace",
+    "source": "https://huggingface.co/facefusion/models-3.4.0/resolve/main/crossface_hififace.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "hififace",
+    "file": "hififace_unofficial_256.onnx",
+    "credit": "HiFiFace research / GuijiAI",
+    "source": "https://huggingface.co/facefusion/models-3.1.0/resolve/main/hififace_unofficial_256.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "hyperswap_1a",
+    "file": "hyperswap_1a_256.onnx",
+    "credit": "FaceFusion / HyperSwap",
+    "source": "https://huggingface.co/facefusion/models-3.3.0/resolve/main/hyperswap_1a_256.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "simswap_256",
+    "file": "simswap_256.onnx",
+    "credit": "SimSwap research",
+    "source": "https://huggingface.co/facefusion/models-3.0.0/resolve/main/simswap_256.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "crossface_simswap",
+    "file": "crossface_simswap.onnx",
+    "credit": "FaceFusion / CrossFace",
+    "source": "https://huggingface.co/facefusion/models-3.4.0/resolve/main/crossface_simswap.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "bisenet",
+    "file": "bisenet_resnet_18.onnx",
+    "credit": "BiSeNet / face parsing",
+    "source": "https://huggingface.co/facefusion/models-3.1.0/resolve/main/bisenet_resnet_18.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "bisenet_r34",
+    "file": "bisenet_resnet_34.onnx",
+    "credit": "BiSeNet / face parsing",
+    "source": "https://huggingface.co/facefusion/models-3.0.0/resolve/main/bisenet_resnet_34.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "xseg_1",
+    "file": "xseg_1.onnx",
+    "credit": "DeepFaceLab / XSeg",
+    "source": "https://huggingface.co/facefusion/models-3.1.0/resolve/main/xseg_1.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "gpen",
+    "file": "gpen_bfr_256.onnx",
+    "credit": "GPEN research",
+    "source": "https://huggingface.co/facefusion/models-3.0.0/resolve/main/gpen_bfr_256.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "gpen_512",
+    "file": "gpen_bfr_512.onnx",
+    "credit": "GPEN research",
+    "source": "https://huggingface.co/facefusion/models-3.0.0/resolve/main/gpen_bfr_512.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "gfpgan_14",
+    "file": "gfpgan_1.4.onnx",
+    "credit": "TencentARC / GFPGAN",
+    "source": "https://huggingface.co/facefusion/models-3.0.0/resolve/main/gfpgan_1.4.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "span_x4",
+    "file": "span_kendata_x4.onnx",
+    "credit": "SPAN research",
+    "source": "https://huggingface.co/facefusion/models-3.0.0/resolve/main/span_kendata_x4.onnx",
+    "status": "Exact weights and redistribution rights not yet verified."
+  },
+  {
+    "key": "v2_identity",
+    "file": "identity.onnx",
+    "credit": "MobileFaceSwap research (Seanseattle); V2 converted graphs",
+    "source": "https://github.com/Seanseattle/MobileFaceSwap",
+    "status": "Checkpoint provenance and conversion/redistribution rights not yet verified."
+  },
+  {
+    "key": "v2_predictor",
+    "file": "predictor.onnx",
+    "credit": "MobileFaceSwap research (Seanseattle); V2 converted graphs",
+    "source": "https://github.com/Seanseattle/MobileFaceSwap",
+    "status": "Checkpoint provenance and conversion/redistribution rights not yet verified."
+  },
+  {
+    "key": "v2_dynamic_swap",
+    "file": "dynamic_swap.onnx",
+    "credit": "MobileFaceSwap research (Seanseattle); V2 converted graphs",
+    "source": "https://github.com/Seanseattle/MobileFaceSwap",
+    "status": "Checkpoint provenance and conversion/redistribution rights not yet verified."
+  },
+  {
+    "key": "v2_optional_xseg_countfloyd",
+    "file": "xseg.onnx",
+    "credit": "XSeg / CountFloyd model repository; original checkpoint provenance unverified",
+    "source": "https://huggingface.co/CountFloyd/deepfake/tree/main",
+    "status": "Optional exact user-initiated download or local import, not bundled. Weight provenance, use and redistribution rights are unverified; distinct from FaceFusion xseg_1.onnx."
+  }
+]

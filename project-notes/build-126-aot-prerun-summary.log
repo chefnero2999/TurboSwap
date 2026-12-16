@@ -1,0 +1,6 @@
+AOT_EXIT=0 after 17s
+min available (MB): 1186
+peak dart (MB): 335
+[   +1 ms] Running 2 shutdown hooks
+[        ] Shutdown hooks complete
+[        ] exiting with code 0

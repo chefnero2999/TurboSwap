@@ -1,0 +1,53 @@
+## Verdict
+
+**Preferred route: Option A, a Local Dream-derived QNN executor running a preconverted, V68-compatible SD1.5 component package, with Heimdal's existing preparation, review, and compositing kept.** Confidence is moderate. I have not opened the repositories or any device logs, so everything below is reasoning from the document and should be checked against the cited revisions.
+
+The main reason is that the CPU/Vulkan path has already failed to produce a reliable phone result, and the only realistic route to a useful edit time on this SoC is an NPU graph that is compiled once and reused. Option A reuses a path that someone has already run on this class of phone, so you avoid on-device conversion while you learn whether the approach works at all.
+
+**Strongest counterargument:** Option A may not support your editing semantics. If the package is text-to-image only, or is a 4-channel img2img graph, you will need latent blending and a separate pose path, and the result may be weaker than a true inpaint graph. Option B (NPU Forge) could deliver the inpaint graph you need, but its on-device conversion cost and its V68 support are both unverified.
+
+## Blocking issues to resolve before any integration
+
+1. **License.** Local Dream is CC BY-NC 4.0 (per the LICENSE link). Non-commercial terms are generally incompatible with a commercial app, and "separate process" does not automatically remove that obligation. Get a legal answer before copying code or shipping binaries. If the answer is no, the QNN route becomes "use the model format and reimplement the executor," which is a much bigger project.
+2. **Content scope.** The brief includes removing clothing and generating anatomy. Restricting this to fictional or consenting adults is necessary but not sufficient. A product that undresses photographs of identifiable real people is a serious harm regardless of the model. Define the allowed scope explicitly before building the feature, and keep it out of the test fixtures.
+3. **V68 compatibility is unproven.** The Local Dream README says V68 or newer. The NPU Forge LIMITS page reportedly lists a v73/soc43 configuration for SD1.5, which conflicts with a V68 claim. Treat V68 as unverified until a binary built for it runs on the phone.
+
+## Evidence table (what we actually know)
+
+| Claim | Source | Proves | Does not prove |
+|---|---|---|---|
+| Local Dream supports SD1.5 on V68+ | Local Dream README | Vendor intent | This phone, this graph, this speed |
+| Build 59 CPU run: 128×128 canvas, 3:19 | Your phone log | CPU path completes at low resolution | Quality, or viability at 512 |
+| Build 63 eight-thread run: 135.65 s | Host run, 2 cores | Shader deadlock fix works on host | Anything about the Poco |
+| Build 62 stalls at step 0/5 | User report | Failure on phone | Root cause |
+
+## Recommended first step (decision gate)
+
+Do not ship another Heimdal build yet. Run one test that is independent of Heimdal:
+
+- Install the Local Dream APK on the Poco, download or load a **preconverted** SD1.5 512×512 model, and generate one standard text-to-image output.
+- Record cold load, warm generation, steps, scheduler, CFG, thermal state, and peak memory.
+
+This answers the three questions that decide the route: does V68 execution work at all, what is the warm latency at a useful resolution, and does memory fit. If it fails, stop and choose between CPU quality and a different NPU route. If it succeeds, move to Heimdal integration with a fixed model contract.
+
+## Integration order if the gate passes
+
+1. Define the component contract: UNet, CLIP, VAE encode/decode, tokenizer, scheduler, dtype, shapes, prediction type. Confirm whether the graph is 9-channel inpaint or 4-channel img2img.
+2. Build a minimal worker that accepts image, mask, and prompt, and returns a decoded image and backend telemetry. Keep it out of the UI for now.
+3. Add cancellation, timeouts for stuck driver calls, and an explicit backend label. Do not fall back to CPU silently.
+4. Composite only inside the mask. Verify that pixels outside the mask match the original within a tolerance.
+5. Only after step 4, measure end-to-end time against a fixed fixture set at matched resolution and steps.
+
+## Missing artifacts that would change this analysis
+
+- The exact Local Dream revision and its release APK, with its device support list.
+- The model package you intend to use, including its tensor shapes and whether it includes an inpaint UNet.
+- A license decision from counsel.
+- A binary built for V68 that has run on the Poco, or a documented refusal.
+- Peak-memory and storage measurements for the existing 2.1 GB checkpoint at conversion and at inference, measured separately.
+
+## Trade-offs
+
+- **Speed vs. resolution:** 128×128 is not a substitute for 512×512. Compare matched quality only.
+- **Reuse vs. legality:** The fastest path (reusing Local Dream's executor) is the one with the license problem. Reimplementing the executor is legally cleaner and much slower to build.
+- **25–30 seconds:** Treat this as a goal, not a result. It is plausible only if the warm, 512×512, 20-step path runs on the NPU, which the gate test will show.

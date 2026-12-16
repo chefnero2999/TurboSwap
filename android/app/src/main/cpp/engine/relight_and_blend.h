@@ -121,14 +121,6 @@ public:
         float colorEmaAlpha,
         NeuralBlendContext& inOutCtx);
 
-    // Sparse Lucas-Kanade 5-point KPS5 micro-tracker between frames (< 2ms)
-    static bool trackKps5OpticalFlow(
-        const ImageView& prevImg,
-        const ImageView& currImg,
-        const float prevKps5[10],
-        float outKps5[10],
-        float& outConfidence);
-
     // Fast frame blur + scene-cut histogram delta + mean luma
     static void computeFrameMetrics(
         const ImageView& img,

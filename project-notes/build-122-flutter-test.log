@@ -1,0 +1,156 @@
+Resolving dependencies...
+Downloading packages...
+  cupertino_ui 1.1.7 (1.1.8 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  material_ui 1.11.1 (1.13.0 available)
+  test_api 0.7.14 (0.7.16 available)
+Got dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /home/user/test/shared_zoom_panes_test.dart
+00:00 +0: /home/user/test/shared_zoom_panes_test.dart: both panes are drawn by one transform
+00:00 +1: /home/user/test/shared_zoom_panes_test.dart: zoom clamps and reset returns both panes to fitted
+00:00 +2: /home/user/test/shared_zoom_panes_test.dart: panning cannot slide a pane off the divider
+00:01 +3: /home/user/test/shared_zoom_panes_test.dart: zoom handles work without a gesture
+00:01 +4: loading /home/user/test/bridge_contract_test.dart
+00:01 +4: /home/user/test/bridge_contract_test.dart: every MethodChannel call from Dart has a native branch
+00:01 +5: /home/user/test/bridge_contract_test.dart: every settings key the UI writes is handled by AppSettings.update
+00:01 +6: /home/user/test/bridge_contract_test.dart: every settings value Dart reads is published by native
+00:01 +7: /home/user/test/bridge_contract_test.dart: every font the app bundles has an OFL notice reachable from About
+00:01 +8: /home/user/test/bridge_contract_test.dart: every legal file About offers exists in the assets folder
+00:01 +9: loading /home/user/test/frame_stats_test.dart
+00:02 +9: /home/user/test/frame_stats_test.dart: min, avg and max never contradict each other
+00:02 +10: /home/user/test/frame_stats_test.dart: a slow engine average is clamped into the measured range
+00:02 +11: /home/user/test/frame_stats_test.dart: one huge outlier does not move the trimmed range
+00:02 +12: /home/user/test/frame_stats_test.dart: fewer than eight samples keeps the raw extremes
+00:02 +13: /home/user/test/frame_stats_test.dart: zero and negative frames are refused rather than dragging the minimum to zero
+00:02 +14: /home/user/test/frame_stats_test.dart: an empty summary reports zero instead of NaN
+00:02 +15: /home/user/test/frame_stats_test.dart: the sample list is bounded, so a long render cannot grow without limit
+00:02 +16: /home/user/test/frame_stats_test.dart: a disagreement between engine clock and measured mean is surfaced, not hidden
+00:02 +17: loading /home/user/test/v2_playback_sync_test.dart
+00:02 +17: /home/user/test/v2_playback_sync_test.dart: staggered matching progress does not trigger a seek
+00:02 +18: /home/user/test/v2_playback_sync_test.dart: real drift triggers correction then requires two fresh samples and cooldown
+00:02 +19: /home/user/test/v2_playback_sync_test.dart: paused, stale, backwards clock, and reset cannot trigger correction
+00:02 +20: /home/user/test/v2_playback_sync_test.dart: invalid samples are rejected
+00:02 +21: loading /home/user/test/studio_clock_gap_test.dart
+00:03 +21: /home/user/test/studio_clock_gap_test.dart: a small gap is treated as noise and prints nothing
+00:03 +22: /home/user/test/studio_clock_gap_test.dart: a large gap is reported with the outside phases named
+00:03 +23: /home/user/test/studio_clock_gap_test.dart: engine phases are shown as a share of wall so a slow total is not read as slow models
+00:03 +24: /home/user/test/studio_clock_gap_test.dart: no wall measurement means no line rather than a guessed one
+00:03 +25: loading /home/user/test/models_hub_v2_test.dart
+00:04 +25: /home/user/test/models_hub_v2_test.dart: Models Hub imports V2 archive using picker channel
+00:05 +26: /home/user/test/models_hub_v2_test.dart: storage overview uses only aggregate counts
+00:06 +27: /home/user/test/models_hub_v2_test.dart: model download policy controls wrap on a narrow screen
+00:06 +28: /home/user/test/models_hub_v2_test.dart: foreground model download requires consent and is managed in Models Hub
+00:07 +29: /home/user/test/models_hub_v2_test.dart: foreground model import uses the V2 file picker
+00:07 +30: loading /home/user/test/settings_groups_test.dart
+00:08 +30: /home/user/test/settings_groups_test.dart: the two engine sections sit together, not two apart
+00:09 +31: /home/user/test/settings_groups_test.dart: the two output sections sit together
+00:09 +32: /home/user/test/settings_groups_test.dart: the group index names all five groups and hides on search
+00:10 +33: /home/user/test/settings_groups_test.dart: tapping a group scrolls its first section to the top
+00:10 +34: /home/user/test/settings_groups_test.dart: adjacent section cards are separated by a real gap
+00:10 +35: loading /home/user/test/video_quality_defaults_test.dart
+00:11 +35: /home/user/test/video_quality_defaults_test.dart: quality default applies only when preference is missing
+00:11 +36: /home/user/test/video_quality_defaults_test.dart: strict preset overrides an existing recipe for this render
+00:13 +37: /home/user/test/video_quality_defaults_test.dart: profiles start at Fast and manual adjustments select Custom
+00:13 +38: /home/user/test/video_quality_defaults_test.dart: the per-render model panel is gone, and nothing replaced it
+00:13 +39: /home/user/test/video_quality_defaults_test.dart: the preview card is drawn exactly once on the Preview page
+00:14 +40: loading /home/user/test/lab_screen_test.dart
+00:14 +40: /home/user/test/lab_screen_test.dart: lab renders its tools and says it is experimental
+00:15 +41: /home/user/test/lab_screen_test.dart: self-test reports the engine summary and logs it
+00:16 +42: /home/user/test/lab_screen_test.dart: node trace says a tier was not attributed instead of showing zeroes
+00:16 +43: /home/user/test/lab_screen_test.dart: the roadmap does not claim a home for controls that were removed
+00:16 +44: loading /home/user/test/v2_swap_screen_test.dart
+00:17 +44: /home/user/test/v2_swap_screen_test.dart: compact workspace shows preview and side by side selectors, render gated
+00:18 +45: /home/user/test/v2_swap_screen_test.dart: more than four same-person photo slots use independent roles and can clear
+00:19 +46: /home/user/test/v2_swap_screen_test.dart: target is chosen via single V2 video picker and gate opens
+00:20 +47: /home/user/test/v2_swap_screen_test.dart: short test render sends explicit flag and reports test output
+00:20 +48: /home/user/test/v2_swap_screen_test.dart: turned-angle tracking is on by default, toggleable, and disabled by lock
+00:21 +49: /home/user/test/v2_swap_screen_test.dart: fast detection and CPU thread choice are explicit and sent to V2
+00:23 +50: /home/user/test/v2_swap_screen_test.dart: missing foreground model explains how to open Models Hub
+00:23 +51: /home/user/test/v2_swap_screen_test.dart: render displays measured stages and allows cancellation
+01:43 +52: /home/user/test/v2_swap_screen_test.dart: finished output shows private gallery save and timings
+01:43 +53: /home/user/test/v2_swap_screen_test.dart: live preview shows paired progress and stop requests partial save
+01:43 +54: /home/user/test/v2_swap_screen_test.dart: private save failure exposes retry
+01:43 +55: /home/user/test/v2_swap_screen_test.dart: private failure history can reopen and copy a report
+01:44 +56: /home/user/test/v2_swap_screen_test.dart: clearing history is confirmed and does not address gallery
+01:44 +57: /home/user/test/v2_swap_screen_test.dart: unreadable history can be cleared only after confirmation
+01:44 +58: /home/user/test/v2_swap_screen_test.dart: settings sheet no longer duplicates the Models Hub entry point
+01:44 +59: /home/user/test/v2_swap_screen_test.dart: batch source picker adds selected photos and reports failures
+01:45 +60: /home/user/test/v2_swap_screen_test.dart: render clock updates with zero frames and stops after render
+01:45 +61: /home/user/test/v2_swap_screen_test.dart: cancel remains available during gallery save and warns about uncertainty
+01:45 +62: /home/user/test/v2_swap_screen_test.dart: detector switches and wider mouth experiment pass explicit settings
+01:46 +63: /home/user/test/v2_swap_screen_test.dart: photo mode is on the main workspace and uses four model threads
+01:46 +64: /home/user/test/v2_swap_screen_test.dart: photo stage inspector is explicit and shows matched stages
+01:46 +65: /home/user/test/v2_swap_screen_test.dart: closing the inspector never leaves the tab greyed out
+01:46 +66: loading /home/user/test/v2_report_details_test.dart
+01:47 +66: /home/user/test/v2_report_details_test.dart: V2 report is shown and copied with fields and without media paths
+01:48 +67: loading /home/user/test/navigation_menu_test.dart
+01:49 +67: /home/user/test/navigation_menu_test.dart: saved navigation keys are ignored rather than crashing
+01:49 +68: /home/user/test/navigation_menu_test.dart: launcher shortcuts open the tab they name
+01:49 +69: /home/user/test/navigation_menu_test.dart: every tab keeps its own top inset with no shell header
+01:54 +70: /home/user/test/navigation_menu_test.dart: a horizontal drag never changes tab - only the bar does
+01:54 +71: loading /home/user/test/studio_paint_gesture_test.dart
+01:55 +71: /home/user/test/studio_paint_gesture_test.dart: studio brush captures drags inside nested page and list
+01:57 +72: loading /home/user/test/model_credits_test.dart
+01:58 +72: /home/user/test/model_credits_test.dart: model inventory has unique, nonempty entries and distinguishes V2
+01:58 +73: /home/user/test/model_credits_test.dart: About displays per-model credits and unresolved rights on a narrow screen
+01:59 +74: /home/user/test/model_credits_test.dart: About discloses synthetic media and lists the runtime credits
+01:59 +75: loading /home/user/test/v2_video_player_test.dart
+02:00 +75: /home/user/test/v2_video_player_test.dart: comparison creates two players, mutes result and controls both
+02:02 +76: /home/user/test/v2_video_player_test.dart: side-by-side waits for both asynchronous seeks before play
+02:02 +77: /home/user/test/v2_video_player_test.dart: a failed player start pauses both sides and asks for reload
+02:02 +78: /home/user/test/v2_video_player_test.dart: failed seek does not start either side
+02:02 +79: loading /home/user/test/side_by_side_viewer_test.dart
+02:03 +79: /home/user/test/side_by_side_viewer_test.dart: pane count follows the mode Before mode draws ONE picture, not a split
+02:04 +80: /home/user/test/side_by_side_viewer_test.dart: pane count follows the mode After mode draws ONE picture, the result
+02:04 +81: /home/user/test/side_by_side_viewer_test.dart: pane count follows the mode Side by side draws both panes
+02:04 +82: /home/user/test/side_by_side_viewer_test.dart: fit framed halves fill their pane
+02:04 +83: /home/user/test/side_by_side_viewer_test.dart: fit an ordinary pair is contained, never cropped
+02:04 +84: /home/user/test/side_by_side_viewer_test.dart: an empty viewer shows its placeholder
+02:04 +85: loading /home/user/test/settings_screen_test.dart
+02:05 +85: /home/user/test/settings_screen_test.dart: sections are compact, searchable, and selecting a font updates settings
+02:07 +86: /home/user/test/settings_screen_test.dart: setting sections render without overflow on a narrow phone
+02:09 +87: /home/user/test/settings_screen_test.dart: search reveals existing settings and preserves callbacks
+02:09 +88: loading /home/user/test/v2_sections_test.dart
+02:10 +88: /home/user/test/v2_sections_test.dart: there is no Notes section, and no empty progress panel before a render
+02:11 +89: /home/user/test/v2_sections_test.dart: the privacy note is still on screen, under the picture
+02:11 +90: /home/user/test/v2_sections_test.dart: the eye-band switch reaches the render it claims to change
+02:12 +91: loading /home/user/test/paint_gesture_surface_test.dart
+02:12 +91: /home/user/test/paint_gesture_surface_test.dart: painting owns vertical and horizontal drags; review scrolls normally
+02:13 +92: loading /home/user/test/studio_sections_test.dart
+02:14 +92: /home/user/test/studio_sections_test.dart: the preview lives outside the scrolling controls, not inside them
+02:15 +93: /home/user/test/studio_sections_test.dart: the primary action is pinned in the footer exactly once
+02:15 +94: /home/user/test/studio_sections_test.dart: every control from the old stacked layout still exists
+02:16 +95: /home/user/test/studio_sections_test.dart: with a result, Quick Save appears once and never while idle
+02:16 +96: loading /home/user/test/v2_player_follows_output_test.dart
+02:17 +96: /home/user/test/v2_player_follows_output_test.dart: a completed render moves the player onto the swapped result
+02:18 +97: loading /home/user/test/v2_swap_counter_test.dart
+02:18 +97: /home/user/test/v2_swap_counter_test.dart: the swap counter says why frames were not swapped nothing is added while every frame swapped
+02:18 +98: /home/user/test/v2_swap_counter_test.dart: the swap counter says why frames were not swapped no counts yet produces no sentence
+02:18 +99: /home/user/test/v2_swap_counter_test.dart: the swap counter says why frames were not swapped no face in every frame is named as a detection fault
+02:18 +100: /home/user/test/v2_swap_counter_test.dart: the swap counter says why frames were not swapped a found face with an empty blend is named as a compositing fault
+02:18 +101: /home/user/test/v2_swap_counter_test.dart: the swap counter says why frames were not swapped a mixed render names every reason that actually occurred
+02:18 +102: /home/user/test/v2_swap_counter_test.dart: the swap counter says why frames were not swapped a frame with no recorded reason is admitted, not hidden
+02:18 +103: /home/user/test/v2_swap_counter_test.dart: the swap counter says why frames were not swapped the sentence sits on its own line under the counts
+02:18 +104: loading /home/user/test/video_panels_distinct_test.dart
+02:19 +104: /home/user/test/video_panels_distinct_test.dart: Engine shows the engine card, not the blend sliders
+02:20 +105: /home/user/test/video_panels_distinct_test.dart: Quality shows the blend card and the export card, not a second engine card
+02:21 +106: loading /home/user/test/models_readiness_test.dart
+02:22 +106: /home/user/test/models_readiness_test.dart: the readiness answer is the first card on the page
+02:22 +107: /home/user/test/models_readiness_test.dart: a missing core stack says so in words, not a download button alone
+02:23 +108: /home/user/test/models_readiness_test.dart: a complete stack says ready and counts what is installed
+02:23 +109: /home/user/test/models_readiness_test.dart: the page separates verdict, stores and catalogue
+02:23 +110: loading /home/user/test/trim_and_clock_test.dart
+02:24 +110: /home/user/test/trim_and_clock_test.dart: render clock before a job it says so instead of showing a fake zero
+02:25 +111: /home/user/test/trim_and_clock_test.dart: render clock during a job it shows elapsed and what is left
+02:25 +112: /home/user/test/trim_and_clock_test.dart: render clock after a job it keeps the real wall time on screen
+02:25 +113: /home/user/test/trim_and_clock_test.dart: render clock a stopped job says why rather than looking completed
+02:25 +114: /home/user/test/trim_and_clock_test.dart: render clock there is no estimate until enough frames have been measured
+02:25 +115: /home/user/test/trim_and_clock_test.dart: render clock a long render is formatted as clock time, not thousands of seconds
+02:25 +116: /home/user/test/trim_and_clock_test.dart: trim bar the whole clip is the default and says so
+02:25 +117: /home/user/test/trim_and_clock_test.dart: trim bar a selection reports start, end and length as time
+02:25 +118: /home/user/test/trim_and_clock_test.dart: trim bar the steppers move the window by a fixed step and stay in bounds
+02:25 +119: /home/user/test/trim_and_clock_test.dart: trim bar a disabled control does not emit changes
+02:25 +120: /home/user/test/trim_and_clock_test.dart: trim bar clock formatting switches to hours only when it must
+02:25 +121: All tests passed!

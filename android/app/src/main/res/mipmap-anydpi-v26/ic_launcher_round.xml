@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adaptive launcher icon.
+
+  The glyph is the interlocking mark from the brand artwork, as a transparent
+  foreground PNG (drawable-nodpi/ic_launcher_fg.png). The background is a flat
+  colour rather than the artwork's own canvas: the old foreground painted its own
+  rounded square on white, which is why Android's mask showed white wedges in the
+  corners and the launcher could not round it.
+
+  The monochrome layer is what Android 13+ uses for themed icons. Without it the
+  icon is left out of the themed pack and looks pasted-on next to system icons.
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_bg" />
+    <foreground android:drawable="@drawable/ic_launcher_fg" />
+    <monochrome android:drawable="@drawable/ic_launcher_mono" />
+</adaptive-icon>

@@ -776,12 +776,18 @@ bool GlRenderer::renderSwapGPU(
     int rH = static_cast<int>(dstProj.roiH);
     if (rW < 32 || rH < 32 || rx0 + rW > W || ry0 + rH > H) return false;
 
+    // Bind before touching the caller's buffer. This memcpy used to sit above the eglMakeCurrent
+    // call: if the bind failed, outRgba had already been overwritten with the un-swapped target
+    // and the function returned false, so the caller's buffer was silently half-processed while
+    // the return value said "nothing happened". Moving it after the bind makes the failure path
+    // leave the output untouched. Behaviour on the success path is identical - same bytes, same
+    // order, just after a bind that used to happen next anyway.
+    if (!eglMakeCurrent(impl_->display, impl_->surface, impl_->surface, impl_->context)) return false;
+
     // Seed full output image with original Target cleanly
     for (int y = 0; y < H; ++y) {
         std::memcpy(outRgba + y * outStride, dstImg.data + y * dstImg.stride, static_cast<size_t>(W) * 4u);
     }
-
-    if (!eglMakeCurrent(impl_->display, impl_->surface, impl_->surface, impl_->context)) return false;
 
     // Upload Source & Optional Side textures only when Source changed
     if (impl_->uploadedSrcVer != srcVersion) {
@@ -1063,11 +1069,13 @@ bool GlRenderer::renderNeuralBlendGPU(
     int rH = ctx.roiH;
     if (rW < 32 || rH < 32 || rx0 + rW > W || ry0 + rH > H) return false;
 
+    // Same ordering fix as renderSwapGPU: the caller's buffer is not written until the context
+    // bind has succeeded, so a failed bind leaves the output untouched rather than half-seeded.
+    if (!eglMakeCurrent(impl_->display, impl_->surface, impl_->surface, impl_->context)) return false;
+
     for (int y = 0; y < H; ++y) {
         std::memcpy(outRgba + y * outStride, dstImg.data + y * dstImg.stride, static_cast<size_t>(W) * 4u);
     }
-
-    if (!eglMakeCurrent(impl_->display, impl_->surface, impl_->surface, impl_->context)) return false;
 
     // Upload Target & cached Neural Patch RGBA8 (skip patch upload if patchVersion unchanged!)
     glActiveTexture(GL_TEXTURE0);

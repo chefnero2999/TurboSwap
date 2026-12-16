@@ -1,0 +1,34 @@
+TurboSwap build 86 / 1.1.0.5 — transfer record
+==============================================
+versionCode  : 86
+versionName  : 1.1.0.5
+ABI          : arm64-v8a
+Size         : 36,964,862 bytes
+SHA-256      : 21da16f58e6af3174b1abda0dd42f36887338a0ee4bfdec82146f2691047fb37
+Signer SHA256: 6beb0829933b281893898f1940b911b5e0f2d10f94bdffe65ed314163fb9a206
+
+Signing note: SAME key as build 85, so this installs OVER 85 with no uninstall.
+The key is now pinned to android/turboswap-debug.keystore inside the persisted workspace,
+so this cannot drift again. Build 84 and earlier used 96a53bc0... and cannot be upgraded
+over; that bridge is already burned.
+
+Fixes in this build
+-------------------
+1. Lab handlers were registered on the V2 channel instead of the engine channel, so
+   runSelfTest / clearOrtCache / reloadNeuralSessions all threw MissingPluginException.
+   Moved to CHANNEL (com.neroturbo.swap/engine).
+2. About screen printed ** markers literally because inline emphasis was only parsed at the
+   start of a line. Now parsed anywhere; unclosed markers show as text.
+3. New writeModelSnapshot: verified V2 model ZIP written to external files dir, plus a
+   "Save a copy before uninstalling" prompt in Models Hub.
+
+Verification
+------------
+- aapt2: 86 / 1.1.0.5 / arm64-v8a
+- changelog in APK: 6 entries, top = 1.1.0.5
+- apksigner: cert matches build 85
+- analyze clean, Flutter 53/53, Kotlin compiles (188 tests before this change)
+- round trip: re-downloaded and re-hashed, identical
+
+Transfer: tempfile.org, file id iocQayWTn3W, expires 1796523505827 (epoch ms)
+Delete: [delete command run]

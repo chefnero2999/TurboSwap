@@ -1,0 +1,55 @@
+TurboSwap build 89 / 1.1.0.8 — transfer record
+==============================================
+versionCode  : 89
+versionName  : 1.1.0.8
+ABI          : arm64-v8a
+Size         : 36,984,266 bytes
+SHA-256      : 87be91e0ef8809859151ef4e2b3d39111aa8b14eded79ca128d5aa665953aa27
+Signer SHA256: 6beb0829933b281893898f1940b911b5e0f2d10f94bdffe65ed314163fb9a206
+(same cert as 86/87/88 -> installs over, no uninstall)
+
+WHAT THIS BUILDS ON
+-------------------
+Build 88's strictProvider fix is included: during a benchmark the provider fallback chain
+is single-tier, so a tier that cannot initialise fails loudly instead of reporting CPU
+time under its own name. 88 was never shipped; this is its first release.
+
+NEW IN 89 — benchmark logging
+-----------------------------
+BenchmarkLog.kt: append-only JSONL in filesDir/benchmark-log.jsonl, capped at 200 records.
+Each record carries: per-tier ok/swapMs/medianMs/samples[], summary, gpuProfile,
+versionName, versionCode, timestamp.
+NeuralFaceEngine.benchmarkProviders now stores medianMs and the raw per-call samples.
+MainActivity: benchmarkLog + clearBenchmarkLog handlers, both on Dispatchers.IO.
+Lab: "Comparisons" section with a Provider log card — per-tier latest ms, best ever,
+percent change vs the previous run, stored-run count, build number, GPU profile line.
+Failed-to-write-log can never fail the run.
+
+WHY MEDIAN
+----------
+The old 2350 / 2417 / 2444 ms result averaged three calls where the first may have
+absorbed one-off setup. A mean is dragged by one outlier; a median is not. Storing both
+means the next report shows whether the number is real.
+
+VERIFICATION
+------------
+- aapt2: 89 / 1.1.0.8 / arm64-v8a
+- apksigner: 6beb0829... matches 86/87/88
+- changelog in APK: 6 entries, top 1.1.0.8
+- flutter analyze clean, 53/53
+- Kotlin 198 tests, 0 failures (3 new in BenchmarkLogShapeTest)
+- round trip byte identical
+
+GPU ACCELERATION — FINDINGS (no code changed)
+---------------------------------------------
+- Flutter 3.50 uses Impeller, which uses Vulkan on Android where available. Already on.
+- android/app/src/main/cpp/gpu/gl_renderer.cpp is a real GLES renderer (EGL pbuffer,
+  FBOs, Laplacian pyramid, CIELAB blend), called from native_bridge.cpp:233 with a CPU
+  fallback. The swap warp/blend is already GPU-backed.
+- nativeGetGpuProfile() returns "CPU Fallback (No EGL)" when the GL path failed.
+  It is now recorded in every benchmark entry, so a silent GPU fallback becomes visible.
+- Not added: ANGLE / SkiaGL / Vulkan for the neural path. ANGLE and Skia GL are older
+  Flutter renderers; Vulkan for ORT means the NNAPI provider, which is a driver decision.
+
+Transfer: tempfile.org, file id 9tQ9NMvr8kK
+Delete: [delete command run]

@@ -1,0 +1,27 @@
+# Latest V2 debug APK — 0.18.8+33 (partial experimental test)
+
+- File: `TurboSwap-v0.18.8-build33-arm64-debug.apk`, 88,609,864 bytes; SHA-256 `1c15ce36d8614814652470e73e9f3cf662e673b4f8565f7ea200f34924d8e2cc`; TempFile download matched checksum. Link `[link removed — file deleted from the host]/`, file ID `o3kA3DAdJC8`: user confirmed download; DELETE returned HTTP 200 success=true, file info returned 404, download and landing page returned 410. This confirms the host no longer serves the upload, not removal of third-party copies or backups.
+- Package `com.neroturbo.swap`, Android 11+ arm64, debug certificate `96a53bc0f0a2af81f2cae73e8b32815d7bb5973cb1054081008a7b2dcda1ac70`, same key. APK ZIP/signature valid; compiled and packaged kernel hashes both `73304b467c7a78e45a0e224491c5171becad395bb1510dc39e4435a865b17b97`. No large real model weights bundled; 3 tiny synthetic device-check ONNX assets retained.
+- Preview-first V2 UI and cumulative render metrics. Before/After/Side by side uses approximate synchronized native video players only after a render; not live, not frame-exact and no device test. Preview retains only the temporary current-session output. One audio track in comparison.
+- Default pixel-equivalent sliding-window blending and target-only alignment optimization; synthetic host parity passed. Fast detector and 1–4 CPU threads user-configurable, defaults accurate/2; speed and quality not guaranteed. Optional keep-target-mouth and model-mask-gap preservation are geometry/mask heuristics, off by default, not proven fixes for real media. Actual hand/object segmentation, mouth distortion, face color/blending and flicker remain unresolved. Rendering is still activity-owned and may stop when app closes. Notification is not a foreground service.
+- Flutter analysis and 9 widget tests passed (playback tests use mocks); Android 59 JVM tests, 0 failures, 1 skipped, instrumentation compiled only. No phone validation. Source checkpoint `checkpoints/TurboSwap-v0188-preview-engine-source.tar.gz`, SHA `3ebb369876980409491e32dc17ce2cca82fe130201de73c06baad61877b74965`. Build log `project-notes/build-logs/v0188-debug-build.log`.
+
+# Earlier V2 workspace debug APK — 0.18.7+32
+
+- File: TurboSwap-v0.18.7-build32-arm64-debug.apk, 88,587,676 bytes. SHA-256 `5a7776c0a8b575058d026518589a9255fc0434b8bf9902624163a1e99ef6028e`; server download hash matched.
+- TempFile URL [link removed — file deleted from the host]/ ; file ID `SYJif23zbkc`. User confirmed download, DELETE returned HTTP 200 with success=true; file info returned 404, download and landing page both returned 410. This confirms the host no longer serves the uploaded file, not the deletion of third-party copies or backups.
+- Signature certificate SHA-256 `96a53bc0f0a2af81f2cae73e8b32815d7bb5973cb1054081008a7b2dcda1ac70`, same debug key as earlier; package `com.neroturbo.swap`, min Android 11, arm64.
+- Partial experimental update: source and video moved earlier, duplicate progress bar removed, optional in-memory nearest-keyframe input preview + scrubber, best-effort progress notification with runtime permission request. Notification is NOT a foreground service: job still belongs to Activity and may stop if app closes or Android destroys it. Input preview is NOT processed/live preview. No actual segmentation, foreground-object protection, mouth or face-mask blending fix, flicker fix, real background job survival, or proven performance improvement. User asked for all fixed; this is not an all-fixed build.
+- Flutter analysis and 13 widget tests passed; 55 Android JVM tests, 54 passed, 1 skipped; instrumentation compiled only. Android/device real-model preview, notification, media and quality are unverified. Built Flutter separately and checked packaged kernel hash, APK ZIP and signing; no new model weights bundled.
+- New source checkpoint `checkpoints/TurboSwap-v0187-compact-workspace-source.tar.gz`, SHA-256 `f2a134793df33a0529872d2e3a2948fc23229a49c44cab09cd221dc07585c2f3`.
+
+# Earlier V2 YUV debug APK
+
+- TempFile URL: [link removed — file deleted from the host]/
+- File ID: 5o5732rY3Fr. User confirmed download; DELETE returned HTTP 200 and success true, file info returned 404, and download returned 410. Landing page may still exist; access to the APK via the download endpoint is disabled. No claim about other copies or backups.
+- Filename: TurboSwap-v0186-b31-V2-speed-test-arm64-debug.apk; 88,572,132 bytes.
+- SHA-256: aa2df6a21d2a5206fa2865668f28302006bd4d9c0fa0f2428ddad71f2b27d137. Downloaded-back hash matched.
+- Package com.neroturbo.swap; version 0.18.6+31; Android 11+, arm64; debug signing certificate SHA-256 96a53bc0f0a2af81f2cae73e8b32815d7bb5973cb1054081008a7b2dcda1ac70, same as prior installed APK. Debuggable.
+- Current V2 row-bulk YUV conversion and decode substage timing source included. Bit-exact synthetic tests and full Android source checks passed; no phone validation or claimed speedup. Mouth distortion, foreground-object protection and flicker not fixed.
+- First build attempt failed: Gradle daemon disappeared during Flutter compilation; suspected RAM pressure, but no conclusive OOM log. Flutter frontend left orphaned and was stopped. Recovered by running Flutter assemble separately with identical arguments then Gradle assembleDebug with compileFlutterBuildDebug excluded; checked that packaged kernel blob SHA-256 matches precompiled blob. APK signing and ZIP integrity verified.
+- User's original screenshot and others deleted as directed. Existing release APKs, checkpoints and signing key preserved.

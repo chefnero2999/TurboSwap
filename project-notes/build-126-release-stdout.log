@@ -1,0 +1,200 @@
+=== [1/5] sweeping stale Dart/Flutter processes (not caches) ===
+               total        used        free      shared  buff/cache   available
+Mem:            1982         483        1015           1         670        1499
+=== [2/5] memory sampler ===
+=== [3/5] gradlew :app:assembleRelease --info (verbose; every task is named) ===
+> Task :app:syncChangelogJson
+:app:validateCompileSdkVersion (Thread[#43,included builds,5,main]) started.
+> Task :app:validateCompileSdkVersion
+:app:preBuild (Thread[#43,included builds,5,main]) started.
+> Task :app:preBuild
+:app:preReleaseBuild (Thread[#43,included builds,5,main]) started.
+> Task :app:preReleaseBuild
+:app:checkReleaseDuplicateClasses (Thread[#43,included builds,5,main]) started.
+> Task :app:checkReleaseDuplicateClasses
+:app:buildKotlinToolingMetadata (Thread[#43,included builds,5,main]) started.
+> Task :app:buildKotlinToolingMetadata
+:app:checkKotlinGradlePluginConfigurationErrors (Thread[#43,included builds,5,main]) started.
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+:app:generateReleaseBuildConfig (Thread[#43,included builds,5,main]) started.
+> Task :app:generateReleaseBuildConfig
+:app:generateReleaseResources (Thread[#43,included builds,5,main]) started.
+> Task :app:generateReleaseResources
+:app:packageReleaseResources (Thread[#43,included builds,5,main]) started.
+> Task :app:packageReleaseResources
+:app:processReleaseNavigationResources (Thread[#43,included builds,5,main]) started.
+> Task :app:processReleaseNavigationResources
+:app:parseReleaseLocalResources (Thread[#43,included builds,5,main]) started.
+> Task :app:parseReleaseLocalResources
+:app:generateReleaseRFile (Thread[#43,included builds,5,main]) started.
+> Task :app:generateReleaseRFile
+:app:compileReleaseKotlin (Thread[#43,included builds,5,main]) started.
+> Task :app:compileReleaseKotlin
+:app:javaPreCompileRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:javaPreCompileRelease
+:app:compileReleaseJavaWithJavac (Thread[#43,included builds,5,main]) started.
+> Task :app:compileReleaseJavaWithJavac
+Compilation mode: in-process compilation
+:app:checkReleaseAarMetadata (Thread[#43,included builds,5,main]) started.
+> Task :app:checkReleaseAarMetadata
+:app:mapReleaseSourceSetPaths (Thread[#43,included builds,5,main]) started.
+> Task :app:mapReleaseSourceSetPaths
+:app:compileReleaseNavigationResources (Thread[#43,included builds,5,main]) started.
+> Task :app:compileReleaseNavigationResources
+:app:mergeReleaseResources (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseResources
+:app:createReleaseCompatibleScreenManifests (Thread[#43,included builds,5,main]) started.
+> Task :app:createReleaseCompatibleScreenManifests
+:app:extractDeepLinksRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:extractDeepLinksRelease
+:app:processReleaseMainManifest (Thread[#43,included builds,5,main]) started.
+> Task :app:processReleaseMainManifest
+Adopted [service: null]
+Adopted [service: null]
+Adopted [service: null]
+:app:outputReleaseAppLinkSettings (Thread[#43,included builds,5,main]) started.
+> Task :app:outputReleaseAppLinkSettings
+:app:processReleaseManifest (Thread[#43,included builds,5,main]) started.
+> Task :app:processReleaseManifest
+:app:processReleaseManifestForPackage (Thread[#43,included builds,5,main]) started.
+> Task :app:processReleaseManifestForPackage
+:app:processReleaseResources (Thread[#43,included builds,5,main]) started.
+> Task :app:processReleaseResources
+:app:dexBuilderRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:dexBuilderRelease
+> Task :app:dexBuilderRelease
+:app:desugarReleaseFileDependencies (Thread[#43,included builds,5,main]) started.
+> Task :app:desugarReleaseFileDependencies
+:app:mergeReleaseStartupProfile (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseStartupProfile UP-TO-DATE
+:app:mergeExtDexRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeExtDexRelease
+:app:mergeDexRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeDexRelease
+:app:mergeReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseArtProfile
+:app:mergeReleaseGlobalSynthetics (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseGlobalSynthetics
+:app:compileReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+> Task :app:compileReleaseArtProfile
+:app:compileFlutterBuildRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:compileFlutterBuildRelease
+  log file: /var/tmp/turboswap-gradle/daemon/9.3.1/daemon-3487.out.log
+:app:compileReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+:app:compileFlutterBuildRelease (Thread[#43,included builds,5,main]) started.
+* What went wrong:
+GRADLE_EXIT=1
+=== [4/5] last 100 lines of build output ===
+Caching disabled for DexingOutputSplitTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/0676e51fd6cbb8cffdd41e88719853b6/transformed/onnxruntime-android-1.32.0-runtime because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for DexingOutputSplitTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/9a761729791e8f447b6a8ee10c772671/transformed/arm64_v8a_release-1.0.0-4d35714800b9266b6693a58e1225ecd7e9e45ed7 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for DexingOutputSplitTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/b67763c903fdfce40187d30d559a377d/transformed/annotations-23.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for DexingOutputSplitTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/07f2f9e1ee449beb905d3c71b86ba531/transformed/relinker-1.4.5-runtime because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for DexingOutputSplitTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/ca5e9d8eb1c4d53c1664e5a98ddd1882/transformed/javax.inject-1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for DexingOutputSplitTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/19b756321d24bfe8a78e5dc83e02167f/transformed/image-1.0.0-beta1-runtime because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for DexingOutputSplitTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/72986e70d817b41db903d4df5afeaaa6/transformed/firebase-annotations-16.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for DexingOutputSplitTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/116b25cafe4b24b639198732495f327d/transformed/jspecify-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for DexingOutputSplitTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/83a4ba0b0a0831ce903a542670bdd5d2/transformed/listenablefuture-1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for DexingOutputSplitTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/57e3d968cd080593a4e96ea0046d5a68/transformed/flutter_embedding_release-1.0.0-4d35714800b9266b6693a58e1225ecd7e9e45ed7 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for task ':app:mergeReleaseGlobalSynthetics' because:
+  Build cache is disabled
+Task ':app:mergeReleaseGlobalSynthetics' is not up-to-date because:
+  Output property 'globalSyntheticsOutput' file /home/user/build/app/intermediates/global_synthetics_dex/release/mergeReleaseGlobalSynthetics has been removed.
+Resolve mutations for :app:compileReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+:app:compileReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+
+> Task :app:compileReleaseArtProfile
+Caching disabled for task ':app:compileReleaseArtProfile' because:
+  Build cache is disabled
+Task ':app:compileReleaseArtProfile' is not up-to-date because:
+  Output property 'binaryArtProfile' file /home/user/build/app/intermediates/binary_art_profile/release/compileReleaseArtProfile/baseline.prof has been removed.
+  Output property 'binaryArtProfileMetadata' file /home/user/build/app/intermediates/binary_art_profile_metadata/release/compileReleaseArtProfile/baseline.profm has been removed.
+  Output property 'combinedArtProfile' file /home/user/build/app/intermediates/combined_art_profile/release/compileReleaseArtProfile/baseline-prof.txt has been removed.
+  and more...
+Resolve mutations for :app:compileFlutterBuildRelease (Thread[#43,included builds,5,main]) started.
+:app:compileFlutterBuildRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:compileFlutterBuildRelease
+Caching disabled for task ':app:compileFlutterBuildRelease' because:
+  Build cache is disabled
+  Caching has not been enabled for the task
+Task ':app:compileFlutterBuildRelease' is not up-to-date because:
+  Output property 'outputFiles$1' has been removed for task ':app:compileFlutterBuildRelease'
+  Output property 'outputFiles$10' has been removed for task ':app:compileFlutterBuildRelease'
+  Output property 'outputFiles$11' has been removed for task ':app:compileFlutterBuildRelease'
+  and more...
+Starting process 'command '/var/tmp/turboswap-tools/flutter/bin/flutter''. Working directory: /home/user Command: /var/tmp/turboswap-tools/flutter/bin/flutter --quiet assemble --no-version-check --depfile /home/user/build/app/intermediates/flutter/release/flutter_build.d --output /home/user/build/app/intermediates/flutter/release -dTargetFile=lib/main.dart -dTargetPlatform=android -dBuildMode=release -dTrackWidgetCreation=true -dFlavor= -dAndroidArchs=android-arm64 -dMinSdkVersion=30 android_aot_bundle_release_android-arm64
+Successfully started process 'command '/var/tmp/turboswap-tools/flutter/bin/flutter''
+
+The message received from the daemon indicates that the daemon has disappeared.
+Build request sent: Build{id=e547c73c-7fd0-4b73-99b6-02e0c1dd40f1, currentDir=/home/user/android}
+Attempting to read last messages from the daemon log...
+Daemon pid: 3487
+  log file: /var/tmp/turboswap-gradle/daemon/9.3.1/daemon-3487.out.log
+----- Last 20 lines from daemon log file - daemon-3487.out.log -----
+:app:compileReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+Caching disabled for task ':app:compileReleaseArtProfile' because:
+  Build cache is disabled
+Task ':app:compileReleaseArtProfile' is not up-to-date because:
+  Output property 'binaryArtProfile' file /home/user/build/app/intermediates/binary_art_profile/release/compileReleaseArtProfile/baseline.prof has been removed.
+  Output property 'binaryArtProfileMetadata' file /home/user/build/app/intermediates/binary_art_profile_metadata/release/compileReleaseArtProfile/baseline.profm has been removed.
+  Output property 'combinedArtProfile' file /home/user/build/app/intermediates/combined_art_profile/release/compileReleaseArtProfile/baseline-prof.txt has been removed.
+  and more...
+Resolve mutations for :app:compileFlutterBuildRelease (Thread[#43,included builds,5,main]) started.
+:app:compileFlutterBuildRelease (Thread[#43,included builds,5,main]) started.
+Caching disabled for task ':app:compileFlutterBuildRelease' because:
+  Build cache is disabled
+  Caching has not been enabled for the task
+Task ':app:compileFlutterBuildRelease' is not up-to-date because:
+  Output property 'outputFiles$1' has been removed for task ':app:compileFlutterBuildRelease'
+  Output property 'outputFiles$10' has been removed for task ':app:compileFlutterBuildRelease'
+  Output property 'outputFiles$11' has been removed for task ':app:compileFlutterBuildRelease'
+  and more...
+Starting process 'command '/var/tmp/turboswap-tools/flutter/bin/flutter''. Working directory: /home/user Command: /var/tmp/turboswap-tools/flutter/bin/flutter --quiet assemble --no-version-check --depfile /home/user/build/app/intermediates/flutter/release/flutter_build.d --output /home/user/build/app/intermediates/flutter/release -dTargetFile=lib/main.dart -dTargetPlatform=android -dBuildMode=release -dTrackWidgetCreation=true -dFlavor= -dAndroidArchs=android-arm64 -dMinSdkVersion=30 android_aot_bundle_release_android-arm64
+Successfully started process 'command '/var/tmp/turboswap-tools/flutter/bin/flutter''----- End of the daemon log -----
+
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Gradle build daemon disappeared unexpectedly (it may have been killed or may have crashed)
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+GRADLE_EXIT=1
+=== [4/5] last 100 lines of build output ===
+=== [5/5] memory summary ===
+--- peak java RSS ---
+07:56:08 avail=504MB java=1039MB dart=0MB
+07:55:53 avail=507MB java=1044MB dart=0MB
+07:55:58 avail=503MB java=1046MB dart=0MB
+--- minimum available ---
+38
+39
+39
+--- dmesg OOM check ---
+1
+=== result ===
+ls: cannot access '/home/user/build/app/outputs/flutter-apk/app-release.apk': No such file or directory

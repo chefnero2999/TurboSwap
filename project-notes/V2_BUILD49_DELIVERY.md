@@ -1,0 +1,10 @@
+# TurboSwap Build 49 delivery
+
+Build 49 is the real TurboSwap Android debug app, not a separate test app. Package `com.neroturbo.swap`, version `0.21.0+49`, Android 11+ (API 30), arm64-v8a. APK: `TurboSwap-v0.21.0-build49-arm64-test.apk`, 89,106,926 bytes; SHA-256 `eaf7ac44a3042a97b7ab721b51f60d8da521138045f278e4629e217e01115abb`. Signing certificate SHA-256 `96a53bc0f0a2af81f2cae73e8b32815d7bb5973cb1054081008a7b2dcda1ac70`, matches preserved build 42 and the reported build 48 certificate. Installed phone signing is not independently checked.
+
+TempFile upload ID `289EdugmXQJ`, [link removed — file deleted from the host]/ , 48-hour expiry selected. Uploaded file downloaded back and SHA matched. Upload and security responses: `project-notes/transfer-records/turboswap-build49-{upload,security}.json`; download hash record is `project-notes/transfer-records/turboswap-build49-download-sha.txt`. This is a new user-authorized upload; do not delete before the user requests or confirms they no longer need it. All previous identifiable APK uploads were already deleted as requested. Existing media, keys and older APKs remain untouched.
+
+Build first failed after Gradle daemon disappeared while Flutter was compiling under memory pressure. Removed only its orphaned compiler processes, compiled Flutter separately with the same arguments and packaged with the Flutter task excluded; `project-notes/build-logs/build49-android-retry.log` successful. `project-notes/build-logs/build49-verification.log` verifies signature, zip, metadata and exact equality of separately compiled and packaged Flutter kernel. APK currently under excluded build outputs, not guaranteed to persist across workspace snapshots; TempFile is the user-facing deliverable. Older retained APK was not removed to make room.
+
+
+After the user confirmed download and installation, the TempFile upload was deleted (info 404; download 410) and the three matching local build-49 APK copies were removed. Earlier APKs and signing keys were preserved. See `project-notes/transfer-records/turboswap-build49-deletion.txt`.

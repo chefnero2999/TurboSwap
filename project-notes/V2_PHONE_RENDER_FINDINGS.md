@@ -1,0 +1,23 @@
+# V2 phone render findings and next investigation
+
+## Reported result (single phone clip)
+- 1920 x 1080, audio detected, 300 of 300 frames reported swapped, app reported saved to App Gallery.
+- Total 1480.6 s; setup 3.591 s; decode/other 757.02 s; detection 394.827 s; processing 315.541 s; encoding 7.97 s; finish/audio 0.114 s. Approximate values reported by app; one clip only.
+- Face generally looked reasonable except mouth. A foreground object was already present at the mouth when the clip began. User observed object being painted over, mouth distortion, and flicker. No comparison before the object appeared. Do not claim foreground protection or general mouth quality.
+- No source video was provided; do not attempt to reconstruct or infer visual details beyond report.
+
+## Source inspection, not a benchmark
+- V2VideoJob measures decode/other as entire decoder execution minus accumulated per-frame callback time. This is a residual including frame extraction, codec operations, CPU YUV-to-ARGB conversion, frame rotation and other work. It is not a clean decoder-only measurement.
+- V2Yuv420.convert converts all pixels of each frame in Kotlin, with three ByteBuffer reads and color conversion per pixel, including rotated output. That is a credible candidate for investigation but not proven to be the phone bottleneck.
+- Next: add low-overhead substage measurement for extractor/codec waits, YUV conversion/rotation, frame cleanup, and remaining overhead; identify actual device hot spots. Compare bit-exact conversion on synthetic tests for matrices, range, strides, crops, and rotations before proposing an optimized implementation. Avoid automatic downscaling/frame skipping or silent quality changes.
+- Mouth and foreground issues are distinct: inspect alignment, compositing and temporal behavior, and investigate an appropriate local foreground mask/occlusion model. Existing geometric tracking or generic segmentation cannot be claimed to reliably protect arbitrary foreground objects. Validate with consensual, non-sensitive representative test material where possible.
+
+## Source work after the phone result
+- V2-only YUV conversion now bulk-copies the required portions of each plane row and reuses chroma rows; output arithmetic is unchanged. Temporary row buffers are zeroed, input buffer positions remain unchanged. Tests compare against the prior implementation on 180 randomized fixtures across four rotations, two matrices and both ranges (2,880 combinations), including odd crops, strides, positions, heap/direct and read-only buffers. Existing validation tests also pass. Android codec layouts and actual device speed remain unverified.
+- One host-only 1080p synthetic benchmark with direct buffers and 12 alternating runs, after warmup: reference 43.03 ms versus row-bulk 40.82 ms average. This is not a device, end-to-end, or statistically rigorous performance result; do not promise a phone speedup. No frames skipped and no resolution reductions.
+- Added aggregate on-device timing counters for pixel conversion, codec dequeue waits and decoded-frame clearing. These are subsets of decode/other and must not be added to it. They do not collect media or identifiers. Codec waits include dequeue-call execution time, not necessarily only blocked time. Real device measurements pending.
+- Synthetic V2OcclusionInvestigationTest shows a narrow zero-mask hole can be filled by the current compositor's morphology and therefore painted over. This demonstrates a mechanism that may interfere with foreground protection; it does not establish that the user's model produced such a hole or identify the exact cause of the reported mouth distortion. No new segmentation model, foreground-object protection, mouth fix, or temporal model was added.
+- Flutter analysis and 12 mocked widget tests passed. Android full JVM suite ran 54 tests with 0 failures and 1 skipped; instrumentation source compiled, not executed. The additional synthetic morphology test passed in a separate targeted run. No new APK packaged, no real-model/device tests run.
+
+## Agent interruption
+- After user authorized proceeding, Arena reported a generic failure; screenshot showed seven listed process entries. On the next environment inspection no Gradle, Flutter, Kotlin daemon, SDK manager, ADB or tunnel processes were running. Screenshot UI entries cannot establish their current liveness. No diagnostic log for that failed attempt was available; root cause unknown. Existing source files checked against the last multisource checkpoint matched. No new optimization or occlusion fix is verified.

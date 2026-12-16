@@ -1,0 +1,29 @@
+TurboSwap build 84 / 1.1.0.3 — transfer record
+==============================================
+Built        : 2026-12-03 (workspace clock)
+versionCode  : 84
+versionName  : 1.1.0.3
+ABI          : arm64-v8a
+Size         : 36,947,738 bytes
+SHA-256      : d61cc1e143cefaacfd18ca448e3e095574f70a2542ba735da1b7ea5eb9e23bc1
+Signer SHA256: 96a53bc0f0a2af81f2cae73e8b32815d7bb5973cb1054081008a7b2dcda1ac70 (debug keystore, as builds 81-83)
+
+Verification performed
+----------------------
+- aapt2 dump badging: versionCode 84, versionName 1.1.0.3, native-code arm64-v8a.
+- Packaged assets/changelog.json: 6 entries, top = 1.1.0.3 "one delete button, side menu
+  removed, V2 un-stuck".
+- apksigner verify: V2 scheme, expected certificate.
+- Round trip: re-downloaded the upload and re-hashed it; identical to the local file.
+- Pre-build gates: flutter analyze clean, Flutter 49/49, Kotlin 186 tests / 0 failures /
+  2 skipped.
+
+Transfer
+--------
+Host     : tempfile.org (chunked endpoint, 36 x 1 MiB)
+File id  : SEA26YXQvoN
+Expires  : 1796501070010 (epoch ms)
+Delete   : [delete command run]
+
+The download URL was shared in chat, not stored here.
+Archive  : dist/TurboSwap-build84-1.1.0.3-arm64.apk

@@ -1,0 +1,287 @@
+=== restore tools (only if missing) ===
+=== pub get ===
+Resolving dependencies...
+Downloading packages...
+  cupertino_ui 1.1.7 (1.1.8 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  material_ui 1.11.1 (1.14.0 available)
+  test_api 0.7.14 (0.7.16 available)
+Got dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+=== analyze changed files (errors fail) ===
+Resolving dependencies...
+Downloading packages...
+  cupertino_ui 1.1.7 (1.1.8 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  material_ui 1.11.1 (1.14.0 available)
+  test_api 0.7.14 (0.7.16 available)
+Got dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Analyzing 4 items...                                            
+
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/video_swap_screen.dart:320:13 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/video_swap_screen.dart:322:13 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/video_swap_screen.dart:347:13 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/video_swap_screen.dart:349:13 • curly_braces_in_flow_control_structures
+   info • Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation • lib/screens/video_swap_screen.dart:1954:25 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation • lib/screens/video_swap_screen.dart:1955:34 • prefer_const_constructors
+
+6 issues found. (ran in 5.7s)
+=== dart tests (lock helpers) ===
+Resolving dependencies...
+Downloading packages...
+  cupertino_ui 1.1.7 (1.1.8 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  material_ui 1.11.1 (1.14.0 available)
+  test_api 0.7.14 (0.7.16 available)
+Got dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /home/user/test/video_face_lock_test.dart
+00:00 +0: nearestFaceIndex a tap on the left face picks the left face
+00:00 +1: nearestFaceIndex a tap on the right face picks the right face
+00:00 +2: nearestFaceIndex y is compared in display height, not width units
+00:00 +3: nearestFaceIndex no faces gives null
+00:00 +4: faceBoxWidthUnits the box contains every landmark with room for hair and chin
+00:00 +5: faceCentreForDisplay x is unchanged and y is scaled by the aspect
+00:00 +6: formatLockTime formats minutes and seconds
+00:00 +7: All tests passed!
+=== java lock tracker tests ===
+Picked up JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2
+Picked up JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2
+JUnit version 4.13.2
+................
+Time: 0.036
+
+OK (16 tests)
+
+=== debug flutter assemble (alone, before Gradle) ===
+ASSEMBLE_EXIT=0
+=== kotlin targeted tests (gradle) ===
+sweep: avail 1523 MB
+TEST_EXIT=0
+min available MB: 712
+=== changelog guard ===
+changelog OK: 1.1.0.45 / build 130 present, 6 entries, 1615 chars of notes on the top entry
+=== AOT pre-run (alone) ===
+AOT_EXIT=0 after 37s
+min available (MB): 585
+peak dart (MB): 966
+[   +1 ms] Running 2 shutdown hooks
+[        ] Shutdown hooks complete
+[        ] exiting with code 0
+=== release build ===
+sweep: avail 1506 MB
+=== [1/5] sweeping stale Dart/Flutter processes (not caches) ===
+               total        used        free      shared  buff/cache   available
+Mem:            1982         474         963           2         728        1508
+=== [2/5] memory sampler ===
+=== [3/5] gradlew :app:assembleRelease --info (verbose; every task is named) ===
+:app:dexBuilderRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:dexBuilderRelease
+:app:desugarReleaseFileDependencies (Thread[#43,included builds,5,main]) started.
+> Task :app:desugarReleaseFileDependencies UP-TO-DATE
+:app:mergeReleaseStartupProfile (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseStartupProfile UP-TO-DATE
+:app:mergeExtDexRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeExtDexRelease UP-TO-DATE
+:app:mergeDexRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeDexRelease
+:app:mergeReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseArtProfile UP-TO-DATE
+:app:mergeReleaseGlobalSynthetics (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseGlobalSynthetics UP-TO-DATE
+:app:compileReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+> Task :app:compileReleaseArtProfile
+:app:compileFlutterBuildRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:compileFlutterBuildRelease
+:app:generateReleaseAssets (Thread[#43,included builds,5,main]) started.
+> Task :app:generateReleaseAssets UP-TO-DATE
+:app:mergeReleaseAssets (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseAssets
+:app:copyFlutterAssetsRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:copyFlutterAssetsRelease
+:app:compressReleaseAssets (Thread[#43,included builds,5,main]) started.
+> Task :app:compressReleaseAssets
+:app:extractReleaseVersionControlInfo (Thread[#43,included builds,5,main]) started.
+> Task :app:extractReleaseVersionControlInfo UP-TO-DATE
+:app:extractProguardFiles (Thread[#43,included builds,5,main]) started.
+> Task :app:extractProguardFiles UP-TO-DATE
+:app:generateReleaseLintVitalReportModel (Thread[#43,included builds,5,main]) started.
+> Task :app:generateReleaseLintVitalReportModel
+:app:lintVitalAnalyzeRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:lintVitalAnalyzeRelease
+:app:lintVitalReportRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:lintVitalReportRelease UP-TO-DATE
+:app:lintVitalRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:lintVitalRelease
+:app:processReleaseJavaRes (Thread[#43,included builds,5,main]) started.
+> Task :app:processReleaseJavaRes UP-TO-DATE
+:app:mergeReleaseJavaResource (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseJavaResource UP-TO-DATE
+:app:optimizeReleaseResources (Thread[#43,included builds,5,main]) started.
+> Task :app:optimizeReleaseResources
+:app:collectReleaseDependencies (Thread[#43,included builds,5,main]) started.
+> Task :app:collectReleaseDependencies UP-TO-DATE
+:app:sdkReleaseDependencyData (Thread[#43,included builds,5,main]) started.
+> Task :app:sdkReleaseDependencyData UP-TO-DATE
+:app:configureCMakeRelease[arm64-v8a] (Thread[#43,included builds,5,main]) started.
+> Task :app:configureCMakeRelease[arm64-v8a]
+C/C++: Parsing legacy package: /var/tmp/turboswap-tools/android-sdk/cmdline-tools/latest
+:app:buildCMakeRelease[arm64-v8a] (Thread[#43,included builds,5,main]) started.
+> Task :app:buildCMakeRelease[arm64-v8a]
+:app:copyJniLibsflutterBuildRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:copyJniLibsflutterBuildRelease
+:app:mergeReleaseJniLibFolders (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseJniLibFolders
+:app:mergeReleaseNativeLibs (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseNativeLibs
+:app:stripReleaseDebugSymbols (Thread[#43,included builds,5,main]) started.
+> Task :app:stripReleaseDebugSymbols
+:app:validateSigningRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:validateSigningRelease UP-TO-DATE
+:app:writeReleaseAppMetadata (Thread[#43,included builds,5,main]) started.
+> Task :app:writeReleaseAppMetadata UP-TO-DATE
+:app:writeReleaseSigningConfigVersions (Thread[#43,included builds,5,main]) started.
+> Task :app:writeReleaseSigningConfigVersions UP-TO-DATE
+:app:packageRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:packageRelease
+:app:copyFlutterApksRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:copyFlutterApksRelease
+:app:extractReleaseNativeSymbolTables (Thread[#43,included builds,5,main]) started.
+> Task :app:extractReleaseNativeSymbolTables
+:app:mergeReleaseNativeDebugMetadata (Thread[#43,included builds,5,main]) started.
+> Task :app:mergeReleaseNativeDebugMetadata
+:app:createReleaseApkListingFileRedirect (Thread[#43,included builds,5,main]) started.
+> Task :app:createReleaseApkListingFileRedirect
+:app:assembleRelease (Thread[#43,included builds,5,main]) started.
+> Task :app:assembleRelease
+BUILD SUCCESSFUL in 2m 20s
+GRADLE_EXIT=0
+=== [4/5] last 100 lines of build output ===
+
+> Task :app:packageRelease
+Custom actions are attached to task ':app:packageRelease'.
+Caching disabled for task ':app:packageRelease' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:packageRelease' is not up-to-date because:
+  Value of input property 'outputsHandler.variantOutputs.$0.versionCode' has changed for task ':app:packageRelease'
+The input changes require a full rebuild for incremental task ':app:packageRelease'.
+Resolve mutations for :app:copyFlutterApksRelease (Thread[#43,included builds,5,main]) started.
+:app:copyFlutterApksRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:copyFlutterApksRelease
+Caching disabled for task ':app:copyFlutterApksRelease' because:
+  Build cache is disabled
+  Copies local APKs; a cache entry would only duplicate them
+Task ':app:copyFlutterApksRelease' is not up-to-date because:
+  Output property 'outputApks$1' file /home/user/build/app/outputs/flutter-apk/app-release.apk has been removed.
+Resolve mutations for :app:extractReleaseNativeSymbolTables (Thread[#43,included builds,5,main]) started.
+:app:extractReleaseNativeSymbolTables (Thread[#43,included builds,5,main]) started.
+
+> Task :app:extractReleaseNativeSymbolTables
+Caching disabled for task ':app:extractReleaseNativeSymbolTables' because:
+  Build cache is disabled
+Task ':app:extractReleaseNativeSymbolTables' is not up-to-date because:
+  Input property 'inputDir' file /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libapp.so has changed.
+  Input property 'inputFiles' file /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libapp.so has changed.
+  Input property 'strippedNativeLibs' file /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/arm64-v8a/libapp.so has changed.
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/armeabi-v7a/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/armeabi-v7a/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86_64/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86_64/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libapp.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libapp.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libflutter.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libflutter.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libhybrid_swap_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libhybrid_swap_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Resolve mutations for :app:mergeReleaseNativeDebugMetadata (Thread[#43,included builds,5,main]) started.
+:app:mergeReleaseNativeDebugMetadata (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeReleaseNativeDebugMetadata
+Caching disabled for task ':app:mergeReleaseNativeDebugMetadata' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:mergeReleaseNativeDebugMetadata' is not up-to-date because:
+  Input property 'inputFiles' file /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libapp.so.sym has changed.
+Resolve mutations for :app:createReleaseApkListingFileRedirect (Thread[#43,included builds,5,main]) started.
+:app:createReleaseApkListingFileRedirect (Thread[#43,included builds,5,main]) started.
+
+> Task :app:createReleaseApkListingFileRedirect
+Caching disabled for task ':app:createReleaseApkListingFileRedirect' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:createReleaseApkListingFileRedirect' is not up-to-date because:
+  Input property 'listingFile' file /home/user/build/app/outputs/apk/release/output-metadata.json has changed.
+Resolve mutations for :app:assembleRelease (Thread[#43,included builds,5,main]) started.
+:app:assembleRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:assembleRelease
+Skipping task ':app:assembleRelease' as it has no actions.
+Build b0891d3d-cd63-48a5-bda1-f26a97d13b39 is closed
+AAPT2 aapt2-9.1.1-14792394-linux Daemon #0: shutdown
+Android Lint: Disposing Uast application environment in lint classloader [32.1.1_true]
+Build c2876b77-e81d-461f-9b19-cb4daa73e2c3 is closed
+
+[Incubating] Problems report is available at: file:///home/user/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 2m 20s
+66 actionable tasks: 34 executed, 32 up-to-date
+Gradle was unable to watch the file system for changes. Unable to watch same file twice via different paths: Already watching path: /home/user/android.
+GRADLE_EXIT=0
+=== [4/5] last 100 lines of build output ===
+=== [5/5] memory summary ===
+--- peak java RSS ---
+13:57:46 avail=333MB java=1188MB dart=0MB
+13:57:51 avail=302MB java=1214MB dart=0MB
+13:57:56 avail=301MB java=1214MB dart=0MB
+--- minimum available ---
+301
+302
+333
+--- dmesg OOM check ---
+1
+=== result ===
+-rw-r--r-- 1 user user 36804479 Dec 15 13:57 /home/user/build/app/outputs/flutter-apk/app-release.apk
+=== verify ===
+versionCode='130' versionName='1.1.0.45'
+Verified using v2 scheme (APK Signature Scheme v2): true
+onnx files: 0
+sha256 daf90552756914c7ea04f5166a2cbfe7a22a0c00499d45686db0459a2c38171d
+=== rename and upload as turboswap-1.1.0.45-b130-arm64.apk ===
+{"status":"success","data":{"url":"https://tmpfiles.org/wBAYr21YfwTy/turboswap-1.1.0.45-b130-arm64.apk"}}
+DOWNLOAD=https://tmpfiles.org/dl/1797343381.0c44d4a43b3562c0/wBAYr21YfwTy/turboswap-1.1.0.45-b130-arm64.apk
+DOWNLOAD_SHA=daf90552756914c7ea04f5166a2cbfe7a22a0c00499d45686db0459a2c38171d
+=== clean local copies ===
+CHAIN_DONE

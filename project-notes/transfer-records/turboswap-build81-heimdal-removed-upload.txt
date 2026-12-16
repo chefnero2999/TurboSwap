@@ -1,0 +1,31 @@
+TurboSwap build 81 — upload record (Heimdal removed)
+====================================================
+File        : TurboSwap-build81-1.1.0-arm64.apk
+Size        : 36,954,378 bytes (35.2 MiB)   [build 80 was 70,140,313]
+SHA-256     : 2c203ab433e33b05f5a3b6a9affef7990994a721d120c071ab98150b2a07cf97
+Version     : 1.1.0 (versionCode 81)
+ABI         : arm64-v8a only
+Signer      : V2, SHA-256 96a53bc0f0a2af81f2cae73e8b32815d7bb5973cb1054081008a7b2dcda1ac70
+              (same key as 69-80, installs straight over build 80)
+Download    : [link deleted]
+File id     : o3EZVxFhS8g
+Expires     : 2026-12-05 14:56 UTC (48 h)
+Delete      : [delete command run]
+
+Verified    : re-downloaded and re-hashed; byte-identical (36,954,378 B, same SHA-256).
+Inside APK  : versionCode 81 / 1.1.0, minSdk 30
+              "heimdal" path entries ......... 0
+              heimdal_selfie_multiclass.tflite 0
+              androidx.compose entries ....... 0
+              assets/changelog.json .......... single entry: 1.1.0 / 81, "the Heimdal tab is gone"
+
+Checks      : flutter analyze lib clean; flutter test 49/49; Kotlin unit tests 157/157 (47 classes);
+              AOT compileFlutterBuildRelease clean; assembleRelease clean (65 tasks).
+
+Size note   : 47% smaller than build 80. Removed: 16.4 MB segmentation model, 3.4 MB TFLite
+              native lib, the whole Compose UI stack (~4 MB after shrinker), ML Kit pose detection,
+              and the toy ONNX assets.
+Not run     : on any phone.
+
+Superseded  : build 80 (1.0.0) link still works until 2026-12-05 13:14 UTC:
+              [link deleted] — that one HAS the Heimdal tab.

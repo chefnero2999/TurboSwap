@@ -1,3 +1,9 @@
 [safe]
 	directory = /var/tmp/flutter
 	directory = /var/tmp/flutter
+	directory = /var/tmp/flutter
+	directory = /var/tmp/turboswap-tools/flutter
+	directory = /var/tmp/turboswap-tools/flutter
+	directory = /var/tmp/turboswap-tools/flutter
+	directory = /var/tmp/heimdal-flutter-tools/flutter
+	directory = /var/tmp/heimdal-flutter-compatible/flutter

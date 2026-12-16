@@ -107,13 +107,6 @@ object NativeEngine {
         cacheSlot: Int
     ): FloatArray
 
-    external fun nativeTrackKps5OpticalFlow(
-        prevBmp: Bitmap,
-        currBmp: Bitmap,
-        prevKps5: FloatArray,
-        outCurrKps5: FloatArray
-    ): Float
-
     external fun nativeComputeFrameMetrics(
         bmp: Bitmap,
         prevHist16: FloatArray?,
@@ -174,4 +167,10 @@ object NativeEngine {
         boxesXyxy: FloatArray,
         count: Int
     ): Boolean
+
+    external fun nativeVerifyRuntimeIntegrity(
+        context: android.content.Context,
+        expectedCertSha256: String,
+        enforceStrict: Boolean
+    ): Int
 }

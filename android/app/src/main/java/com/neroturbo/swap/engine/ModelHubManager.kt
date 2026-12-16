@@ -229,8 +229,10 @@ object ModelHubManager {
     }
 
     fun setMirrorUrl(context: Context, url: String) {
+        val clean = url.trim().trimEnd('/')
+        val safe = if (clean.isEmpty() || clean.startsWith("https://", ignoreCase = true)) clean else ""
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_MIRROR_URL, url.trim().trimEnd('/')).apply()
+        prefs.edit().putString(KEY_MIRROR_URL, safe).apply()
     }
 
     fun resolveInstalledFile(context: Context, id: String): File? {
@@ -287,13 +289,23 @@ object ModelHubManager {
         val dir = File(context.cacheDir, "previews")
         if (!dir.exists()) return 0L
         var freed = 0L
-        dir.listFiles()?.forEach { f ->
-            if (f.isFile) {
-                val len = f.length()
+        dir.walkBottomUp().forEach { f ->
+            if (f != dir) {
+                val len = if (f.isFile) f.length() else 0L
                 if (f.delete()) freed += len
             }
         }
         return freed
+    }
+
+    fun clearTransientVideoScratch(context: Context) {
+        val previewsDir = File(context.cacheDir, "previews")
+        try {
+            File(previewsDir, "sbs_live").deleteRecursively()
+            previewsDir.listFiles()?.forEach { f ->
+                if (f.isFile && f.name.startsWith("vid_live_")) f.delete()
+            }
+        } catch (_: Throwable) {}
     }
 
     fun getStatusSnapshot(context: Context): Map<String, Any?> {
@@ -425,7 +437,6 @@ object ModelHubManager {
     fun downloadBundle(context: Context, packId: String): List<String> {
         val ids = when (packId) {
             "starter" -> listOf("arcface", "crossface", "hififace", "bisenet")
-            "portrait_pro", "ultra" -> listOf("arcface", "crossface", "hififace", "hyperswap_1a", "xseg_1", "gfpgan_14")
             "video_turbo", "video_fast" -> listOf("arcface", "crossface", "hififace", "bisenet")
             else -> listOf("arcface", "crossface", "hififace")
         }
@@ -483,17 +494,22 @@ object ModelHubManager {
         candidates.add(spec.defaultUrl to spec.primaryFile)
 
         var lastError: Throwable? = null
+        val maxAllowedBytes = maxOf(spec.expectedSizeBytes * 2L, 650_000_000L)
         for ((urlStr, targetFilename) in candidates) {
             if (!isActive) throw CancellationException()
+            if (!urlStr.startsWith("https://", ignoreCase = true)) {
+                lastError = RuntimeException("HTTPS required for downloads")
+                continue
+            }
             val partFile = File(dir, "$targetFilename.part")
             val finalFile = File(dir, targetFilename)
             try {
                 var existingBytes = if (partFile.exists()) partFile.length() else 0L
                 val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 20_000
+                    connectTimeout = 15_000
                     readTimeout = 30_000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "TurboSwap/0.10.0")
+                    setRequestProperty("User-Agent", "TurboSwap/0.17.0")
                     if (existingBytes > 0L) {
                         setRequestProperty("Range", "bytes=$existingBytes-")
                     }
@@ -522,6 +538,10 @@ object ModelHubManager {
                     contentLen > 0L -> contentLen
                     else -> spec.expectedSizeBytes
                 }
+                if (totalBytes > maxAllowedBytes) {
+                    conn.disconnect()
+                    throw RuntimeException("Remote file exceeds size cap ($totalBytes B)")
+                }
 
                 var downloaded = existingBytes
                 var lastEmitNs = System.nanoTime()
@@ -536,8 +556,11 @@ object ModelHubManager {
                         while (isActive) {
                             val n = input.read(buf)
                             if (n <= 0) break
-                            raf.write(buf, 0, n)
                             downloaded += n
+                            if (downloaded > maxAllowedBytes) {
+                                throw RuntimeException("Download exceeded safety size limit")
+                            }
+                            raf.write(buf, 0, n)
                             val nowNs = System.nanoTime()
                             val elapsedNs = nowNs - lastEmitNs
                             if (elapsedNs >= 220_000_000L) {
@@ -566,7 +589,7 @@ object ModelHubManager {
                     partFile.delete()
                 }
 
-                NeuralFaceEngine.reloadIfNeeded(context)
+                NeuralFaceEngine.onCatalogChanged(context)
                 emitProgress(spec.id, "installed", finalFile.length(), finalFile.length(), 0L)
                 return
             } catch (ce: CancellationException) {
@@ -588,7 +611,7 @@ object ModelHubManager {
             if (f.exists() && f.delete()) deleted = true
             File(dir, "$alias.part").takeIf { it.exists() }?.delete()
         }
-        NeuralFaceEngine.reloadIfNeeded(context)
+        NeuralFaceEngine.onCatalogChanged(context)
         emitProgress(modelId, "missing", 0L, spec.expectedSizeBytes)
         return deleted
     }
@@ -642,7 +665,7 @@ object ModelHubManager {
                 tmp.copyTo(dst, overwrite = true)
                 tmp.delete()
             }
-            NeuralFaceEngine.reloadIfNeeded(context)
+            NeuralFaceEngine.onCatalogChanged(context)
             emitProgress(matchedSpec.id, "installed", dst.length(), dst.length())
             return mapOf("ok" to true, "modelId" to matchedSpec.id, "fileName" to dst.name, "bytes" to dst.length())
         } catch (t: Throwable) {

@@ -1,0 +1,106 @@
+TurboSwap — model licence status, per family
+============================================
+
+This file exists because "credited" and "licensed" are different words, and the difference is
+the whole question when an app is published.
+
+Each family below records three things: where the work came from, what its code is licensed
+under, and whether the *weights* may be redistributed. Where that last question has no answer,
+it says so. Nothing here is a legal opinion, and none of it converts an unverified weight into
+a permitted one.
+
+--------------------------------------------------------------------------------
+READ THIS FIRST
+--------------------------------------------------------------------------------
+
+A credit line in a README or an About screen is attribution. Attribution is what you owe the
+author. Permission is what the licence grants you. Satisfying the first does not satisfy the
+second, and the reverse is also true: a licence can permit redistribution while an
+attribution clause inside it still obliges you to do something.
+
+This application does not distribute model weights. It imports them. That is the single most
+important fact in this file and the reason the exposure is lower than it would otherwise be.
+
+--------------------------------------------------------------------------------
+1. DeepFaceLab / XSeg
+--------------------------------------------------------------------------------
+
+Code licence:        GPL-3.0 (see GPL-3.0.txt)
+Weights licence:      Not stated separately by the upstream project.
+Redistribution:       UNRESOLVED, and the most consequential item in this file.
+
+Why it matters more than the others: GPL-3.0 is copyleft. If the weights are treated as a
+derivative work of the GPL code, then *distributing* the weights can attach copyleft
+obligations to whatever they are bundled into. This is why `xseg.onnx` is not bundled in this
+application and is not downloaded by it — the user supplies it. Keep it that way. Bundling it
+would turn an unresolved question into an active one.
+
+--------------------------------------------------------------------------------
+2. Stable-diffusion-style OpenRAIL models
+--------------------------------------------------------------------------------
+
+NOTE (corrected 2026-12): no OpenRAIL-licensed model is used by this application or listed
+in its credits. This section is retained as reference for the licence's obligation pattern
+only, and OpenRAIL-M.txt ships as reference text. It is not an attribution for anything in
+this build.
+
+Code licence:        See OpenRAIL-M.txt
+Weights licence:      CreativeML OpenRAIL-M, which permits redistribution **with obligations**
+                      that must be passed on to the recipient, including its use restrictions.
+Redistribution:       PERMITTED IF the obligations are met.
+
+Included for reference because it is the pattern most on-device projects rely on, and because
+it illustrates the difference this file keeps insisting on: OpenRAIL does not merely ask for a
+credit, it requires the recipient to receive the use restrictions too. This application does
+not currently ship any OpenRAIL-licensed weights.
+
+--------------------------------------------------------------------------------
+3. Our own model set — status
+--------------------------------------------------------------------------------
+
+Face swapping
+  InsightFace / ArcFace       Code MIT. Weight terms are separate and NOT verified here.
+  SimSwap                     Research release. Non-commercial terms likely. NOT verified.
+  HiFiFace (GuijiAI)          Research release, non-commercial. NOT verified.
+  HyperSwap                   Distributed via FaceFusion. Upstream terms NOT verified.
+  FaceFusion                  Code is MIT. The model repo it mirrors is not MIT. NOT verified.
+
+Face parsing
+  BiSeNet (OpenMMLab)         Code Apache-2.0. Weight terms NOT verified.
+  XSeg (DeepFaceLab)          See section 1.
+  XSeg (CountFloyd)           Community repository. Provenance unverified, terms unknown.
+
+Restoration and upscaling
+  GPEN                        Research release, non-commercial. NOT verified.
+  GFPGAN (TencentARC)         Code Apache-2.0. Weight terms NOT verified.
+  SPAN (kendata)              Research release. NOT verified.
+
+V2 pipeline
+  MobileFaceSwap (Seanseattle) Research release. This application's V2 engine is a fork of it.
+                               Converted checkpoints (identity, predictor, dynamic_swap).
+                               Conversion and redistribution rights NOT verified.
+
+--------------------------------------------------------------------------------
+4. What "NOT verified" means, precisely
+--------------------------------------------------------------------------------
+
+It means nobody has obtained, for that specific weight file: the licence the author published,
+a statement that redistribution is allowed, or permission from the rights-holder. It does not
+mean the author forbids it. It means the question is open, and open is not the same as safe.
+
+Some of these almost certainly are fine to use personally and to distribute. Some are research
+releases whose terms explicitly exclude commercial use. Nobody can tell you which is which
+without reading each author's release notes, and that has not been done for all of them.
+
+--------------------------------------------------------------------------------
+5. If you intend to publish anyway
+--------------------------------------------------------------------------------
+
+GitHub and similar hosts are not a legal review. Being un-noticed is not the same as being
+permitted. What actually reduces exposure, in order of effect:
+
+  1. Never ship weights. Import only. (Already true for V2 and XSeg.)
+  2. Replace anything whose trail ends at "an upload someone else made" with a weight you can
+     trace to an author's own release page.
+  3. Keep this file accurate. An over-claiming notice is worse than a cautious one.
+  4. Take actual advice before anything monetised. This file is not that advice.

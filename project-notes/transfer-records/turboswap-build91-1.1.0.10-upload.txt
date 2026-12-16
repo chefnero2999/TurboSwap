@@ -1,0 +1,56 @@
+TurboSwap build 91 / 1.1.0.10 — transfer record
+===============================================
+versionCode  : 91
+versionName  : 1.1.0.10
+ABI          : arm64-v8a
+SHA-256      : da1634536f81e5b96c87a8924b1515ef193b2000844fa4bfbbdf7c73f059f89b
+Signer SHA256: 6beb0829933b281893898f1940b911b5e0f2d10f94bdffe65ed314163fb9a206
+
+BUILD 90 WAS WRONG ABOUT THE CAUSE
+----------------------------------
+Build 90 changed the embedding and mask cache keys to include the provider, on the theory
+that tiers 2 and 3 were measuring cache hits. The 12:56 device run on b90:
+
+  CPU 2468.2 ms | XNNPACK 2458.8 ms | NNAPI 2456.2 ms      spread 0.5%
+
+Same homogeneity as before the change. The cache theory is disproved. The cache-key change
+is still correct in isolation (a key that ignores the backend is wrong), but it was not the
+cause and the changelog now says so.
+
+Comparing the four device runs:
+  b87 11:02  2338.4 / 2451.5 / 2429.1
+  b87 11:03  2468.2 / 2458.8 / 2456.2   (values from the screenshot at 11:03)
+  b90 12:56  2468.2 / 2458.8 / 2456.2
+Absolute values drift run to run; the within-run spread never opens up. That pattern is
+equally consistent with every tier being measured correctly and all three genuinely costing
+the same, which no amount of reasoning can distinguish from the outside.
+
+WHAT 91 DOES INSTEAD — STAGE TIMING
+-----------------------------------
+runSwapPatch and runSwapPatchWithRawEmbedding now record:
+  warp     ms in nativeWarpAlignedFace
+  run      ms inside the ONNX session.run call
+  swapTotal, mask, swapper id, masker id
+Stored on each tier row as "stages" and shown in the Lab card as one line plus a verdict:
+if run/swapTotal < 0.5 the card says outright that the model is not the bottleneck.
+
+This replaces theorising with measurement. ~2.4 s for a single 256x256 swapper inference on
+any modern arm64 CPU is implausible, so the expectation is that "run" is a minority of the
+total and the cost sits in warp, mask, tensor plumbing or per-call session overhead. If
+"run" turns out to be the bulk, the model itself is the problem and that is a different fix.
+
+ALSO
+----
+- The Provider log card moved directly under the Run self-test button. It was below three
+  other cards on b90 and was not seen on device.
+- Lab header shows the build number (added in 90).
+
+VERIFICATION
+------------
+aapt2 91 / 1.1.0.10 | signer unchanged | changelog top 1.1.0.10
+analyze clean | Flutter 53/53 | Kotlin 202 tests 0 failures | round trip identical
+NOTE: Kotlin/Flutter numbers are from the source tree; the 91 run of the unit suite
+completed with BUILD SUCCESSFUL before packaging.
+
+Transfer: tempfile.org, file id Bkw5NbAJcpX
+Delete: [delete command run]

@@ -1,0 +1,19 @@
+TurboSwap build 78 — upload record
+==================================
+File        : TurboSwap-build78-arm64.apk
+Size        : 52,339,872 bytes
+SHA-256     : f8ee5b9541089d7ce7033c29b28dfd21e83221f524a13e5b27594f8520cf6e5b
+Version     : 0.23.5 (versionCode 78)
+ABI         : arm64-v8a only
+Signer      : V2, SHA-256 96a53bc0f0a2af81f2cae73e8b32815d7bb5973cb1054081008a7b2dcda1ac70
+Download    : [link deleted]
+File id     : ESNe9rRM7cj
+Uploaded    : 2026-12-03 06:07 UTC
+Expires     : 2026-12-05 06:07 UTC (48 h)
+Delete      : [delete command run]
+Verified    : downloaded and re-hashed; identical.
+Fixes only  : (1) photo / mask / finger now share one rectangle, and the photo is drawn
+              with explicit source+dst rects; (2) memory gate is a budget (6x per-photo
+              cost + 48 MB, floor 128 MB) instead of a flat 1.2 GB.
+Tests       : Kotlin 18/18 (3 new memory-budget tests), analyze clean, Flutter 70/70.
+Not run     : on any phone.

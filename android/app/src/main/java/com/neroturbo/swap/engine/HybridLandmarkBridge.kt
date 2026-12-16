@@ -8,9 +8,11 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.Face
 import com.google.mlkit.vision.face.FaceContour
 import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.FaceLandmark
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -55,9 +57,71 @@ object HybridLandmarkBridge {
         FaceDetection.getClient(opts)
     }
 
-    suspend fun detectVideoFast(bitmap: Bitmap): FloatArray? {
+    /**
+     * Detection strength is a real setting, so it is three real clients.
+     *
+     * `fresh = true` deliberately skips tracking: it is used for the first frame and after a
+     * scene cut, where a tracking id from the previous shot would be wrong rather than helpful.
+     */
+    private val balancedDetector by lazy {
+        FaceDetection.getClient(
+            FaceDetectorOptions.Builder()
+                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_NONE)
+                .setMinFaceSize(0.08f)
+                .enableTracking()
+                .build()
+        )
+    }
+
+    private val accurateDetector by lazy {
+        FaceDetection.getClient(
+            FaceDetectorOptions.Builder()
+                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_NONE)
+                .setMinFaceSize(0.06f)
+                .enableTracking()
+                .build()
+        )
+    }
+
+    /** Contours and a 4% floor: finds the small or half-turned face the other two miss. */
+    private val aggressiveDetector by lazy {
+        FaceDetection.getClient(
+            FaceDetectorOptions.Builder()
+                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
+                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
+                .setMinFaceSize(0.04f)
+                .enableTracking()
+                .build()
+        )
+    }
+
+    private fun detectorFor(quality: String): FaceDetector =
+        when (quality) {
+            "accurate" -> accurateDetector
+            "aggressive" -> aggressiveDetector
+            else -> balancedDetector
+        }
+
+    /** Extra input upscale for weak faces: a bigger crop is what lets the detector see them. */
+    private fun inputCeilingFor(quality: String, bitmap: Bitmap): Int {
         val longest = maxOf(bitmap.width, bitmap.height)
-        val scale = if (longest > 384) 384f / longest.toFloat() else 1f
+        return when (quality) {
+            // Aggressive spends more pixels on the same face on purpose.
+            "aggressive" -> minOf(longest, 640)
+            "accurate" -> minOf(longest, 512)
+            else -> minOf(longest, 384)
+        }
+    }
+
+    suspend fun detectVideoFast(bitmap: Bitmap, quality: String = "balanced"): FloatArray? {
+        val ceiling = inputCeilingFor(quality, bitmap)
+        val longest = maxOf(bitmap.width, bitmap.height)
+        val scale = if (longest > ceiling) ceiling / longest.toFloat() else 1f
         val workBmp = if (scale < 0.99f) {
             Bitmap.createScaledBitmap(
                 bitmap,
@@ -71,7 +135,7 @@ object HybridLandmarkBridge {
         return try {
             val faces = suspendCancellableCoroutine<List<Face>> { cont ->
                 val image = InputImage.fromBitmap(workBmp, 0)
-                fastVideoDetector.process(image)
+                detectorFor(quality).process(image)
                     .addOnSuccessListener { list ->
                         if (cont.isActive) {
                             cont.resume(list.sortedByDescending { it.boundingBox.width() * it.boundingBox.height() })
@@ -107,8 +171,85 @@ object HybridLandmarkBridge {
         }
     }
 
-    suspend fun detectVideoFastRoi(bitmap: Bitmap, prevKps5: FloatArray?): FloatArray? {
-        if (prevKps5 == null || prevKps5.size < 10) return detectVideoFast(bitmap)
+    /**
+     * Video detection that tolerates a turned face.
+     *
+     * Returns the landmarks that ML Kit actually saw, with NaN pairs where it reported nothing,
+     * plus the face box. The strict paths below return null the moment one of five points is
+     * missing, which at a three-quarter angle is most frames -- that is the difference between
+     * "this app cannot do profiles" and a usable result.
+     *
+     * Only [com.neroturbo.swap.engine.ProfileLandmarkCompletion] decides whether the missing
+     * points can be filled; this function does no inventing of its own.
+     */
+    data class PartialDetection(
+        val pointsWithHoles: FloatArray,
+        val box: ProfileLandmarkCompletion.Box,
+        val presentCount: Int,
+    )
+
+    suspend fun detectVideoPartial(
+        bitmap: Bitmap,
+        quality: String = "balanced",
+    ): PartialDetection? {
+        val ceiling = inputCeilingFor(quality, bitmap)
+        val longest = maxOf(bitmap.width, bitmap.height)
+        val scale = if (longest > ceiling) ceiling / longest.toFloat() else 1f
+        val workBmp = if (scale < 0.99f) {
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(64),
+                (bitmap.height * scale).toInt().coerceAtLeast(64),
+                false
+            )
+        } else bitmap
+        val invScale = 1f / scale
+        return try {
+            val faces = suspendCancellableCoroutine<List<Face>> { cont ->
+                fastVideoDetector.process(InputImage.fromBitmap(workBmp, 0))
+                    .addOnSuccessListener { list ->
+                        if (cont.isActive) {
+                            cont.resume(list.sortedByDescending { it.boundingBox.width() * it.boundingBox.height() })
+                        }
+                    }
+                    .addOnFailureListener { if (cont.isActive) cont.resume(emptyList()) }
+            }
+            if (faces.isEmpty()) return null
+            val f = faces.first()
+            fun p(l: Int): Pair<Float, Float>? =
+                f.getLandmark(l)?.position?.let { it.x * invScale to it.y * invScale }
+
+            var eyeL = p(FaceLandmark.RIGHT_EYE)
+            var eyeR = p(FaceLandmark.LEFT_EYE)
+            if (eyeL != null && eyeR != null && eyeL.first > eyeR.first) { val t = eyeL; eyeL = eyeR; eyeR = t }
+            var moutL = p(FaceLandmark.MOUTH_RIGHT)
+            var moutR = p(FaceLandmark.MOUTH_LEFT)
+            if (moutL != null && moutR != null && moutL.first > moutR.first) { val t = moutL; moutL = moutR; moutR = t }
+
+            val pts = ProfileLandmarkCompletion.partialFrom(
+                eyeL, eyeR, p(FaceLandmark.NOSE_BASE), moutL, moutR,
+                bitmap.width, bitmap.height
+            )
+            val present = ProfileLandmarkCompletion.presentIndices(pts).size
+            if (present < 2) return null
+            val bb = f.boundingBox
+            PartialDetection(
+                pointsWithHoles = pts,
+                box = ProfileLandmarkCompletion.Box(
+                    bb.left * invScale, bb.top * invScale,
+                    bb.right * invScale, bb.bottom * invScale
+                ),
+                presentCount = present,
+            )
+        } catch (_: Throwable) {
+            null
+        } finally {
+            if (workBmp !== bitmap && !workBmp.isRecycled) workBmp.recycle()
+        }
+    }
+
+    suspend fun detectVideoFastRoi(bitmap: Bitmap, prevKps5: FloatArray?, quality: String = "balanced"): FloatArray? {
+        if (prevKps5 == null || prevKps5.size < 10) return detectVideoFast(bitmap, quality)
         var minX = bitmap.width.toFloat()
         var minY = bitmap.height.toFloat()
         var maxX = 0f
@@ -245,7 +386,7 @@ object HybridLandmarkBridge {
             emptyList()
         }
 
-    suspend fun detectAnchors(bitmap: Bitmap, preferredIndex: Int = 0): HybridLandmarkResult {
+    suspend fun detectAnchors(bitmap: Bitmap, preferredIndex: Int = 0, retrySmallTarget: Boolean = false): HybridLandmarkResult {
         val uprightFaces = runDetectorAll(bitmap)
         if (uprightFaces.isNotEmpty()) {
             val packedList = uprightFaces.mapIndexed { idx, face ->
@@ -253,6 +394,41 @@ object HybridLandmarkBridge {
             }
             val chosen = packedList.getOrElse(preferredIndex) { packedList.first() }
             return HybridLandmarkResult(chosen.packed103x3, chosen.kps5, chosen.confidence, packedList)
+        }
+
+        if (retrySmallTarget) {
+            // If whole-image detection found nothing, retry overlapping original-resolution
+            // target crops. Real landmarks are still required; no points are invented.
+            val found = mutableListOf<DetectedFaceAnchors>()
+            try {
+                for (tile in StudioFaceTilePlanner.tiles(bitmap.width, bitmap.height)) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val crop = Bitmap.createBitmap(bitmap, tile.left, tile.top, tile.width, tile.height)
+                    try {
+                        val inverse = Matrix().apply { setTranslate(tile.left.toFloat(), tile.top.toFloat()) }
+                        for (face in runDetectorAll(crop)) {
+                            val candidate = packFace(face, 0, bitmap.width, bitmap.height, inverse)
+                            val points = candidate.kps5 ?: continue
+                            if (points.size != 10 || !points.all { it.isFinite() } ||
+                                hypot(points[2] - points[0], points[3] - points[1]) < 2f) continue
+                            val box = candidate.normBox
+                            val arr = floatArrayOf(box.left, box.top, box.right, box.bottom)
+                            if (found.none { other ->
+                                val r = other.normBox
+                                StudioFaceTilePlanner.sameFace(arr, floatArrayOf(r.left, r.top, r.right, r.bottom))
+                            }) found.add(candidate)
+                        }
+                    } finally { if (crop !== bitmap && !crop.isRecycled) crop.recycle() }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+              catch (_: OutOfMemoryError) { /* fall through to existing rotation fallback */ }
+            if (found.isNotEmpty()) {
+                val sorted = found.sortedWith(compareByDescending<DetectedFaceAnchors> { it.normBox.width() * it.normBox.height() }
+                    .thenBy { it.normBox.left }.thenBy { it.normBox.top })
+                    .mapIndexed { index, face -> face.copy(faceIndex = index) }
+                val chosen = sorted.getOrElse(preferredIndex) { sorted.first() }
+                return HybridLandmarkResult(chosen.packed103x3, chosen.kps5, chosen.confidence, sorted)
+            }
         }
 
         // Rotated-face fallback for tilted / sideways portraits

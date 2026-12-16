@@ -3,9 +3,11 @@ package com.neroturbo.swap.engine
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.AtomicFile
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -32,8 +34,44 @@ data class VaultItem(
     val folder: String = "Default",
     val favorite: Boolean = false,
     val trashed: Boolean = false,
-    val tags: String = ""
+    val tags: String = "",
+    val metaJson: String = "{}"
 ) {
+    private fun jsonObjToMap(obj: JSONObject): Map<String, Any?> {
+        val out = linkedMapOf<String, Any?>()
+        val it = obj.keys()
+        while (it.hasNext()) {
+            val k = it.next()
+            val v = obj.opt(k)
+            out[k] = when (v) {
+                is JSONObject -> jsonObjToMap(v)
+                is JSONArray -> List(v.length()) { i ->
+                    val el = v.opt(i)
+                    // Only a JSONObject needs converting. A JSONObject.NULL sentinel from
+                    // opt(i) is not a real value, but it is also not `null` by reference, so
+                    // the old `== JSONObject.NULL` check was the only thing catching it.
+                    when {
+                        el is JSONObject -> jsonObjToMap(el)
+                        el == JSONObject.NULL -> null
+                        else -> el
+                    }
+                }
+                JSONObject.NULL, null -> null
+                else -> v
+            }
+        }
+        return out
+    }
+
+    fun parsedMeta(): Map<String, Any?> {
+        if (metaJson.isBlank() || metaJson == "{}") return emptyMap()
+        return try {
+            jsonObjToMap(JSONObject(metaJson))
+        } catch (_: Throwable) {
+            emptyMap()
+        }
+    }
+
     fun toMap(): Map<String, Any?> = mapOf(
         "id" to id,
         "type" to type,
@@ -52,7 +90,8 @@ data class VaultItem(
         "folder" to folder,
         "favorite" to favorite,
         "trashed" to trashed,
-        "tags" to tags
+        "tags" to tags,
+        "meta" to parsedMeta()
     )
 
     fun toJson(): JSONObject = JSONObject().apply {
@@ -74,6 +113,7 @@ data class VaultItem(
         put("favorite", favorite)
         put("trashed", trashed)
         put("tags", tags)
+        put("metaJson", metaJson)
     }
 
     companion object {
@@ -95,14 +135,23 @@ data class VaultItem(
             folder = o.optString("folder", "Default").ifBlank { "Default" },
             favorite = o.optBoolean("favorite", false),
             trashed = o.optBoolean("trashed", false),
-            tags = o.optString("tags", "")
+            tags = o.optString("tags", ""),
+            metaJson = o.optString("metaJson", "{}").ifBlank { "{}" }
         )
     }
 }
 
 object VaultManager {
     private val lock = Any()
-    private const val MAX_ITEMS = 120
+    /**
+     * Item cap for the App Gallery.
+     *
+     * Was 120. The index is one JSON file read on every open, so the cap keeps that read
+     * bounded; 500 is still a few hundred KB and was raised on request. If this ever needs
+     * to go, the index has to become paged first — raising the number is not the same as
+     * removing the reason for the number.
+     */
+    private const val MAX_ITEMS = 500
 
     private fun vaultDir(context: Context): File =
         File(context.filesDir, "vault").apply { mkdirs() }
@@ -140,7 +189,8 @@ object VaultManager {
         origPreviewFile: String?,
         title: String,
         subtitle: String,
-        folder: String = "Default"
+        folder: String = "Default",
+        metaJson: String = "{}"
     ): VaultItem = synchronized(lock) {
         val dir = vaultDir(context)
         val id = "photo_${System.currentTimeMillis()}_${(100..999).random()}"
@@ -174,7 +224,8 @@ object VaultManager {
             frames = 1,
             durationMs = 0L,
             sizeBytes = outFile.length(),
-            folder = folder
+            folder = folder,
+            metaJson = metaJson
         )
         val list = loadListLocked(context)
         list.add(0, item)
@@ -195,7 +246,8 @@ object VaultManager {
         frames: Int,
         durationMs: Long,
         type: String = "video",
-        folder: String = "Default"
+        folder: String = "Default",
+        metaJson: String = "{}"
     ): VaultItem? = synchronized(lock) {
         if (!sourceMp4.exists() || sourceMp4.length() < 512L) return null
         val dir = vaultDir(context)
@@ -226,13 +278,150 @@ object VaultManager {
             frames = frames,
             durationMs = durationMs,
             sizeBytes = dest.length(),
-            folder = folder
+            folder = folder,
+            metaJson = metaJson
         )
         val list = loadListLocked(context)
         list.add(0, item)
         trimOverflowLocked(list)
         saveListLocked(context, list)
         item
+    }
+
+    /** Best effort only: a thumbnail failure must never prevent saving the video. */
+    private fun createV2Thumbnail(video: File, dir: File, id: String, width: Int, height: Int): String {
+        val finalFile = File(dir, "${id}_thumb.jpg")
+        var temp: File? = null
+        var retriever: MediaMetadataRetriever? = null
+        var bitmap: Bitmap? = null
+        try {
+            val scale = minOf(1.0, 512.0 / maxOf(width, height))
+            val tw = (width * scale).toInt().coerceAtLeast(1)
+            val th = (height * scale).toInt().coerceAtLeast(1)
+            retriever = MediaMetadataRetriever()
+            retriever.setDataSource(video.absolutePath)
+            val frame = retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, tw, th)
+                ?: return ""
+            bitmap = frame
+            temp = File.createTempFile("v2-thumb-", ".tmp", dir)
+            FileOutputStream(temp).use { out ->
+                check(frame.compress(Bitmap.CompressFormat.JPEG, 86, out))
+                out.fd.sync()
+            }
+            if (!temp.renameTo(finalFile)) return ""
+            return finalFile.absolutePath
+        } catch (_: Exception) {
+            return ""
+        } catch (_: OutOfMemoryError) {
+            return ""
+        } finally {
+            temp?.delete()
+            bitmap?.recycle()
+            try { retriever?.release() } catch (_: Exception) { }
+        }
+    }
+
+    /**
+     * V2-only non-destructive insertion. Preserves every existing index entry, including entries
+     * whose media is currently missing; never invokes the legacy overflow deletion policy.
+     * A failed commit may leave an unindexed private file rather than risking user data.
+     */
+    fun saveV2VideoWithoutEviction(
+        context: Context, sourceMp4: File, width: Int, height: Int, frames: Int, durationMs: Long,
+        metaJson: String = "{}", partial: Boolean = false
+    ): VaultItem = synchronized(lock) {
+        require(sourceMp4.isFile && sourceMp4.length() >= 512L) { "Invalid V2 video" }
+        require(width > 0 && height > 0 && frames > 0 && durationMs >= 0) { "Invalid V2 video metadata" }
+        val dir = vaultDir(context)
+        val index = AtomicFile(indexFile(context))
+        // Strict read: do not silently replace an unreadable or corrupt existing gallery.
+        val entries = if (index.baseFile.exists() || File(index.baseFile.path + ".bak").exists()) {
+            JSONArray(index.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
+        } else JSONArray()
+        check(entries.length() < MAX_ITEMS) { "App Gallery is full" }
+        // Validate entries before adding anything; leave the original index untouched on error.
+        for (i in 0 until entries.length()) entries.getJSONObject(i)
+        val id = "v2vid_${java.util.UUID.randomUUID()}"
+        val dest = File(dir, "$id.mp4")
+        val temp = File.createTempFile("v2-save-", ".tmp", dir)
+        var moved = false
+        val copyStartedMs = android.os.SystemClock.elapsedRealtime()
+        try {
+            sourceMp4.inputStream().use { input ->
+                FileOutputStream(temp).use { output ->
+                    input.copyTo(output)
+                    output.fd.sync()
+                }
+            }
+            check(temp.length() == sourceMp4.length()) { "Incomplete V2 video copy" }
+            check(temp.renameTo(dest)) { "Could not finalize private video" }
+            moved = true
+            val thumbnail = createV2Thumbnail(dest, dir, id, width, height)
+            val reportMetadata = JSONObject(metaJson)
+            reportMetadata.optJSONObject("v2Report")?.put("Gallery file copy (ms)", android.os.SystemClock.elapsedRealtime() - copyStartedMs)
+            val item = VaultItem(
+                id = id, type = "video", status = if (partial) "partial" else "completed", createdAtMs = System.currentTimeMillis(),
+                filePath = dest.absolutePath, thumbPath = thumbnail, origPath = "", title = if (partial) "V2 video (partial)" else "V2 video",
+                subtitle = "$frames frames · V2${if (partial) " · partial" else ""}", width = width, height = height,
+                frames = frames, durationMs = durationMs, sizeBytes = dest.length(),
+                metaJson = reportMetadata.toString()
+            )
+            val updated = JSONArray().put(item.toJson())
+            for (i in 0 until entries.length()) updated.put(entries.getJSONObject(i))
+            val stream = index.startWrite()
+            try {
+                stream.write(updated.toString().toByteArray(Charsets.UTF_8))
+                index.finishWrite(stream)
+            } catch (t: Throwable) {
+                index.failWrite(stream)
+                throw t
+            }
+            item
+        } finally {
+            temp.delete()
+            // Once moved, keep the private file even on an uncertain index-write failure.
+            // Removing it could destroy an item if the commit completed before an exception.
+            if (!moved) dest.delete()
+        }
+    }
+
+    /** Fill missing V2 thumbnails without rebuilding, pruning, or deleting gallery entries. */
+    fun backfillV2Thumbnails(context: Context): Int = synchronized(lock) {
+        val dir = vaultDir(context)
+        val index = AtomicFile(indexFile(context))
+        if (!index.baseFile.exists() && !File(index.baseFile.path + ".bak").exists()) return@synchronized 0
+        try {
+            // Read the original JSON, rather than loadListLocked: it discards missing files.
+            val entries = JSONArray(index.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
+            for (i in 0 until entries.length()) entries.getJSONObject(i)
+            var changed = 0
+            val safeId = Regex("v2vid_[0-9a-fA-F-]{36}")
+            for (i in 0 until entries.length()) {
+                val entry = entries.getJSONObject(i)
+                val id = entry.optString("id")
+                if (!safeId.matches(id) || entry.optString("type") != "video") continue
+                val oldThumb = entry.optString("thumbPath")
+                if (oldThumb.isNotBlank() && File(oldThumb).isFile) continue
+                val video = File(entry.optString("filePath"))
+                if (!video.isFile || video.canonicalFile != File(dir, "$id.mp4").canonicalFile) continue
+                val width = entry.optInt("width")
+                val height = entry.optInt("height")
+                if (width <= 0 || height <= 0) continue
+                val thumb = createV2Thumbnail(video, dir, id, width, height)
+                if (thumb.isNotEmpty()) { entry.put("thumbPath", thumb); changed++ }
+            }
+            if (changed > 0) {
+                val stream = index.startWrite()
+                try {
+                    stream.write(entries.toString().toByteArray(Charsets.UTF_8))
+                    index.finishWrite(stream)
+                } catch (t: Throwable) {
+                    index.failWrite(stream)
+                    throw t
+                }
+            }
+            changed
+        } catch (_: Exception) { 0 }
     }
 
     fun registerRestoredItem(context: Context, item: VaultItem) = synchronized(lock) {
@@ -348,42 +537,31 @@ object VaultManager {
         val src = File(item.filePath)
         if (!src.exists()) return mapOf("ok" to false, "error" to "File missing")
 
-        val isVideo = item.type == "video"
-        val isGif = item.type == "gif"
-        val ext = when {
-            isVideo -> "mp4"
-            isGif -> "gif"
-            else -> "jpg"
-        }
-        val mime = when {
-            isVideo -> "video/mp4"
-            isGif -> "image/gif"
-            else -> "image/jpeg"
-        }
-        val name = "TurboSwap_${System.currentTimeMillis()}.$ext"
-        val relPath = (if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/TurboSwap"
-        val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val format = VaultExportFormat.forItem(item.type, src.name)
+        val name = "TurboSwap_${System.currentTimeMillis()}.${format.extension}"
+        val relPath = (if (format.isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/TurboSwap"
+        val collection = if (format.isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
 
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.MIME_TYPE, format.mime)
             put(MediaStore.MediaColumns.RELATIVE_PATH, relPath)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val resolver = context.contentResolver
-        val uri = resolver.insert(collection, values)
-            ?: return mapOf("ok" to false, "error" to "MediaStore insert failed")
+        val uri = try { resolver.insert(collection, values) } catch (_: Throwable) { null }
+            ?: return mapOf("ok" to false, "error" to "Could not create device Gallery item")
         return try {
-            resolver.openOutputStream(uri)?.use { out ->
+            checkNotNull(resolver.openOutputStream(uri)) { "Could not open Gallery output" }.use { out ->
                 src.inputStream().use { inp -> inp.copyTo(out) }
             }
             values.clear()
             values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
+            check(resolver.update(uri, values, null, null) > 0) { "Could not finalize Gallery export" }
             mapOf("ok" to true, "filename" to name)
-        } catch (t: Throwable) {
-            resolver.delete(uri, null, null)
-            mapOf("ok" to false, "error" to (t.message ?: "Export failed"))
+        } catch (_: Throwable) {
+            val removed = try { resolver.delete(uri, null, null) > 0 } catch (_: Throwable) { false }
+            mapOf("ok" to false, "error" to if (removed) "Export failed" else "Export failed; a partial device Gallery item may remain")
         }
     }
 

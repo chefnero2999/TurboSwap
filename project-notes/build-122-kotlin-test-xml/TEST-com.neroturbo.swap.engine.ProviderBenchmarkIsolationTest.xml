@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.neroturbo.swap.engine.ProviderBenchmarkIsolationTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-14T17:57:39.235Z" hostname="e2b.local" time="0.015">
+  <properties/>
+  <testcase name="failedTierIsReportedAsNotRunWithItsReason" classname="com.neroturbo.swap.engine.ProviderBenchmarkIsolationTest" time="0.011"/>
+  <testcase name="aTierMarkedSuccessfulButUnopenedIsStillDescribedFromItsOwnRow" classname="com.neroturbo.swap.engine.ProviderBenchmarkIsolationTest" time="0.001"/>
+  <testcase name="allThreeTiersAppearWhenAllThreeRan" classname="com.neroturbo.swap.engine.ProviderBenchmarkIsolationTest" time="0.003"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,51 @@
+TurboSwap build 88 / 1.1.0.7 — transfer record
+==============================================
+versionCode  : 88
+versionName  : 1.1.0.7
+ABI          : arm64-v8a
+Size         : 36,974,650 bytes
+SHA-256      : 45f8f1432b8dbd28462779a3e6fbfa322485d34bb207c580bbfe1534ad3d8c62
+Signer SHA256: 6beb0829933b281893898f1940b911b5e0f2d10f94bdffe65ed314163fb9a206
+(same cert as 86/87 -> installs over, no uninstall)
+
+ROOT CAUSE of "all three providers identical"
+----------------------------------------------
+openSession() built a fallback order per mode:
+  neon   -> [neon]
+  nnapi  -> [nnapi, neon]
+  xnnpack-> [xnnpack, neon]
+The Catch column: XNNPACK ships inside the same native library as the ARM64 build,
+so addXnnpack() always succeeds. A tier that could not initialise therefore fell back
+to a provider that DID initialise and reported the resulting CPU time under its own
+name. Three names, one code path, three near-identical numbers (2350.8 / 2417.6 /
+2444.1 ms, 4% spread).
+
+Fix: strictProvider flag, true only inside benchmarkProviders(). Order becomes
+single-tier, so a provider that cannot open FAILS with its message instead of
+substituting. Rows now also carry providerLabel (executionModeLabel) so a future
+fallback would be visible in the result map.
+
+OTHER FIXES
+-----------
+- Light-mode text: my build 87 change applied
+  Typography.material2021().black (the dark-background set, near-white colours) in both
+  themes. Headings went pale grey on white. Now .white for dark, .black for light.
+- Settings last section: ListView bottom padding 28 -> 96 (nav bar is 66 tall), and
+  ExpansionTile.onExpansionChanged now calls Scrollable.ensureVisible(alignment 0.0)
+  so an expanding section cannot open below the fold.
+
+VERIFICATION
+------------
+- aapt2: 88 / 1.1.0.7 / arm64-v8a
+- apksigner: 6beb0829... matches 86/87
+- changelog in APK: 6 entries, top 1.1.0.7
+- flutter analyze clean, 53/53
+- Kotlin 195 tests, 0 failures (3 new in ProviderBenchmarkIsolationTest)
+- round trip byte identical
+
+STILL UNMEASURED: the real per-provider timings. This build is the first that can
+produce them. If NNAPI now reports a high ms or fails outright, that is information,
+not a regression.
+
+Transfer: tempfile.org, file id q8rXkuFrYhA
+Delete: [delete command run]

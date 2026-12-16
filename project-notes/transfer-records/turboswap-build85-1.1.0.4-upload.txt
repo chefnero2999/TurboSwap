@@ -1,0 +1,30 @@
+TurboSwap build 85 / 1.1.0.4 — transfer record
+==============================================
+versionCode  : 85
+versionName  : 1.1.0.4
+ABI          : arm64-v8a
+Size         : 36,962,238 bytes
+SHA-256      : 06df5be99e669dbc0260c86cbab22b2948f1796936707686dc5151c388a283c7
+Signer SHA256: 6beb0829933b281893898f1940b911b5e0f2d10f94bdffe65ed314163fb9a206  ** DIFFERENT from builds 81-84 **
+
+IMPORTANT: the debug keystore was regenerated when the sandbox toolchain was restored
+after cleanup, so this build is signed with a NEW key. It will NOT install over build 84
+("app not installed" / signature mismatch). The user must uninstall the old build first.
+App data (settings, models, vault) is removed by an uninstall — models have to be
+re-downloaded.
+
+Verification
+------------
+- aapt2 badging: versionCode 85, versionName 1.1.0.4, arm64-v8a
+- packaged changelog: 6 entries, top = 1.1.0.4
+- apksigner verify: V2 scheme ok
+- APK contains no inpaint/undress code (0 matches)
+- pre-build: analyze clean, Flutter 53/53, Kotlin 188 / 0 failures / 2 skipped
+- round trip: re-downloaded and re-hashed, identical
+
+Transfer
+--------
+Host   : tempfile.org (chunked, 36 x 1 MiB)
+File id: WEhwiDteYy7
+Expires: 1796510158743 (epoch ms)
+Delete : [delete command run]

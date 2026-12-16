@@ -1,0 +1,29 @@
+TurboSwap build 82 — upload record (1.1.0.1)
+=============================================
+File        : TurboSwap-build82-1.1.0.1-arm64.apk
+Size        : 36,956,614 bytes (35.2 MiB)
+SHA-256     : 2ffa26972fd714a09a4fc4c17e39eb45f0636fd44797ec7547fe2cbe6a904a64
+Version     : 1.1.0.1 (versionCode 82)
+ABI         : arm64-v8a only, minSdk 30
+Signer      : V2, SHA-256 96a53bc0f0a2af81f2cae73e8b32815d7bb5973cb1054081008a7b2dcda1ac70
+              (same key as 69-81, installs straight over build 81)
+Download    : [link deleted]
+File id     : Ar74ZMaE3fK
+Expires     : 2026-12-05 15:42 UTC (48 h)
+Delete      : [delete command run]
+
+Verified    : re-downloaded and re-hashed; byte-identical.
+Inside APK  : versionCode 82 / versionName 1.1.0.1
+              heimdal path entries .................. 0
+              home-screen shortcut tab values ....... 0, 1, 3  (Vault now opens Gallery)
+              signed with the unchanged V2 certificate
+
+Checks      : flutter analyze clean; flutter test 49/49;
+              Kotlin 165 tests in 48 classes, 0 failures;
+              AOT compileFlutterBuildRelease clean (1m05s);
+              assembleRelease clean (65 tasks, 3m25s).
+
+Contents    : V2ColorMatch wired into V2StillPipeline (V2 photo AND V2 video);
+              Vault shortcut index fix; About shortcut range fix; tab-swipe lock restored.
+Not run     : on any phone. Nobody has yet seen whether the colour match removes the
+              peel-off look.

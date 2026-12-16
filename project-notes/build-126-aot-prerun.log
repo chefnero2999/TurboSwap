@@ -1,0 +1,93 @@
+[  +27 ms] Unable to locate an Android SDK.
+[  +16 ms] Unable to locate an Android SDK.
+[   +9 ms] Artifact Instance of 'MaterialFonts' is not required, skipping update.
+[        ] Artifact Instance of 'GradleWrapper' is not required, skipping update.
+[        ] Artifact Instance of 'AndroidGenSnapshotArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'AndroidInternalBuildArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IOSEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterWebSdk' is not required, skipping update.
+[        ] Artifact Instance of 'LegacyCanvasKitRemover' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterSdk' is not required, skipping update.
+[        ] Artifact Instance of 'WindowsEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'MacOSEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'LinuxEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'LinuxFuchsiaSDKArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'MacOSFuchsiaSDKArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterRunnerSDKArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterRunnerDebugSymbols' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'FontSubsetArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'PubDependencies' is not required, skipping update.
+[  +10 ms] Artifact Instance of 'AndroidGenSnapshotArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'AndroidInternalBuildArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IOSEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterWebSdk' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterEngineStamp' is not required, skipping update.
+[        ] Artifact Instance of 'LegacyCanvasKitRemover' is not required, skipping update.
+[   +2 ms] Artifact Instance of 'WindowsEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'MacOSEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'LinuxEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'LinuxFuchsiaSDKArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'MacOSFuchsiaSDKArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterRunnerSDKArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterRunnerDebugSymbols' is not required, skipping update.
+[  +62 ms] Artifact Instance of 'MaterialFonts' is not required, skipping update.
+[        ] Artifact Instance of 'GradleWrapper' is not required, skipping update.
+[   +2 ms] Artifact Instance of 'AndroidInternalBuildArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IOSEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterWebSdk' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterEngineStamp' is not required, skipping update.
+[        ] Artifact Instance of 'LegacyCanvasKitRemover' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterSdk' is not required, skipping update.
+[        ] Artifact Instance of 'WindowsEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'MacOSEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'LinuxEngineArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'LinuxFuchsiaSDKArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'MacOSFuchsiaSDKArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterRunnerSDKArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'FlutterRunnerDebugSymbols' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'IosUsbArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'FontSubsetArtifacts' is not required, skipping update.
+[        ] Artifact Instance of 'PubDependencies' is not required, skipping update.
+[  +10 ms] Initializing file store
+[  +12 ms] Done initializing file store
+[ +197 ms] Skipping target: gen_dart_plugin_registrant
+[   +2 ms] Skipping target: gen_localizations
+[   +2 ms] Skipping target: build_hooks
+[ +611 ms] kernel_snapshot_program: Starting due to {InvalidatedReasonKind.inputChanged: The following inputs have updated contents: /home/user/lib/screens/video_swap_screen.dart,/home/user/lib/screens/v2_swap_screen.dart,/home/user/lib/services/engine_bridge.dart,/home/user/lib/widgets/video_face_lock.dart}
+[  +10 ms] /var/tmp/turboswap-tools/flutter/bin/cache/dart-sdk/bin/dartaotruntime /var/tmp/turboswap-tools/flutter/bin/cache/dart-sdk/bin/snapshots/frontend_server_aot.dart.snapshot --sdk-root /var/tmp/turboswap-tools/flutter/bin/cache/artifacts/engine/common/flutter_patched_sdk_product/ --target=flutter --no-print-incremental-dependencies -DFLUTTER_APP_FLAVOR= -Ddart.vm.profile=false -Ddart.vm.product=true --delete-tostring-package-uri=dart:ui --delete-tostring-package-uri=package:flutter --aot --tfa --target-os android --packages /home/user/.dart_tool/package_config.json --output-dill /home/user/.dart_tool/flutter_build/193f2fc6b8b48bf0d2b0a242803bd8e1/app.dill --depfile /home/user/.dart_tool/flutter_build/193f2fc6b8b48bf0d2b0a242803bd8e1/kernel_snapshot_program.d --verbosity=error --recorded-uses=/home/user/.dart_tool/flutter_build/193f2fc6b8b48bf0d2b0a242803bd8e1/recorded_uses.json package:turboswap/main.dart
+[+17394 ms] kernel_snapshot_program: Complete
+[ +414 ms] Skipping target: link_hooks
+[        ] android_aot_release_android-arm64: Starting due to {InvalidatedReasonKind.inputChanged: The following inputs have updated contents: /home/user/.dart_tool/flutter_build/193f2fc6b8b48bf0d2b0a242803bd8e1/app.dill}
+[   +2 ms] targetingApplePlatform = false
+[        ] extractAppleDebugSymbols = true
+[        ] targetingAndroidPlatform = true
+[   +1 ms] executing: /var/tmp/turboswap-tools/flutter/bin/cache/artifacts/engine/android-arm64-release/linux-x64/gen_snapshot --deterministic --snapshot_kind=app-aot-elf --elf=/home/user/.dart_tool/flutter_build/193f2fc6b8b48bf0d2b0a242803bd8e1/arm64-v8a/app.so /home/user/.dart_tool/flutter_build/193f2fc6b8b48bf0d2b0a242803bd8e1/app.dill
+[   +1 ms] Skipping target: install_code_assets
+[        ] invalidated build due to missing files: /home/user/DOES_NOT_EXIST_RERUN_FOR_WILDCARD160669285
+[  +49 ms] aot_android_asset_bundle: Starting due to {InvalidatedReasonKind.inputChanged: The following inputs have updated contents: /home/user/.dart_tool/flutter_build/193f2fc6b8b48bf0d2b0a242803bd8e1/app.dill, InvalidatedReasonKind.outputMissing: The following outputs were missing: /home/user/build/app/intermediates/flutter/release/flutter_assets/assets/brand/banner.jpg,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/brand/icon_192.png,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/PlusJakartaSans-Regular.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/PlusJakartaSans-Bold.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/Poppins-Regular.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/Poppins-Bold.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/SpaceGrotesk-Variable.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/Outfit-Variable.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/JetBrainsMono-Regular.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/JetBrainsMono-Bold.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/Inter-Variable.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/Nunito-Variable.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/Lato-Regular.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/assets/fonts/Lato-Bold.ttf,/home/user/build/app/intermediates/flutter/release/flutter_assets/packages/material_ui/shaders/ink_sparkle.frag,/home/user/build/app/intermediates/flutter/release/flutter_assets/fonts/MaterialIcons-Regular.otf,/home/user/build/app/intermediates/flutter/release/flutter_assets/shaders/ink_sparkle.frag,/home/user/build/app/intermediates/flutter/release/flutter_assets/shaders/stretch_effect.frag,/home/user/build/app/intermediates/flutter/release/flutter_assets/AssetManifest.bin,/home/user/build/app/intermediates/flutter/release/flutter_assets/FontManifest.json,/home/user/build/app/intermediates/flutter/release/flutter_assets/NOTICES.Z,/home/user/build/app/intermediates/flutter/release/flutter_assets/NativeAssetsManifest.json, InvalidatedReasonKind.inputMissing: The following inputs were missing: /home/user/DOES_NOT_EXIST_RERUN_FOR_WILDCARD160669285}
+[ +120 ms] Manifest contained wildcard assets. Inserting missing file into build graph to force rerun. for more information see #56466.
+[  +14 ms] impellerc command: [/var/tmp/turboswap-tools/flutter/bin/cache/artifacts/engine/linux-x64/impellerc, --sksl, --runtime-stage-gles, --runtime-stage-gles3, --runtime-stage-vulkan, --iplr, --sl=/home/user/build/app/intermediates/flutter/release/flutter_assets/packages/material_ui/shaders/ink_sparkle.frag, --spirv=/home/user/build/app/intermediates/flutter/release/flutter_assets/packages/material_ui/shaders/ink_sparkle.frag.spirv, --input=/var/tmp/turboswap-pub-cache-v0189/hosted/pub.dev/material_ui-1.11.1/lib/shaders/ink_sparkle.frag, --input-type=frag, --include=/var/tmp/turboswap-pub-cache-v0189/hosted/pub.dev/material_ui-1.11.1/lib/shaders, --include=/var/tmp/turboswap-tools/flutter/bin/cache/artifacts/engine/linux-x64/shader_lib]
+[   +4 ms] impellerc command: [/var/tmp/turboswap-tools/flutter/bin/cache/artifacts/engine/linux-x64/impellerc, --sksl, --runtime-stage-gles, --runtime-stage-gles3, --runtime-stage-vulkan, --iplr, --sl=/home/user/build/app/intermediates/flutter/release/flutter_assets/shaders/ink_sparkle.frag, --spirv=/home/user/build/app/intermediates/flutter/release/flutter_assets/shaders/ink_sparkle.frag.spirv, --input=/var/tmp/turboswap-tools/flutter/packages/flutter/lib/src/material/shaders/ink_sparkle.frag, --input-type=frag, --include=/var/tmp/turboswap-tools/flutter/packages/flutter/lib/src/material/shaders, --include=/var/tmp/turboswap-tools/flutter/bin/cache/artifacts/engine/linux-x64/shader_lib]
+[        ] impellerc command: [/var/tmp/turboswap-tools/flutter/bin/cache/artifacts/engine/linux-x64/impellerc, --sksl, --runtime-stage-gles, --runtime-stage-gles3, --runtime-stage-vulkan, --iplr, --sl=/home/user/build/app/intermediates/flutter/release/flutter_assets/shaders/stretch_effect.frag, --spirv=/home/user/build/app/intermediates/flutter/release/flutter_assets/shaders/stretch_effect.frag.spirv, --input=/var/tmp/turboswap-tools/flutter/packages/flutter/lib/src/widgets/shaders/stretch_effect.frag, --input-type=frag, --include=/var/tmp/turboswap-tools/flutter/packages/flutter/lib/src/widgets/shaders, --include=/var/tmp/turboswap-tools/flutter/bin/cache/artifacts/engine/linux-x64/shader_lib]
+[+1223 ms] aot_android_asset_bundle: Complete
+[+10562 ms] android_aot_release_android-arm64: Complete
+[  +41 ms] android_aot_bundle_release_android-arm64: Starting due to {InvalidatedReasonKind.inputChanged: The following inputs have updated contents: /home/user/.dart_tool/flutter_build/193f2fc6b8b48bf0d2b0a242803bd8e1/arm64-v8a/app.so, InvalidatedReasonKind.outputMissing: The following outputs were missing: /home/user/build/app/intermediates/flutter/release/arm64-v8a/app.so}
+[  +41 ms] android_aot_bundle_release_android-arm64: Complete
+[  +48 ms] Persisting file store
+[   +7 ms] Done persisting file store
+[  +16 ms] build succeeded.
+[   +3 ms] "flutter assemble" took 30,874ms.
+[   +1 ms] Running 2 shutdown hooks
+[        ] Shutdown hooks complete
+[        ] exiting with code 0

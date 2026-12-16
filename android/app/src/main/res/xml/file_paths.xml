@@ -3,4 +3,5 @@
     <cache-path name="previews" path="previews/" />
     <cache-path name="video_out" path="video_out/" />
     <files-path name="vault" path="vault/" />
+    <files-path name="blend_dump" path="blend_dump/" />
 </paths>

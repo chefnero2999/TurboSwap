@@ -1,0 +1,35 @@
+TurboSwap build 80 — upload record
+==================================
+File        : TurboSwap-build80-1.0.0-arm64.apk
+Size        : 70,140,313 bytes (66.9 MiB)
+SHA-256     : 44ade7cb603bf912be06ec5751330ceb602cca5301e43cff54e9d67959b96ea8
+Version     : 1.0.0 (versionCode 80)   <- first build on the new numbering
+ABI         : arm64-v8a only
+Signer      : V2, SHA-256 96a53bc0f0a2af81f2cae73e8b32815d7bb5973cb1054081008a7b2dcda1ac70
+              (same key as 69-79, installs straight over build 79)
+Download    : [link deleted]
+File id     : n5NXqFnJvkL
+Uploaded    : 2026-11-22 13:14 UTC  (server expiry stamp 1796476499506)
+Expires     : 2026-12-05 13:14 UTC (48 h). Build 79's link expires 2026-12-05 09:39 UTC.
+Delete      : [delete command run]
+
+Verified    : downloaded from /download and re-hashed; byte-identical to the local file
+              (70,140,313 bytes, same SHA-256).
+Inside APK  : assets/heimdal_selfie_multiclass.tflite  16,371,837 B
+              lib/arm64-v8a/libtensorflowlite_jni.so    3,401,664 B
+              assets/changelog.json                     top entry 1.0.0 / build 80
+              aapt2: versionCode 80, versionName 1.0.0, minSdk 30
+
+Checks      : flutter analyze lib clean; flutter test 70/70; Kotlin unit tests 31/31
+              (new HeimdalPersonModelMathTest 8); AOT compileFlutterBuildRelease clean
+              (1m09s); assembleRelease clean (65 tasks, 6m31s).
+
+Contents    : Tier 2 person model (clothing / top / bottom / whole person, one tap each),
+              Tier 1 keep layer, kept attempts with Older-Newer, edit-from-result with a
+              compare slider, Tier 3/4 as disabled "soon" placeholders.
+Not run     : on any phone. No device timing for the segmenter yet.
+
+Upload note : tempfile.org retired POST /api/upload (now 404) and caps a single payload at
+              50 MB, so this file went up through the chunked endpoint
+              (/api/upload/chunk/init -> per-chunk -> /complete). scripts/tempfile_upload.sh
+              does this now and works for files of any size.

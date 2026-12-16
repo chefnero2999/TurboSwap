@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/services.dart';
 
 class AppSettingsModel {
@@ -30,13 +31,22 @@ class AppSettingsModel {
   final bool hapticsEnabled;
   final bool smoothAnimations;
   final bool compactUiMode;
+  final bool compactNavigationMenu;
+  final String navigationMenuOrder;
   final bool onboardingCompleted;
   // v0.13.0 Deep Settings
   final String powerProfile; // "eco" | "balanced" | "max_turbo"
   final int videoBitrateMbps;
   final String videoCodec; // "h264" | "hevc"
   final bool useOrtCache;
+  /// Retained because native still publishes it in settings maps; the real control is
+  /// [acceleratorMode]. Not used to configure anything.
   final bool useNnapi;
+  /// "auto" | "neon" | "xnnpack" | "nnapi" — Video-tab engine only, never V2.
+  final String acceleratorMode;
+  final int xnnpackThreads;
+  final bool nnapiFp16;
+  final bool nnapiStrict;
   final bool bigCorePinning;
   final bool wifiOnlyDownloads;
   final double defaultMaskExpand;
@@ -44,7 +54,14 @@ class AppSettingsModel {
   final bool thermalGuard;
   final bool batteryGuard;
   final bool vaultPinSet;
-  final bool biometricLock;
+  final String lockScope;
+  final String faceTrackingQuality;
+  /// Carry a turned head forward from the last complete pose on both tabs.
+  final bool profileTracking;
+  final bool vaultBiometricLock;
+  /// Master switch for the Material 3 accent-driven theme.
+  final bool materialThemeUi;
+  final bool studioSplitCompare;
   final bool defaultAudioDucking;
   final bool defaultBlurredPad;
   final String studioLastFilter;
@@ -55,8 +72,8 @@ class AppSettingsModel {
 
   const AppSettingsModel({
     this.themeMode = 'dark',
-    this.accentId = 'cyberTeal',
-    this.fontId = 'plusJakarta',
+    this.accentId = 'roseCoral',
+    this.fontId = 'poppins',
     this.onnxThreads = 4,
     this.previewMaxSide = 1280,
     this.exportFormat = 'png',
@@ -74,7 +91,7 @@ class AppSettingsModel {
     this.defaultKeepOcclusion = true,
     this.defaultVideoMode = 'adaptive_neural',
     this.defaultVideoResolution = 720,
-    this.defaultVideoKeyframe = 3,
+    this.defaultVideoKeyframe = 5,
     this.defaultVideoFpsCap = 24,
     this.defaultVideoLivePreview = true,
     this.defaultVideoShowMetrics = true,
@@ -83,12 +100,18 @@ class AppSettingsModel {
     this.hapticsEnabled = true,
     this.smoothAnimations = true,
     this.compactUiMode = false,
+    this.compactNavigationMenu = true,
+    this.navigationMenuOrder = '',
     this.onboardingCompleted = false,
     this.powerProfile = 'balanced',
     this.videoBitrateMbps = 10,
     this.videoCodec = 'h264',
     this.useOrtCache = true,
     this.useNnapi = false,
+    this.acceleratorMode = 'auto',
+    this.xnnpackThreads = 4,
+    this.nnapiFp16 = true,
+    this.nnapiStrict = false,
     this.bigCorePinning = true,
     this.wifiOnlyDownloads = false,
     this.defaultMaskExpand = 0.0,
@@ -96,21 +119,26 @@ class AppSettingsModel {
     this.thermalGuard = true,
     this.batteryGuard = true,
     this.vaultPinSet = false,
-    this.biometricLock = false,
+    this.lockScope = 'vault',
+    this.faceTrackingQuality = 'balanced',
+    this.profileTracking = true,
+    this.vaultBiometricLock = false,
+    this.materialThemeUi = true,
+    this.studioSplitCompare = true,
     this.defaultAudioDucking = true,
     this.defaultBlurredPad = true,
     this.studioLastFilter = 'none',
     this.studioRecipesJson = '[]',
     this.strictOfflineMode = false,
     this.debugLoggingEnabled = false,
-    this.devEmail = 'turboswap.dev@gmail.com',
+    this.devEmail = '',
   });
 
   factory AppSettingsModel.fromMap(Map<dynamic, dynamic> m) {
     return AppSettingsModel(
       themeMode: m['themeMode']?.toString() ?? 'dark',
-      accentId: m['accentId']?.toString() ?? 'cyberTeal',
-      fontId: m['fontId']?.toString() ?? 'plusJakarta',
+      accentId: m['accentId']?.toString() ?? 'roseCoral',
+      fontId: m['fontId']?.toString() ?? 'poppins',
       onnxThreads: (m['onnxThreads'] as num?)?.toInt() ?? 4,
       previewMaxSide: (m['previewMaxSide'] as num?)?.toInt() ?? 1280,
       exportFormat: m['exportFormat']?.toString() ?? 'png',
@@ -128,7 +156,7 @@ class AppSettingsModel {
       defaultKeepOcclusion: m['defaultKeepOcclusion'] != false,
       defaultVideoMode: m['defaultVideoMode']?.toString() ?? 'adaptive_neural',
       defaultVideoResolution: (m['defaultVideoResolution'] as num?)?.toInt() ?? 720,
-      defaultVideoKeyframe: (m['defaultVideoKeyframe'] as num?)?.toInt() ?? 3,
+      defaultVideoKeyframe: (m['defaultVideoKeyframe'] as num?)?.toInt() ?? 5,
       defaultVideoFpsCap: (m['defaultVideoFpsCap'] as num?)?.toInt() ?? 24,
       defaultVideoLivePreview: m['defaultVideoLivePreview'] != false,
       defaultVideoShowMetrics: m['defaultVideoShowMetrics'] != false,
@@ -137,12 +165,18 @@ class AppSettingsModel {
       hapticsEnabled: m['hapticsEnabled'] != false,
       smoothAnimations: m['smoothAnimations'] != false,
       compactUiMode: m['compactUiMode'] == true,
+      compactNavigationMenu: m['compactNavigationMenu'] != false,
+      navigationMenuOrder: m['navigationMenuOrder']?.toString() ?? '',
       onboardingCompleted: m['onboardingCompleted'] == true,
       powerProfile: m['powerProfile']?.toString() ?? 'balanced',
       videoBitrateMbps: (m['videoBitrateMbps'] as num?)?.toInt() ?? 10,
       videoCodec: m['videoCodec']?.toString() ?? 'h264',
       useOrtCache: m['useOrtCache'] != false,
       useNnapi: m['useNnapi'] == true,
+      acceleratorMode: m['acceleratorMode']?.toString() ?? 'auto',
+      xnnpackThreads: (m['xnnpackThreads'] as num?)?.toInt() ?? 4,
+      nnapiFp16: m['nnapiFp16'] != false,
+      nnapiStrict: m['nnapiStrict'] == true,
       bigCorePinning: m['bigCorePinning'] != false,
       wifiOnlyDownloads: m['wifiOnlyDownloads'] == true,
       defaultMaskExpand: (m['defaultMaskExpand'] as num?)?.toDouble() ?? 0.0,
@@ -150,14 +184,23 @@ class AppSettingsModel {
       thermalGuard: m['thermalGuard'] != false,
       batteryGuard: m['batteryGuard'] != false,
       vaultPinSet: m['vaultPinSet'] == true,
-      biometricLock: m['biometricLock'] == true,
+      lockScope: (m['lockScope']?.toString() == 'app') ? 'app' : 'vault',
+      profileTracking: m['profileTracking'] != false,
+      faceTrackingQuality:
+          (m['faceTrackingQuality']?.toString() == 'accurate' ||
+                  m['faceTrackingQuality']?.toString() == 'aggressive')
+              ? m['faceTrackingQuality'].toString()
+              : 'balanced',
+      vaultBiometricLock: m['vaultBiometricLock'] == true,
+      materialThemeUi: m['materialThemeUi'] != false,
+      studioSplitCompare: m['studioSplitCompare'] != false,
       defaultAudioDucking: m['defaultAudioDucking'] != false,
       defaultBlurredPad: m['defaultBlurredPad'] != false,
       studioLastFilter: m['studioLastFilter']?.toString() ?? 'none',
       studioRecipesJson: m['studioRecipesJson']?.toString() ?? '[]',
       strictOfflineMode: m['strictOfflineMode'] == true,
       debugLoggingEnabled: m['debugLoggingEnabled'] == true,
-      devEmail: m['devEmail']?.toString() ?? 'turboswap.dev@gmail.com',
+      devEmail: m['devEmail']?.toString() ?? '',
     );
   }
 }
@@ -409,6 +452,7 @@ class VaultItemModel {
   final String folder;
   final String tags;
   final bool trashed;
+  final Map<String, dynamic> meta;
 
   const VaultItemModel({
     required this.id,
@@ -429,7 +473,38 @@ class VaultItemModel {
     this.folder = 'Default',
     this.tags = '',
     this.trashed = false,
+    this.meta = const {},
   });
+
+  static Map<String, dynamic> _normalizeMap(dynamic raw) {
+    if (raw is! Map) return const {};
+    final out = <String, dynamic>{};
+    raw.forEach((k, v) {
+      if (v is Map) {
+        out[k.toString()] = _normalizeMap(v);
+      } else if (v is List) {
+        out[k.toString()] = v.map((e) => e is Map ? _normalizeMap(e) : e).toList();
+      } else {
+        out[k.toString()] = v;
+      }
+    });
+    return out;
+  }
+
+  bool matchesSearch(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    if (title.toLowerCase().contains(q) ||
+        subtitle.toLowerCase().contains(q) ||
+        tags.toLowerCase().contains(q) ||
+        folder.toLowerCase().contains(q)) {
+      return true;
+    }
+    if (meta.isNotEmpty) {
+      return jsonEncode(meta).toLowerCase().contains(q);
+    }
+    return false;
+  }
 
   factory VaultItemModel.fromMap(Map<dynamic, dynamic> m) {
     return VaultItemModel(
@@ -451,6 +526,7 @@ class VaultItemModel {
       folder: m['folder']?.toString() ?? 'Default',
       tags: m['tags']?.toString() ?? '',
       trashed: m['trashed'] == true,
+      meta: _normalizeMap(m['meta']),
     );
   }
 }
@@ -1075,13 +1151,14 @@ class EngineBridge {
     return m ?? const {'ok': false};
   }
 
-  static Future<Map<dynamic, dynamic>> verifyModelIntegrity(String id) async {
-    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('verifyModelIntegrity', {'id': id});
-    return m ?? const {'ok': false};
+  static Future<void> setSecureScreen(bool secure) async {
+    try {
+      await _ch.invokeMethod('setSecureScreen', {'secure': secure});
+    } catch (_) {}
   }
 
-  static Future<Map<dynamic, dynamic>> runModelBenchmark() async {
-    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('runModelBenchmark');
+  static Future<Map<dynamic, dynamic>> verifyModelIntegrity(String id) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('verifyModelIntegrity', {'id': id});
     return m ?? const {'ok': false};
   }
 
@@ -1150,6 +1227,19 @@ class EngineBridge {
     return m ?? const {'cancelled': true};
   }
 
+  /// Every face in the target frame nearest [timeMs], for the face-lock picker.
+  /// Returns {thumb, width, height, faces: [{kps: [10 doubles]}]} or null.
+  /// [source] is 'video' (the Video tab target) or 'v2' (the V2 tab's own video).
+  static Future<Map<dynamic, dynamic>?> probeVideoFaces(
+    int timeMs, {
+    String source = 'video',
+  }) async {
+    return await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'probeVideoFaces',
+      {'timeMs': timeMs, 'source': source},
+    );
+  }
+
   static Future<String?> extractVideoFrameThumb(int timeMs) async {
     return await _ch.invokeMethod<String>('extractVideoFrameThumb', {'timeMs': timeMs});
   }
@@ -1165,6 +1255,24 @@ class EngineBridge {
       {'role': 'video_source', 'multiple': multiple, 'replace': replace},
     );
     return m ?? const {'cancelled': true};
+  }
+
+  static Future<Map<dynamic, dynamic>> pickVideoSideSources() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'pickAndAnalyzeImage',
+      {'role': 'video_side', 'multiple': true, 'replace': false},
+    );
+    return m ?? const {'cancelled': true};
+  }
+
+  static Future<Map<dynamic, dynamic>> removeVideoSideSource(String id) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('removeVideoSideSource', {'id': id});
+    return m ?? const {};
+  }
+
+  static Future<Map<dynamic, dynamic>> clearVideoSideSources() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('clearVideoSideSources');
+    return m ?? const {};
   }
 
   static Future<Map<dynamic, dynamic>> removeVideoSource(String id) async {
@@ -1226,12 +1334,17 @@ class EngineBridge {
     int freezeAtMs = -1,
     int freezeHoldMs = 0,
     String dualFaceMode = 'single',
+    /// Face lock: 10 values in frame-width units from probeVideoFaces. Null = no lock.
+    List<double>? lockFaceKps,
+    /// ArcFace identity of the locked face (512). Required with lockFaceKps: the hard lock matches on it.
+    List<double>? lockFaceEmbedding,
+    /// ArcFace identities of up to three locked faces. When set, any of them is kept.
+    List<List<double>>? lockFaceEmbeddings,
     String morphCurve = 'linear',
     bool splitScreenBeforeAfter = false,
     String exportFormat = 'mp4',
     double maskExpand = 0.0,
-    bool opticalFlowTracking = true,
-    bool temporalOccReuse = true,
+    bool temporalOccReuse = false,
     bool fast4TapShader = true,
     List<double> gradeParams = const [],
     double vhsRetro = 0.0,
@@ -1254,6 +1367,9 @@ class EngineBridge {
     double eqMid = 0.0,
     double eqTreble = 0.0,
     String voiceFx = 'none',
+    String? videoSwapper,
+    String? videoMasker,
+    String? videoRestorer,
   }) async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
       'startVideoSwap',
@@ -1289,11 +1405,13 @@ class EngineBridge {
         'freezeAtMs': freezeAtMs,
         'freezeHoldMs': freezeHoldMs,
         'dualFaceMode': dualFaceMode,
+        'lockFaceKps': lockFaceKps,
+        'lockFaceEmbedding': lockFaceEmbedding,
+        'lockFaceEmbeddings': lockFaceEmbeddings,
         'morphCurve': morphCurve,
         'splitScreenBeforeAfter': splitScreenBeforeAfter,
         'exportFormat': exportFormat,
         'maskExpand': maskExpand,
-        'opticalFlowTracking': opticalFlowTracking,
         'temporalOccReuse': temporalOccReuse,
         'fast4TapShader': fast4TapShader,
         'gradeParams': gradeParams,
@@ -1309,6 +1427,9 @@ class EngineBridge {
         'portraitBokeh': portraitBokeh,
         'bokehStrength': bokehStrength,
         'identityReLock': identityReLock,
+        if (videoSwapper != null) 'videoSwapper': videoSwapper,
+        if (videoMasker != null) 'videoMasker': videoMasker,
+        if (videoRestorer != null) 'videoRestorer': videoRestorer,
         'origAudioVol': origAudioVol,
         if (bgmUri != null) 'bgmUri': bgmUri,
         'bgmVol': bgmVol,
@@ -1358,6 +1479,187 @@ class EngineBridge {
     return (await _ch.invokeMethod<bool>('renameVaultItem', {'id': id, 'title': title, 'tags': tags})) == true;
   }
 
+  /// Storage figures for the Lab tab. Reuses the vault list rather than adding a second
+  /// native counter that could disagree with what the Gallery shows.
+  static Future<Map<String, dynamic>> vaultDiagnostics() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('getVaultItems');
+    final items = (m?['items'] as List?) ?? const [];
+    final trashed = items
+        .whereType<Map>()
+        .where((e) => e['trashed'] == true)
+        .length;
+    return {
+      'itemCount': items.length,
+      'trashedCount': trashed,
+      'totalBytes': (m?['totalBytes'] as num?)?.toInt() ?? 0,
+    };
+  }
+
+  /// Renders one tiny swap per execution provider and reports what each took.
+  static Future<Map<String, dynamic>> runSelfTest() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('runSelfTest');
+    return m == null
+        ? const {'ok': false, 'error': 'No response from the engine.'}
+        : Map<String, dynamic>.from(m);
+  }
+
+  /// Deletes the cached optimised graph files. Harmless: they rebuild on next load.
+  static Future<Map<String, dynamic>> clearOrtCache() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('clearOrtCache');
+    return m == null ? const {'ok': false} : Map<String, dynamic>.from(m);
+  }
+
+  /// Closes and rebuilds every ONNX session in place.
+  static Future<Map<String, dynamic>> reloadNeuralSessions() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('reloadNeuralSessions');
+    return m == null ? const {'ok': false} : Map<String, dynamic>.from(m);
+  }
+
+  /// Opens a session per provider and reports whether the provider initialised at all.
+  ///
+  /// Separate from the timed self-test because a timing cannot distinguish "provider refused
+  /// to open" from "provider opened and produced nothing".
+  /// Runs one traced swap per provider and returns what each trace reported.
+  ///
+  /// Slow by design: it rebuilds sessions three times and runs a swap under tracing. It
+  /// exists because totals could not distinguish "the accelerator ran the model slowly" from
+  /// "the accelerator never received a single node", and those call for opposite fixes.
+  static Future<List<Map<String, dynamic>>> profileProviders() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('profileProviders');
+    final raw = m?['rows'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  static Future<List<Map<String, dynamic>>> probeProviders() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('probeProviders');
+    final raw = m?['rows'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  /// Runs the installed masker over one frame of [uri] and writes mask + overlay PNGs.
+  /// Preflight: what will go wrong with this clip before a render starts.
+  ///
+  /// Read-only. Never changes the clip open in the Video tab, never blocks a render.
+  /// `uri` null means "the clip the Video tab has open".
+  /// `renderInfo` is an optional map of the render settings the user is about to use;
+  /// omitted means the saved defaults, which is what Start would use.
+  static Future<Map<String, dynamic>> labPreflight({
+    String? uri,
+    Map<String, dynamic>? renderInfo,
+  }) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('labPreflight', {
+      'uri': uri,
+      'renderInfo': renderInfo == null ? null : jsonEncode(renderInfo),
+    });
+    return m == null
+        ? <String, dynamic>{'ok': false, 'error': 'Preflight returned nothing.'}
+        : Map<String, dynamic>.from(m);
+  }
+
+  /// Drift: write a snapshot of the current settings to a file.
+  static Future<Map<String, dynamic>> labDriftCapture({String label = 'snapshot'}) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'labDriftCapture',
+      {'label': label},
+    );
+    return m == null
+        ? <String, dynamic>{'ok': false, 'error': 'Could not capture settings.'}
+        : Map<String, dynamic>.from(m);
+  }
+
+  /// Drift: compare the current settings against a snapshot file.
+  static Future<Map<String, dynamic>> labDriftDiff(String path) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('labDriftDiff', {'path': path});
+    return m == null
+        ? <String, dynamic>{'ok': false, 'error': 'Could not compare settings.'}
+        : Map<String, dynamic>.from(m);
+  }
+
+  /// Drift: settings that do nothing on the current build path.
+  static Future<List<Map<String, dynamic>>> labDriftInert() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('labDriftInert');
+    final rows = m?['rows'];
+    if (rows is! List) return const [];
+    return rows
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  /// Drift: snapshot files already written, newest first.
+  static Future<List<Map<String, dynamic>>> labDriftList() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('labDriftList');
+    final rows = m?['snapshots'];
+    if (rows is! List) return const [];
+    return rows
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  /// Shares any Lab output file. Lab tools are only useful if their evidence can leave the
+  /// device — a number on a screen cannot be pasted into a report.
+  static Future<Map<String, dynamic>> labShareFile(String path) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('labShareFile', {'path': path});
+    return m == null
+        ? <String, dynamic>{'ok': false, 'error': 'Could not share that file.'}
+        : Map<String, dynamic>.from(m);
+  }
+
+  static Future<Map<String, dynamic>> inspectMask(String uri,
+      {String masker = 'auto', bool isImage = false}) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'inspectMask',
+      {'uri': uri, 'masker': masker, 'isImage': isImage},
+    );
+    return m == null ? const {'ok': false} : Map<String, dynamic>.from(m);
+  }
+
+  /// Renders the same face at several identity-blend weights.
+  static Future<List<Map<String, dynamic>>> identityBlendLab(String uri,
+      {bool isImage = false}) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'identityBlendLab',
+      {'uri': uri, 'isImage': isImage},
+    );
+    final raw = m?['samples'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  /// Every stored self-test run, newest first.
+  static Future<List<Map<String, dynamic>>> benchmarkLog() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('benchmarkLog');
+    final raw = m?['records'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  static Future<bool> clearBenchmarkLog() async {
+    final ok = await _ch.invokeMethod<bool>('clearBenchmarkLog');
+    return ok ?? false;
+  }
+
+  /// Writes a verified V2 model snapshot the user can keep outside the app.
+  static Future<Map<String, dynamic>> writeModelSnapshot() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('writeModelSnapshot');
+    return m == null ? const {'ok': false} : Map<String, dynamic>.from(m);
+  }
+
   static Future<bool> setVaultTrashed(String id, bool trashed) async {
     return (await _ch.invokeMethod<bool>('setVaultTrashed', {'id': id, 'trashed': trashed})) == true;
   }
@@ -1380,17 +1682,51 @@ class EngineBridge {
         const {'ok': false};
   }
 
+  static Future<bool> isBiometricAvailable() async {
+    try {
+      return (await _ch.invokeMethod<bool>('isBiometricAvailable')) == true;
+    } catch (_) {
+      // A missing sensor is not an error, it just means PIN only.
+      return false;
+    }
+  }
+
+  /// Fingerprint shortcut. Always returns false rather than throwing, and the caller must
+  /// treat false as "use the PIN" — the PIN is the thing that actually protects the data.
+  static Future<bool> authenticateBiometric() async {
+    try {
+      return (await _ch.invokeMethod<bool>('authenticateBiometric')) == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Settings and Vault go, downloaded models stay.
+  static Future<Map<dynamic, dynamic>> wipeSettingsAndVault() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('wipeSettingsAndVault');
+    return m ?? const {'ok': false};
+  }
+
   static Future<bool> setVaultPin(String pin) async {
     return (await _ch.invokeMethod<bool>('setVaultPin', {'pin': pin})) == true;
   }
 
-  static Future<bool> verifyVaultPin(String pin) async {
-    return (await _ch.invokeMethod<bool>('verifyVaultPin', {'pin': pin})) == true;
+  /// Result of a PIN check.
+  ///
+  /// `waitSeconds` is non-zero when the delay ladder is engaged — never a lockout, so the
+  /// value tells the UI how long a button should stay disabled rather than that access is
+  /// denied forever.
+  static Future<({bool ok, int waitSeconds, int attemptsLeft})> verifyVaultPin(
+      String pin) async {
+    final m = await _ch.invokeMapMethod<String, dynamic>('verifyVaultPin', {'pin': pin});
+    return (
+      ok: m?['ok'] == true,
+      waitSeconds: (m?['waitSeconds'] as num?)?.toInt() ?? 0,
+      attemptsLeft: (m?['attemptsLeft'] as num?)?.toInt() ?? 0,
+    );
   }
 
-  static Future<Map<dynamic, dynamic>> authenticateBiometric() async {
-    return (await _ch.invokeMethod<Map<dynamic, dynamic>>('authenticateBiometric')) ?? const {'ok': false};
-  }
+
 
   static Future<bool> deleteVaultItem(String id) async {
     final ok = await _ch.invokeMethod<bool>('deleteVaultItem', {'id': id});
@@ -1498,6 +1834,16 @@ class EngineBridge {
     return m ?? const {'logs': '', 'sizeBytes': 0, 'enabled': false};
   }
 
+  /// Reads one of the licence/notice files that ship in assets/licenses/.
+  /// Native holds an allowlist, so an unknown name comes back as an error rather than a read.
+  static Future<String> readLegalText(String name) async {
+    final m = await _ch.invokeMapMethod<dynamic, dynamic>('readLegalText', {'name': name});
+    if (m?['ok'] != true) {
+      throw PlatformException(code: 'LEGAL', message: m?['error']?.toString() ?? 'Could not read $name.');
+    }
+    return m?['text']?.toString() ?? '';
+  }
+
   static Future<bool> clearDebugLogs() async {
     return (await _ch.invokeMethod<bool>('clearDebugLogs')) == true;
   }
@@ -1507,13 +1853,25 @@ class EngineBridge {
     required String description,
     required bool includeLogs,
     String? email,
+    String? screenshotPath,
   }) async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('exportBugReport', {
       'category': category,
       'description': description,
       'includeLogs': includeLogs,
-      if (email != null) 'email': email,
+      if (email != null && email.isNotEmpty) 'email': email,
+      if (screenshotPath != null && screenshotPath.isNotEmpty)
+        'screenshotPath': screenshotPath,
     });
+    return m ?? const {'ok': false};
+  }
+
+  /// Captures this app's own window once, for the report the user is writing.
+  ///
+  /// No permission prompt: it reads TurboSwap's window, not the screen. Returns
+  /// `{ok, path}` or `{ok: false, error}`.
+  static Future<Map<dynamic, dynamic>> captureBugScreenshot() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('captureBugScreenshot');
     return m ?? const {'ok': false};
   }
 }

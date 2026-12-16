@@ -36,7 +36,9 @@
             android:action="android.intent.action.VIEW"
             android:targetPackage="com.neroturbo.swap"
             android:targetClass="com.neroturbo.swap.MainActivity">
-            <extra android:name="turboswap_tab" android:value="2" />
+            <!-- Tab indices are AppTab: 0 studio, 1 video, 2 v2, 3 gallery. This shortcut
+                 is "Vault", so it must open the Gallery tab, not V2. -->
+            <extra android:name="turboswap_tab" android:value="3" />
         </intent>
     </shortcut>
 </shortcuts>

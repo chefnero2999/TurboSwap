@@ -10,7 +10,8 @@ import java.util.Locale
 
 object AppLogger {
 
-    private const val MAX_BYTES = 512 * 1024L
+    /** ~2 MB: the last 10-20 renders. Big enough for the clip that just broke. */
+    private const val MAX_BYTES = 2 * 1024 * 1024L
     private val lock = Any()
     private val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
 
@@ -19,10 +20,24 @@ object AppLogger {
         return File(dir, "turboswap_debug.log")
     }
 
+    /**
+     * A line is only ever written if it contains no pixels.
+     *
+     * The logger exists to explain a failed render, never to record what was rendered. A
+     * path can name a private photo, so any message carrying a file path or a content URI is
+     * refused outright rather than redacted: a redacted path still leaks its shape.
+     */
+    internal fun leaksPixels(message: String): Boolean {
+        val m = message.lowercase()
+        return m.contains("content://") || m.contains("file://") ||
+            m.contains(".jpg") || m.contains(".jpeg") || m.contains(".png") ||
+            m.contains(".webp") || m.contains(".mp4") || m.contains(".heic")
+    }
+
     fun log(context: Context?, tag: String, message: String) {
         if (context == null) return
         try {
-            if (!AppSettings.isDebugLoggingEnabled(context)) return
+            if (leaksPixels(message)) return
             synchronized(lock) {
                 val f = logFile(context)
                 if (f.exists() && f.length() > MAX_BYTES) {
@@ -59,6 +74,8 @@ object AppLogger {
         } catch (_: Throwable) {
         }
     }
+
+    fun capBytes(): Long = MAX_BYTES
 
     fun sizeBytes(context: Context): Long {
         return try {

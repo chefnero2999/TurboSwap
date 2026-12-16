@@ -28,14 +28,62 @@ import javax.crypto.spec.SecretKeySpec
 
 object VaultSecurity {
 
-    fun hashPin(pin: String): String {
+    /**
+     * PIN hashing.
+     *
+     * Format: `pbkdf2$<iterations>$<salt-hex>$<hash-hex>`. The old format was a bare hex
+     * SHA-256 of a fixed salt, which meant every 4-digit PIN could be reversed in 0.01 s from
+     * the settings file — the salt was a constant, so the whole 10,000-entry space was a
+     * lookup table waiting to be computed.
+     *
+     * [isLegacy] detects the old format so a stored PIN can be verified once and rehashed,
+     * rather than silently locking the owner out.
+     */
+    private const val PIN_ITERATIONS = 32_000
+    private const val PIN_SCHEME = "pbkdf2"
+
+    fun isLegacy(storedHash: String): Boolean =
+        storedHash.isNotBlank() && !storedHash.startsWith("$PIN_SCHEME$")
+
+    private fun legacyHash(pin: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest("turboswap_salt:$pin".toByteArray())
         return digest.joinToString("") { "%02x".format(it) }
     }
 
+    fun hashPin(pin: String): String {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        return hashPinWithSalt(pin, salt, PIN_ITERATIONS)
+    }
+
+    private fun hashPinWithSalt(pin: String, salt: ByteArray, iterations: Int): String {
+        val spec = PBEKeySpec(pin.toCharArray(), salt, iterations, 256)
+        val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        val hex = key.joinToString("") { "%02x".format(it) }
+        return "$PIN_SCHEME\$$iterations\$${salt.joinToString("") { b -> "%02x".format(b) }}\$$hex"
+    }
+
+    /** Length-constant compare so a wrong PIN cannot be narrowed by timing. */
+    private fun constantTimeEquals(a: String, b: String): Boolean {
+        if (a.length != b.length) return false
+        var diff = 0
+        for (i in a.indices) diff = diff or (a[i].code xor b[i].code)
+        return diff == 0
+    }
+
     fun verifyPin(pin: String, storedHash: String): Boolean {
-        if (storedHash.isBlank()) return true
-        return hashPin(pin) == storedHash
+        // No stored hash means no PIN was ever set. That is "the caller decides there is
+        // nothing to unlock", never "this PIN is correct" — returning true here would make an
+        // empty field a master key on any screen that forgot to check vaultPinSet first.
+        if (storedHash.isBlank() || pin.isEmpty()) return false
+        // Legacy: verify against the old scheme so an existing PIN keeps working. The caller
+        // rehashes on success (see MainActivity verifyVaultPin).
+        if (isLegacy(storedHash)) return constantTimeEquals(legacyHash(pin), storedHash)
+        val parts = storedHash.split("$")
+        if (parts.size != 4 || parts[0] != PIN_SCHEME) return false
+        val iterations = parts[1].toIntOrNull() ?: return false
+        val salt = parts[2].chunked(2).mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
+        if (salt.isEmpty()) return false
+        return constantTimeEquals(hashPinWithSalt(pin, salt, iterations), storedHash)
     }
 
     /**
@@ -160,6 +208,7 @@ object VaultSecurity {
                 cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
 
                 val dir = File(context.filesDir, "vault").apply { mkdirs() }
+                val dirCanonical = dir.canonicalPath + File.separator
                 var manifestJson: String? = null
                 var importedCount = 0
                 val buf = ByteArray(16384)
@@ -169,17 +218,21 @@ object VaultSecurity {
                         val entry = zis.nextEntry ?: break
                         if (entry.name == "manifest.json") {
                             manifestJson = zis.readBytes().decodeToString()
-                        } else if (entry.name.startsWith("files/")) {
-                            val name = File(entry.name).name
-                            val dest = File(dir, name)
-                            FileOutputStream(dest).use { out ->
-                                while (true) {
-                                    val r = zis.read(buf)
-                                    if (r <= 0) break
-                                    out.write(buf, 0, r)
+                        } else if (entry.name.startsWith("files/") && !entry.isDirectory) {
+                            val safeName = File(entry.name).name
+                            if (safeName.isNotBlank() && !safeName.contains("..")) {
+                                val dest = File(dir, safeName)
+                                if (dest.canonicalPath.startsWith(dirCanonical)) {
+                                    FileOutputStream(dest).use { out ->
+                                        while (true) {
+                                            val r = zis.read(buf)
+                                            if (r <= 0) break
+                                            out.write(buf, 0, r)
+                                        }
+                                    }
+                                    importedCount++
                                 }
                             }
-                            importedCount++
                         }
                         zis.closeEntry()
                     }

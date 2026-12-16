@@ -1,0 +1,5 @@
+Downloading Flutter 3.50.1
+/var/tmp/turboswap-flutter-restore.tar.xz: OK
+Downloading Adoptium JDK 21
+Downloading Android command line tools
+External build tools ready. Source scripts/v2_build_environment.sh and run flutter pub get before checks.

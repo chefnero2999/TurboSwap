@@ -1,0 +1,7 @@
+V2 Swap third-party provenance notice
+
+The experimental V2 alignment and compositing implementation adapts the algorithms and constants from utils/align_face.py in the following Apache-2.0-licensed reference implementation:
+https://github.com/Seanseattle/MobileFaceSwap/tree/29552474c2f621c27818ff7fc32447e1a60a96fb
+The accompanying V2-Swap-Apache-2.0.txt contains the upstream code license. Our implementation has been modified and rewritten for a separate Java pipeline.
+
+This code license is not a grant or verification of rights to pretrained weights, datasets, or third-party dependencies. No experimental weights are included here.

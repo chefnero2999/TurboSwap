@@ -1,0 +1,1730 @@
+=== [1/5] sweeping stale Dart/Flutter processes (not caches) ===
+               total        used        free      shared  buff/cache   available
+Mem:            1982         471        1320           4         378        1511
+=== [2/5] memory sampler ===
+=== [3/5] gradlew :app:assembleRelease --info (verbose; every task is named) ===
+Picked up JAVA_TOOL_OPTIONS: -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2
+Initialized native services in: /var/tmp/turboswap-gradle/native
+Initialized jansi services in: /var/tmp/turboswap-gradle/native
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Starting process 'Gradle build daemon'. Working directory: /var/tmp/turboswap-gradle/daemon/9.3.1 Command: /var/tmp/turboswap-tools/jdk21/bin/java --add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.invoke=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.prefs/java.util.prefs=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED --add-exports=jdk.compiler/com.sun.tools.javac.util=ALL-UNNAMED --add-opens=java.base/java.util=ALL-UNNAMED --add-opens=java.prefs/java.util.prefs=ALL-UNNAMED --add-opens=java.base/java.nio.charset=ALL-UNNAMED --add-opens=java.base/java.net=ALL-UNNAMED --add-opens=java.base/java.util.concurrent=ALL-UNNAMED --add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED --add-opens=java.xml/javax.xml.namespace=ALL-UNNAMED --add-opens=java.base/java.time=ALL-UNNAMED -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=128m -XX:+UseSerialGC -Xmx384m -Dfile.encoding=UTF-8 -Duser.country=US -Duser.language=en -Duser.variant -cp /var/tmp/turboswap-gradle/wrapper/dists/gradle-9.3.1-bin/23ovyewtku6u96viwx3xl3oks/gradle-9.3.1/lib/gradle-daemon-main-9.3.1.jar -javaagent:/var/tmp/turboswap-gradle/wrapper/dists/gradle-9.3.1-bin/23ovyewtku6u96viwx3xl3oks/gradle-9.3.1/lib/agents/gradle-instrumentation-agent-9.3.1.jar org.gradle.launcher.daemon.bootstrap.GradleDaemon 9.3.1
+Successfully started process 'Gradle build daemon'
+An attempt to start the daemon took 1.049 secs.
+The client will now receive all logging from the daemon (pid: 18887). The daemon log file: /var/tmp/turboswap-gradle/daemon/9.3.1/daemon-18887.out.log
+Daemon will be stopped at the end of the build 
+Using 1 worker leases.
+Operational build model parameters: {requiresToolingModels=false, parallelProjectExecution=false, configureOnDemand=false, configurationCache=false, configurationCacheParallelStore=false, configurationCacheParallelLoad=true, isolatedProjects=false, parallelProjectConfiguration=false, intermediateModelCache=false, parallelToolingApiActions=false, invalidateCoupledProjects=false, modelAsProjectDependency=false, resilientModelBuilding=false}
+Received JVM installation metadata from '/var/tmp/turboswap-tools/jdk21': {JAVA_HOME=/var/tmp/turboswap-tools/jdk21, JAVA_VERSION=21.0.13.1, JAVA_VENDOR=Eclipse Adoptium, RUNTIME_NAME=OpenJDK Runtime Environment, RUNTIME_VERSION=21.0.13.1+2-LTS, VM_NAME=OpenJDK 64-Bit Server VM, VM_VERSION=21.0.13.1+2-LTS, VM_VENDOR=Eclipse Adoptium, OS_ARCH=amd64}
+Watching the file system is configured to be enabled if available
+Now considering [/home/user/android] as hierarchies to watch
+File system watching is active
+Starting Build
+Now considering [/var/tmp/turboswap-tools/flutter/packages/flutter_tools/gradle, /home/user/android] as hierarchies to watch
+
+> Configure project :gradle
+Evaluating project ':gradle' using build file '/var/tmp/turboswap-tools/flutter/packages/flutter_tools/gradle/build.gradle.kts'.
+Resolved plugin [id: 'org.gradle.java-gradle-plugin']
+Resolved plugin [id: 'org.gradle.groovy']
+Resolved plugin [id: 'org.gradle.kotlin.kotlin-dsl', version: '6.4.2']
+Resolved plugin [id: 'org.jetbrains.kotlin.jvm', version: '2.2.20']
+Build 6b5e5ab7-9c63-40c7-89a7-3b5ca15fa3e6 is started
+Using Kotlin Gradle Plugin gradle813 variant
+kotlin scripting plugin: created the scripting discovery configuration: kotlinScriptDef
+kotlin scripting plugin: created the scripting discovery configuration: testKotlinScriptDef
+file or directory '/var/tmp/turboswap-tools/flutter/packages/flutter_tools/gradle/src/main/java', not found
+Resolved plugin [id: 'dev.flutter.flutter-plugin-loader', version: '1.0.0']
+Resolved plugin [id: 'com.android.application', version: '9.1.1', apply: false]
+Resolved plugin [id: 'org.jetbrains.kotlin.android', version: '2.4.20', apply: false]
+Resolved plugin [id: 'org.jetbrains.kotlin.plugin.compose', version: '2.4.20', apply: false]
+Resolve mutations for :gradle:checkKotlinGradlePluginConfigurationErrors (Thread[#43,included builds,5,main]) started.
+:gradle:checkKotlinGradlePluginConfigurationErrors (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:checkKotlinGradlePluginConfigurationErrors SKIPPED
+Skipping task ':gradle:checkKotlinGradlePluginConfigurationErrors' as task onlyIf 'errorDiagnostics are present' is false.
+Resolve mutations for :gradle:compileKotlin (Thread[#43,included builds,5,main]) started.
+:gradle:compileKotlin (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:compileKotlin UP-TO-DATE
+Caching disabled for task ':gradle:compileKotlin' because:
+  Build cache is disabled
+Skipping task ':gradle:compileKotlin' as it is up-to-date.
+Resolve mutations for :gradle:compileJava (Thread[#43,included builds,5,main]) started.
+:gradle:compileJava (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:compileJava NO-SOURCE
+Skipping task ':gradle:compileJava' as it has no source files and no previous output files.
+Resolve mutations for :gradle:compileGroovy (Thread[#43,included builds,5,main]) started.
+:gradle:compileGroovy (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:compileGroovy NO-SOURCE
+Skipping task ':gradle:compileGroovy' as it has no source files and no previous output files.
+Resolve mutations for :gradle:pluginDescriptors (Thread[#43,included builds,5,main]) started.
+:gradle:pluginDescriptors (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:pluginDescriptors UP-TO-DATE
+Caching disabled for task ':gradle:pluginDescriptors' because:
+  Build cache is disabled
+  Not worth caching
+Skipping task ':gradle:pluginDescriptors' as it is up-to-date.
+Resolve mutations for :gradle:processResources (Thread[#43,included builds,5,main]) started.
+:gradle:processResources (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:processResources UP-TO-DATE
+Caching disabled for task ':gradle:processResources' because:
+  Build cache is disabled
+  Not worth caching
+Skipping task ':gradle:processResources' as it is up-to-date.
+Resolve mutations for :gradle:classes (Thread[#43,included builds,5,main]) started.
+:gradle:classes (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:classes UP-TO-DATE
+Skipping task ':gradle:classes' as it has no actions.
+Resolve mutations for :gradle:jar (Thread[#43,included builds,5,main]) started.
+:gradle:jar (Thread[#43,included builds,5,main]) started.
+
+> Task :gradle:jar UP-TO-DATE
+Caching disabled for task ':gradle:jar' because:
+  Build cache is disabled
+  Not worth caching
+Skipping task ':gradle:jar' as it is up-to-date.
+Settings evaluated using settings file '/home/user/android/settings.gradle.kts'.
+Projects loaded. Root project using build file '/home/user/android/build.gradle.kts'.
+Included projects: [root project 'android', project ':app']
+
+> Configure project :
+Evaluating root project 'android' using build file '/home/user/android/build.gradle.kts'.
+
+> Configure project :app
+Evaluating project ':app' using build file '/home/user/android/app/build.gradle.kts'.
+Resolved plugin [id: 'com.android.application']
+Resolved plugin [id: 'dev.flutter.flutter-gradle-plugin']
+Resolved plugin [id: 'org.jetbrains.kotlin.android']
+WARNING: The option setting 'android.enableR8.fullMode=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.builtInKotlin=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.newDsl=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+Using default execution profile
+Warning: Flutter support for your project's Gradle version (9.3.1) will soon be dropped. Please upgrade your Gradle version to a version of at least 9.5.0 soon.
+Alternatively, use the flag "--android-skip-build-dependency-validation" to bypass this check.
+
+Potential fix: Your project's gradle version is typically defined in the gradle wrapper file. By default, this can be found at /home/user/android/gradle/wrapper/gradle-wrapper.properties. 
+For more information, see https://docs.gradle.org/current/userguide/gradle_wrapper.html.
+
+Warning: Flutter support for your project's Android Gradle Plugin version (Android Gradle Plugin version 9.1.1) will soon be dropped. Please upgrade your Android Gradle Plugin version to a version of at least Android Gradle Plugin version 9.3.1 soon.
+Alternatively, use the flag "--android-skip-build-dependency-validation" to bypass this check.
+
+Potential fix: Your project's AGP version is typically defined in the plugins block of the `settings.gradle` file (/home/user/android/settings.gradle), by a plugin with the id of com.android.application. 
+If you don't see a plugins block, your project was likely created with an older template version. In this case it is most likely defined in the top-level build.gradle file (/home/user/android/build.gradle) by the following line in the dependencies block of the buildscript: "classpath 'com.android.tools.build:gradle:<version>'".
+
+Build 36a9de58-99c2-4b54-b32e-5b8fd5ff5133 is started
+Using Kotlin Gradle Plugin gradle813 variant
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+w: ⚠️ Deprecated 'org.jetbrains.kotlin.android' plugin usage
+The 'org.jetbrains.kotlin.android' plugin in project ':app' is no longer required for Kotlin support since AGP 9.0.
+Solution: Remove both `android.builtInKotlin=true` and `android.newDsl=false` from `gradle.properties`, then migrate to built-in Kotlin.
+See https://kotl.in/gradle/agp-built-in-kotlin for more details.
+
+All projects evaluated.
+WARNING: Your Android app project: app located at: /home/user/android/app/build.gradle.kts
+applies the Kotlin Gradle Plugin, which will cause build failures in future versions of Flutter.
+Please migrate your app to Built-in Kotlin using this guide: https://docs.flutter.dev/release/breaking-changes/migrate-to-built-in-kotlin/for-app-developers
+
+Task path ':app:assembleRelease' matched project ':app'
+Task name matched 'assembleRelease'
+Selected primary task 'assembleRelease' from project :app
+Tasks to be executed: [task ':app:ReleaseMinSdkCheck', task ':app:syncChangelogJson', task ':app:validateCompileSdkVersion', task ':app:preBuild', task ':app:preReleaseBuild', task ':app:checkReleaseDuplicateClasses', task ':app:buildKotlinToolingMetadata', task ':app:checkKotlinGradlePluginConfigurationErrors', task ':app:generateReleaseBuildConfig', task ':app:generateReleaseResources', task ':app:packageReleaseResources', task ':app:processReleaseNavigationResources', task ':app:parseReleaseLocalResources', task ':app:generateReleaseRFile', task ':app:compileReleaseKotlin', task ':app:javaPreCompileRelease', task ':app:compileReleaseJavaWithJavac', task ':app:checkReleaseAarMetadata', task ':app:mapReleaseSourceSetPaths', task ':app:compileReleaseNavigationResources', task ':app:mergeReleaseResources', task ':app:createReleaseCompatibleScreenManifests', task ':app:extractDeepLinksRelease', task ':app:processReleaseMainManifest', task ':app:outputReleaseAppLinkSettings', task ':app:processReleaseManifest', task ':app:processReleaseManifestForPackage', task ':app:processReleaseResources', task ':app:dexBuilderRelease', task ':app:desugarReleaseFileDependencies', task ':app:mergeReleaseStartupProfile', task ':app:mergeExtDexRelease', task ':app:mergeDexRelease', task ':app:mergeReleaseArtProfile', task ':app:mergeReleaseGlobalSynthetics', task ':app:compileReleaseArtProfile', task ':app:compileFlutterBuildRelease', task ':app:generateReleaseAssets', task ':app:mergeReleaseAssets', task ':app:copyFlutterAssetsRelease', task ':app:compressReleaseAssets', task ':app:extractReleaseVersionControlInfo', task ':app:extractProguardFiles', task ':app:generateReleaseLintVitalReportModel', task ':app:lintVitalAnalyzeRelease', task ':app:lintVitalReportRelease', task ':app:lintVitalRelease', task ':app:processReleaseJavaRes', task ':app:mergeReleaseJavaResource', task ':app:optimizeReleaseResources', task ':app:collectReleaseDependencies', task ':app:sdkReleaseDependencyData', task ':app:configureCMakeRelease[arm64-v8a]', task ':app:buildCMakeRelease[arm64-v8a]', task ':app:copyJniLibsflutterBuildRelease', task ':app:mergeReleaseJniLibFolders', task ':app:mergeReleaseNativeLibs', task ':app:stripReleaseDebugSymbols', task ':app:validateSigningRelease', task ':app:writeReleaseAppMetadata', task ':app:writeReleaseSigningConfigVersions', task ':app:packageRelease', task ':app:copyFlutterApksRelease', task ':app:extractReleaseNativeSymbolTables', task ':app:mergeReleaseNativeDebugMetadata', task ':app:createReleaseApkListingFileRedirect', task ':app:assembleRelease']
+Tasks that were excluded: []
+Resolve mutations for :app:ReleaseMinSdkCheck (Thread[#43,included builds,5,main]) started.
+:app:ReleaseMinSdkCheck (Thread[#43,included builds,5,main]) started.
+
+> Task :app:ReleaseMinSdkCheck
+Caching disabled for task ':app:ReleaseMinSdkCheck' because:
+  Build cache is disabled
+Task ':app:ReleaseMinSdkCheck' is not up-to-date because:
+  Task has not declared any outputs despite executing actions.
+Resolve mutations for :app:syncChangelogJson (Thread[#43,included builds,5,main]) started.
+:app:syncChangelogJson (Thread[#43,included builds,5,main]) started.
+
+> Task :app:syncChangelogJson
+Caching disabled for task ':app:syncChangelogJson' because:
+  Build cache is disabled
+Task ':app:syncChangelogJson' is not up-to-date because:
+  Task has not declared any outputs despite executing actions.
+Synced 6 changelog entries to assets/changelog.json
+Resolve mutations for :app:validateCompileSdkVersion (Thread[#43,included builds,5,main]) started.
+:app:validateCompileSdkVersion (Thread[#43,included builds,5,main]) started.
+
+> Task :app:validateCompileSdkVersion
+Caching disabled for task ':app:validateCompileSdkVersion' because:
+  Build cache is disabled
+Task ':app:validateCompileSdkVersion' is not up-to-date because:
+  Task has not declared any outputs despite executing actions.
+Resolve mutations for :app:preBuild (Thread[#43,included builds,5,main]) started.
+:app:preBuild (Thread[#43,included builds,5,main]) started.
+
+> Task :app:preBuild
+Skipping task ':app:preBuild' as it has no actions.
+Resolve mutations for :app:preReleaseBuild (Thread[#43,included builds,5,main]) started.
+:app:preReleaseBuild (Thread[#43,included builds,5,main]) started.
+
+> Task :app:preReleaseBuild
+Skipping task ':app:preReleaseBuild' as it has no actions.
+Resolve mutations for :app:checkReleaseDuplicateClasses (Thread[#43,included builds,5,main]) started.
+:app:checkReleaseDuplicateClasses (Thread[#43,included builds,5,main]) started.
+
+> Task :app:checkReleaseDuplicateClasses UP-TO-DATE
+Caching disabled for task ':app:checkReleaseDuplicateClasses' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':app:checkReleaseDuplicateClasses' as it is up-to-date.
+Resolve mutations for :app:buildKotlinToolingMetadata (Thread[#43,included builds,5,main]) started.
+:app:buildKotlinToolingMetadata (Thread[#43,included builds,5,main]) started.
+
+> Task :app:buildKotlinToolingMetadata UP-TO-DATE
+Caching disabled for task ':app:buildKotlinToolingMetadata' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':app:buildKotlinToolingMetadata' as it is up-to-date.
+Resolve mutations for :app:checkKotlinGradlePluginConfigurationErrors (Thread[#43,included builds,5,main]) started.
+:app:checkKotlinGradlePluginConfigurationErrors (Thread[#43,included builds,5,main]) started.
+
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+Skipping task ':app:checkKotlinGradlePluginConfigurationErrors' as task onlyIf 'errorDiagnostics are present' is false.
+Resolve mutations for :app:generateReleaseBuildConfig (Thread[#43,included builds,5,main]) started.
+:app:generateReleaseBuildConfig (Thread[#43,included builds,5,main]) started.
+
+> Task :app:generateReleaseBuildConfig UP-TO-DATE
+Caching disabled for task ':app:generateReleaseBuildConfig' because:
+  Build cache is disabled
+Skipping task ':app:generateReleaseBuildConfig' as it is up-to-date.
+Resolve mutations for :app:generateReleaseResources (Thread[#43,included builds,5,main]) started.
+:app:generateReleaseResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:generateReleaseResources UP-TO-DATE
+Caching disabled for task ':app:generateReleaseResources' because:
+  Build cache is disabled
+Skipping task ':app:generateReleaseResources' as it is up-to-date.
+Resolve mutations for :app:packageReleaseResources (Thread[#43,included builds,5,main]) started.
+:app:packageReleaseResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:packageReleaseResources UP-TO-DATE
+Caching disabled for task ':app:packageReleaseResources' because:
+  Build cache is disabled
+Skipping task ':app:packageReleaseResources' as it is up-to-date.
+Resolve mutations for :app:processReleaseNavigationResources (Thread[#43,included builds,5,main]) started.
+:app:processReleaseNavigationResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:processReleaseNavigationResources UP-TO-DATE
+Caching disabled for task ':app:processReleaseNavigationResources' because:
+  Build cache is disabled
+Skipping task ':app:processReleaseNavigationResources' as it is up-to-date.
+Resolve mutations for :app:parseReleaseLocalResources (Thread[#43,included builds,5,main]) started.
+:app:parseReleaseLocalResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:parseReleaseLocalResources UP-TO-DATE
+Caching disabled for task ':app:parseReleaseLocalResources' because:
+  Build cache is disabled
+Skipping task ':app:parseReleaseLocalResources' as it is up-to-date.
+Resolve mutations for :app:generateReleaseRFile (Thread[#43,included builds,5,main]) started.
+:app:generateReleaseRFile (Thread[#43,included builds,5,main]) started.
+
+> Task :app:generateReleaseRFile UP-TO-DATE
+Caching disabled for task ':app:generateReleaseRFile' because:
+  Build cache is disabled
+Skipping task ':app:generateReleaseRFile' as it is up-to-date.
+Resolve mutations for :app:compileReleaseKotlin (Thread[#43,included builds,5,main]) started.
+:app:compileReleaseKotlin (Thread[#43,included builds,5,main]) started.
+
+> Task :app:compileReleaseKotlin UP-TO-DATE
+Adding -Xuse-inline-scopes-numbers Kotlin compiler flag for task :app:compileDebugAndroidTestKotlin
+Caching disabled for task ':app:compileReleaseKotlin' because:
+  Build cache is disabled
+Skipping task ':app:compileReleaseKotlin' as it is up-to-date.
+Resolve mutations for :app:javaPreCompileRelease (Thread[#43,included builds,5,main]) started.
+:app:javaPreCompileRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:javaPreCompileRelease UP-TO-DATE
+Caching disabled for task ':app:javaPreCompileRelease' because:
+  Build cache is disabled
+Skipping task ':app:javaPreCompileRelease' as it is up-to-date.
+Resolve mutations for :app:compileReleaseJavaWithJavac (Thread[#43,included builds,5,main]) started.
+:app:compileReleaseJavaWithJavac (Thread[#43,included builds,5,main]) started.
+
+> Task :app:compileReleaseJavaWithJavac UP-TO-DATE
+Custom actions are attached to task ':app:compileReleaseJavaWithJavac'.
+Caching disabled for task ':app:compileReleaseJavaWithJavac' because:
+  Build cache is disabled
+Skipping task ':app:compileReleaseJavaWithJavac' as it is up-to-date.
+No compile result for :app:compileReleaseJavaWithJavac
+No compile result for :app:compileReleaseJavaWithJavac
+No compile result for :app:compileReleaseJavaWithJavac
+Resolve mutations for :app:checkReleaseAarMetadata (Thread[#43,included builds,5,main]) started.
+:app:checkReleaseAarMetadata (Thread[#43,included builds,5,main]) started.
+
+> Task :app:checkReleaseAarMetadata UP-TO-DATE
+Caching disabled for task ':app:checkReleaseAarMetadata' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':app:checkReleaseAarMetadata' as it is up-to-date.
+Resolve mutations for :app:mapReleaseSourceSetPaths (Thread[#43,included builds,5,main]) started.
+:app:mapReleaseSourceSetPaths (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mapReleaseSourceSetPaths UP-TO-DATE
+Caching disabled for task ':app:mapReleaseSourceSetPaths' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':app:mapReleaseSourceSetPaths' as it is up-to-date.
+Resolve mutations for :app:compileReleaseNavigationResources (Thread[#43,included builds,5,main]) started.
+:app:compileReleaseNavigationResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:compileReleaseNavigationResources UP-TO-DATE
+Caching disabled for task ':app:compileReleaseNavigationResources' because:
+  Build cache is disabled
+Skipping task ':app:compileReleaseNavigationResources' as it is up-to-date.
+Resolve mutations for :app:mergeReleaseResources (Thread[#43,included builds,5,main]) started.
+:app:mergeReleaseResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeReleaseResources UP-TO-DATE
+Caching disabled for task ':app:mergeReleaseResources' because:
+  Build cache is disabled
+Skipping task ':app:mergeReleaseResources' as it is up-to-date.
+Resolve mutations for :app:createReleaseCompatibleScreenManifests (Thread[#43,included builds,5,main]) started.
+:app:createReleaseCompatibleScreenManifests (Thread[#43,included builds,5,main]) started.
+
+> Task :app:createReleaseCompatibleScreenManifests UP-TO-DATE
+Caching disabled for task ':app:createReleaseCompatibleScreenManifests' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':app:createReleaseCompatibleScreenManifests' as it is up-to-date.
+Resolve mutations for :app:extractDeepLinksRelease (Thread[#43,included builds,5,main]) started.
+:app:extractDeepLinksRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:extractDeepLinksRelease UP-TO-DATE
+Caching disabled for task ':app:extractDeepLinksRelease' because:
+  Build cache is disabled
+Skipping task ':app:extractDeepLinksRelease' as it is up-to-date.
+Resolve mutations for :app:processReleaseMainManifest (Thread[#43,included builds,5,main]) started.
+:app:processReleaseMainManifest (Thread[#43,included builds,5,main]) started.
+
+> Task :app:processReleaseMainManifest UP-TO-DATE
+Caching disabled for task ':app:processReleaseMainManifest' because:
+  Build cache is disabled
+Skipping task ':app:processReleaseMainManifest' as it is up-to-date.
+Resolve mutations for :app:outputReleaseAppLinkSettings (Thread[#43,included builds,5,main]) started.
+:app:outputReleaseAppLinkSettings (Thread[#43,included builds,5,main]) started.
+
+> Task :app:outputReleaseAppLinkSettings UP-TO-DATE
+Caching disabled for task ':app:outputReleaseAppLinkSettings' because:
+  Build cache is disabled
+Skipping task ':app:outputReleaseAppLinkSettings' as it is up-to-date.
+Resolve mutations for :app:processReleaseManifest (Thread[#43,included builds,5,main]) started.
+:app:processReleaseManifest (Thread[#43,included builds,5,main]) started.
+
+> Task :app:processReleaseManifest UP-TO-DATE
+Caching disabled for task ':app:processReleaseManifest' because:
+  Build cache is disabled
+Skipping task ':app:processReleaseManifest' as it is up-to-date.
+Resolve mutations for :app:processReleaseManifestForPackage (Thread[#43,included builds,5,main]) started.
+:app:processReleaseManifestForPackage (Thread[#43,included builds,5,main]) started.
+
+> Task :app:processReleaseManifestForPackage UP-TO-DATE
+Custom actions are attached to task ':app:processReleaseManifestForPackage'.
+Caching disabled for task ':app:processReleaseManifestForPackage' because:
+  Build cache is disabled
+Skipping task ':app:processReleaseManifestForPackage' as it is up-to-date.
+Resolve mutations for :app:processReleaseResources (Thread[#43,included builds,5,main]) started.
+:app:processReleaseResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:processReleaseResources UP-TO-DATE
+Caching disabled for task ':app:processReleaseResources' because:
+  Build cache is disabled
+Skipping task ':app:processReleaseResources' as it is up-to-date.
+Resolve mutations for :app:dexBuilderRelease (Thread[#43,included builds,5,main]) started.
+:app:dexBuilderRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:dexBuilderRelease UP-TO-DATE
+Caching disabled for task ':app:dexBuilderRelease' because:
+  Build cache is disabled
+Skipping task ':app:dexBuilderRelease' as it is up-to-date.
+Resolve mutations for :app:desugarReleaseFileDependencies (Thread[#43,included builds,5,main]) started.
+:app:desugarReleaseFileDependencies (Thread[#43,included builds,5,main]) started.
+
+> Task :app:desugarReleaseFileDependencies UP-TO-DATE
+Caching disabled for task ':app:desugarReleaseFileDependencies' because:
+  Build cache is disabled
+Skipping task ':app:desugarReleaseFileDependencies' as it is up-to-date.
+Resolve mutations for :app:mergeReleaseStartupProfile (Thread[#43,included builds,5,main]) started.
+:app:mergeReleaseStartupProfile (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeReleaseStartupProfile UP-TO-DATE
+Caching disabled for task ':app:mergeReleaseStartupProfile' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':app:mergeReleaseStartupProfile' as it is up-to-date.
+Resolve mutations for :app:mergeExtDexRelease (Thread[#43,included builds,5,main]) started.
+:app:mergeExtDexRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeExtDexRelease UP-TO-DATE
+Caching disabled for task ':app:mergeExtDexRelease' because:
+  Build cache is disabled
+Skipping task ':app:mergeExtDexRelease' as it is up-to-date.
+Resolve mutations for :app:mergeDexRelease (Thread[#43,included builds,5,main]) started.
+:app:mergeDexRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeDexRelease UP-TO-DATE
+Caching disabled for task ':app:mergeDexRelease' because:
+  Build cache is disabled
+Skipping task ':app:mergeDexRelease' as it is up-to-date.
+Resolve mutations for :app:mergeReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+:app:mergeReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeReleaseArtProfile UP-TO-DATE
+Caching disabled for task ':app:mergeReleaseArtProfile' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':app:mergeReleaseArtProfile' as it is up-to-date.
+Resolve mutations for :app:mergeReleaseGlobalSynthetics (Thread[#43,included builds,5,main]) started.
+:app:mergeReleaseGlobalSynthetics (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeReleaseGlobalSynthetics UP-TO-DATE
+Caching disabled for task ':app:mergeReleaseGlobalSynthetics' because:
+  Build cache is disabled
+Skipping task ':app:mergeReleaseGlobalSynthetics' as it is up-to-date.
+Resolve mutations for :app:compileReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+:app:compileReleaseArtProfile (Thread[#43,included builds,5,main]) started.
+
+> Task :app:compileReleaseArtProfile UP-TO-DATE
+Caching disabled for task ':app:compileReleaseArtProfile' because:
+  Build cache is disabled
+Skipping task ':app:compileReleaseArtProfile' as it is up-to-date.
+Resolve mutations for :app:compileFlutterBuildRelease (Thread[#43,included builds,5,main]) started.
+:app:compileFlutterBuildRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:compileFlutterBuildRelease
+Caching disabled for task ':app:compileFlutterBuildRelease' because:
+  Build cache is disabled
+  Caching has not been enabled for the task
+Task ':app:compileFlutterBuildRelease' is not up-to-date because:
+  Output property 'outputFiles$24' has been removed for task ':app:compileFlutterBuildRelease'
+  Output property 'outputFiles$25' has been removed for task ':app:compileFlutterBuildRelease'
+Starting process 'command '/var/tmp/turboswap-tools/flutter/bin/flutter''. Working directory: /home/user Command: /var/tmp/turboswap-tools/flutter/bin/flutter --quiet assemble --no-version-check --depfile /home/user/build/app/intermediates/flutter/release/flutter_build.d --output /home/user/build/app/intermediates/flutter/release -dTargetFile=lib/main.dart -dTargetPlatform=android -dBuildMode=release -dTrackWidgetCreation=true -dFlavor= -dAndroidArchs=android-arm64 -dMinSdkVersion=30 android_aot_bundle_release_android-arm64
+Successfully started process 'command '/var/tmp/turboswap-tools/flutter/bin/flutter''
+Resolve mutations for :app:generateReleaseAssets (Thread[#43,included builds,5,main]) started.
+:app:generateReleaseAssets (Thread[#43,included builds,5,main]) started.
+
+> Task :app:generateReleaseAssets UP-TO-DATE
+Skipping task ':app:generateReleaseAssets' as it has no actions.
+Resolve mutations for :app:mergeReleaseAssets (Thread[#43,included builds,5,main]) started.
+:app:mergeReleaseAssets (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeReleaseAssets
+Caching disabled for task ':app:mergeReleaseAssets' because:
+  Build cache is disabled
+  Simple merging task
+Task ':app:mergeReleaseAssets' is not up-to-date because:
+  Output property 'outputDir' file /home/user/build/app/intermediates/assets/release/mergeReleaseAssets has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/assets/release/mergeReleaseAssets/changelog.json has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/assets/release/mergeReleaseAssets/licenses has been removed.
+  and more...
+The input changes require a full rebuild for incremental task ':app:mergeReleaseAssets'.
+Resolve mutations for :app:copyFlutterAssetsRelease (Thread[#43,included builds,5,main]) started.
+:app:copyFlutterAssetsRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:copyFlutterAssetsRelease
+Caching disabled for task ':app:copyFlutterAssetsRelease' because:
+  Build cache is disabled
+  Copying local asset directories is faster than unpacking cache archives
+Task ':app:copyFlutterAssetsRelease' is not up-to-date because:
+  Output property 'destinationDir' file /home/user/build/app/intermediates/assets/release/copyFlutterAssetsRelease has been removed.
+  Output property 'destinationDir' file /home/user/build/app/intermediates/assets/release/copyFlutterAssetsRelease/changelog.json has been removed.
+  Output property 'destinationDir' file /home/user/build/app/intermediates/assets/release/copyFlutterAssetsRelease/flutter_assets has been removed.
+  and more...
+Resolve mutations for :app:compressReleaseAssets (Thread[#43,included builds,5,main]) started.
+:app:compressReleaseAssets (Thread[#43,included builds,5,main]) started.
+
+> Task :app:compressReleaseAssets
+Caching disabled for task ':app:compressReleaseAssets' because:
+  Build cache is disabled
+Task ':app:compressReleaseAssets' is not up-to-date because:
+  Output property 'outputDir' file /home/user/build/app/intermediates/compressed_assets/release/compressReleaseAssets/out has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/compressed_assets/release/compressReleaseAssets/out/assets has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/compressed_assets/release/compressReleaseAssets/out/assets/changelog.json.jar has been removed.
+  and more...
+The input changes require a full rebuild for incremental task ':app:compressReleaseAssets'.
+Resolve mutations for :app:extractReleaseVersionControlInfo (Thread[#43,included builds,5,main]) started.
+:app:extractReleaseVersionControlInfo (Thread[#43,included builds,5,main]) started.
+
+> Task :app:extractReleaseVersionControlInfo
+Caught exception: Already watching path: /home/user/android
+Unable to watch the file system for changes. Unable to watch same file twice via different paths: Already watching path: /home/user/android.
+Stopping file watching and invalidating VFS after an error happened
+Caching disabled for task ':app:extractReleaseVersionControlInfo' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:extractReleaseVersionControlInfo' is not up-to-date because:
+  Output property 'vcInfoFile' file /home/user/build/app/intermediates/version_control_info_file/release/extractReleaseVersionControlInfo/version-control-info.textproto has been removed.
+Resolve mutations for :app:extractProguardFiles (Thread[#43,included builds,5,main]) started.
+:app:extractProguardFiles (Thread[#43,included builds,5,main]) started.
+
+> Task :app:extractProguardFiles
+Caching disabled for task ':app:extractProguardFiles' because:
+  Build cache is disabled
+  Fast task
+Task ':app:extractProguardFiles' is not up-to-date because:
+  Output property 'proguardFilesDir' file /home/user/build/app/intermediates/default_proguard_files/global has been removed.
+  Output property 'proguardFilesDir' file /home/user/build/app/intermediates/default_proguard_files/global/proguard-android-optimize.txt-9.1.1 has been removed.
+  Output property 'proguardFilesDir' file /home/user/build/app/intermediates/default_proguard_files/global/proguard-android.txt-9.1.1 has been removed.
+Resolve mutations for :app:generateReleaseLintVitalReportModel (Thread[#43,included builds,5,main]) started.
+:app:generateReleaseLintVitalReportModel (Thread[#43,included builds,5,main]) started.
+
+> Task :app:generateReleaseLintVitalReportModel
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/a1ff496913ae5b23237d9195f11dfd5f/transformed/play-services-mlkit-face-detection-17.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/3d38910d3b162ad755f6647b5c9e9433/transformed/vision-common-17.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/1ec3d4c31439eaffb3d359fd617f1c86/transformed/common-18.11.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/9857980ba3464da63488ec600f6a5323/transformed/play-services-base-18.5.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/158f30ad33de3ed0e4e4326eaba1a96d/transformed/vision-interfaces-16.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c51c125d163758cd01347052f924babe/transformed/play-services-tasks-18.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/90a017de06a3b893b3955befdaaea981/transformed/play-services-basement-18.4.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c766c22b99ef027bb8a24d32707bd7a3/transformed/appcompat-1.6.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/25265d0a9ed254e9f17e942081de58c1/transformed/fragment-1.8.5 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c51f9060635546fc38446f0b09f8f6f8/transformed/fragment-ktx-1.8.5 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/994da6396cf49ccf151e5b7d4ce1f6e2/transformed/activity-1.8.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/4f0b3fc9936ef8e437841436f850c637/transformed/activity-ktx-1.8.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/d21c41ab02648e8590241be39d2eb048/transformed/loader-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/72af37b75a5a86183ff396718579b126/transformed/viewpager-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/96e6541e51561b89fc2bb717ffa320fc/transformed/drawerlayout-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/b821166cd0fc80bf99ca50ce51c1322d/transformed/customview-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/06a27d0be386d1b1ca40cca33bfe495f/transformed/appcompat-resources-1.6.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/ab8d9cdc5008ad6731a762d93ae4f5eb/transformed/vectordrawable-animated-1.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/7592d448a333914834cfb07e50dd58f4/transformed/vectordrawable-1.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/963353cbe8c02be0aa7fcdff6db8bae1/transformed/core-1.15.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/ed5464cf7501dc79df41e4cd543d944e/transformed/lifecycle-livedata-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/97bc8a8415a618b6845142e0769cfed1/transformed/lifecycle-viewmodel-ktx-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c0c2b5ca9002a83190c1e8d8d5fe44ed/transformed/lifecycle-viewmodel-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/3a06e8c180e15d32a56477067649c83b/transformed/lifecycle-runtime-ktx-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/e33ecb28fc843b3c3636e54cc36f7919/transformed/lifecycle-livedata-core-ktx-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/bf8a5ce87fc4cd5af0665fb9adeeb39b/transformed/lifecycle-livedata-core-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/f97a10ad26605c25ecc1a497fe7491b1/transformed/lifecycle-runtime-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/61e45d38f2ed847ff930bd7aca088bbf/transformed/lifecycle-process-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/b25976897b1b3a6ace44b2ca40183a73/transformed/lifecycle-viewmodel-savedstate-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c3c6ed6f6b08a0c8645103f9187429cf/transformed/core-ktx-1.15.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/0b3325fb0dae1310c8bf8f4bfc435899/transformed/window-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/e8945a4a364fee58cb01289345a508d5/transformed/window-java-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c7cfec464df010fcb29b6aff3d0dc009/transformed/savedstate-1.2.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/a7ddc4ca93f34ca94049700a20ff217e/transformed/savedstate-ktx-1.2.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/043cb97f03c4c38794338668ce3cdee5/transformed/transport-backend-cct-2.3.3 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/aef6781d2b691408a8fb95f4e96a3b4a/transformed/transport-runtime-2.2.6 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/4e9333e794f82918889066a8261ec7a8/transformed/transport-api-2.2.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/6e9a00146e5145833ae816a59fda1f18/transformed/firebase-components-16.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/f5166ab037c70707e1bda84e6e49ea66/transformed/firebase-encoders-json-17.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/cb7feda3b7697efbae366afb33304ab0/transformed/versionedparcelable-1.1.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/7956f42b3f64ecf50d602a9730b3abd2/transformed/core-runtime-2.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/9ee9fb03d791b79fc75b7bbac1a3a168/transformed/cursoradapter-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/470b4cd0dda360350f1e266f267eb842/transformed/interpolator-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/2892e0746c2e28a21e2a287c2ec9c956/transformed/annotation-experimental-1.4.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/1359d2bc8e625ccf314d462b1a54e0ab/transformed/onnxruntime-android-1.32.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/f95e0931bf9b2b8a84cb45ff828aa5d4/transformed/tracing-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/b06b05a154f4d520f3580a0c3033e43d/transformed/relinker-1.4.5 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/2494b6dcbc4edd377da0dfe79ff615b9/transformed/exifinterface-1.4.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/a26431b131c477a96f2992eb16e79011/transformed/image-1.0.0-beta1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/8168ee7909be68bb0334a9a0581fc382/transformed/startup-runtime-1.1.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/0d3a502ac46a552c4b42b351fdb84fa3/transformed/face-detection-16.1.7 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/a1ff496913ae5b23237d9195f11dfd5f/transformed/play-services-mlkit-face-detection-17.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/3d38910d3b162ad755f6647b5c9e9433/transformed/vision-common-17.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/1ec3d4c31439eaffb3d359fd617f1c86/transformed/common-18.11.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/9857980ba3464da63488ec600f6a5323/transformed/play-services-base-18.5.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/158f30ad33de3ed0e4e4326eaba1a96d/transformed/vision-interfaces-16.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c51c125d163758cd01347052f924babe/transformed/play-services-tasks-18.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/90a017de06a3b893b3955befdaaea981/transformed/play-services-basement-18.4.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/06a27d0be386d1b1ca40cca33bfe495f/transformed/appcompat-resources-1.6.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c766c22b99ef027bb8a24d32707bd7a3/transformed/appcompat-1.6.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/25265d0a9ed254e9f17e942081de58c1/transformed/fragment-1.8.5 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c51f9060635546fc38446f0b09f8f6f8/transformed/fragment-ktx-1.8.5 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/0b3325fb0dae1310c8bf8f4bfc435899/transformed/window-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/e8945a4a364fee58cb01289345a508d5/transformed/window-java-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/4f0b3fc9936ef8e437841436f850c637/transformed/activity-ktx-1.8.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/994da6396cf49ccf151e5b7d4ce1f6e2/transformed/activity-1.8.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/d21c41ab02648e8590241be39d2eb048/transformed/loader-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/72af37b75a5a86183ff396718579b126/transformed/viewpager-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/96e6541e51561b89fc2bb717ffa320fc/transformed/drawerlayout-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/b821166cd0fc80bf99ca50ce51c1322d/transformed/customview-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/28af85a64e243db70f4233ce4eff539e/transformed/emoji2-views-helper-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/dabad6aaa37e49b3f0e6d22750e4339f/transformed/emoji2-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/ab8d9cdc5008ad6731a762d93ae4f5eb/transformed/vectordrawable-animated-1.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/7592d448a333914834cfb07e50dd58f4/transformed/vectordrawable-1.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/963353cbe8c02be0aa7fcdff6db8bae1/transformed/core-1.15.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/ed5464cf7501dc79df41e4cd543d944e/transformed/lifecycle-livedata-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/97bc8a8415a618b6845142e0769cfed1/transformed/lifecycle-viewmodel-ktx-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c0c2b5ca9002a83190c1e8d8d5fe44ed/transformed/lifecycle-viewmodel-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/3a06e8c180e15d32a56477067649c83b/transformed/lifecycle-runtime-ktx-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/e33ecb28fc843b3c3636e54cc36f7919/transformed/lifecycle-livedata-core-ktx-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/bf8a5ce87fc4cd5af0665fb9adeeb39b/transformed/lifecycle-livedata-core-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/f97a10ad26605c25ecc1a497fe7491b1/transformed/lifecycle-runtime-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/61e45d38f2ed847ff930bd7aca088bbf/transformed/lifecycle-process-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/a7ddc4ca93f34ca94049700a20ff217e/transformed/savedstate-ktx-1.2.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c7cfec464df010fcb29b6aff3d0dc009/transformed/savedstate-1.2.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/b25976897b1b3a6ace44b2ca40183a73/transformed/lifecycle-viewmodel-savedstate-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c3c6ed6f6b08a0c8645103f9187429cf/transformed/core-ktx-1.15.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/043cb97f03c4c38794338668ce3cdee5/transformed/transport-backend-cct-2.3.3 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/aef6781d2b691408a8fb95f4e96a3b4a/transformed/transport-runtime-2.2.6 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/4e9333e794f82918889066a8261ec7a8/transformed/transport-api-2.2.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/6e9a00146e5145833ae816a59fda1f18/transformed/firebase-components-16.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/f5166ab037c70707e1bda84e6e49ea66/transformed/firebase-encoders-json-17.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c5e6c662f1e4b60f32eaf691ec3ede04/transformed/profileinstaller-1.3.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/8168ee7909be68bb0334a9a0581fc382/transformed/startup-runtime-1.1.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/f95e0931bf9b2b8a84cb45ff828aa5d4/transformed/tracing-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/2494b6dcbc4edd377da0dfe79ff615b9/transformed/exifinterface-1.4.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/470b4cd0dda360350f1e266f267eb842/transformed/interpolator-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/cb7feda3b7697efbae366afb33304ab0/transformed/versionedparcelable-1.1.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/7956f42b3f64ecf50d602a9730b3abd2/transformed/core-runtime-2.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/9ee9fb03d791b79fc75b7bbac1a3a168/transformed/cursoradapter-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/531fb3a3431e8bcaea8219062bf69a04/transformed/core-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/2892e0746c2e28a21e2a287c2ec9c956/transformed/annotation-experimental-1.4.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/1359d2bc8e625ccf314d462b1a54e0ab/transformed/onnxruntime-android-1.32.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/b06b05a154f4d520f3580a0c3033e43d/transformed/relinker-1.4.5 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/a26431b131c477a96f2992eb16e79011/transformed/image-1.0.0-beta1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/0d3a502ac46a552c4b42b351fdb84fa3/transformed/face-detection-16.1.7 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/dabad6aaa37e49b3f0e6d22750e4339f/transformed/emoji2-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c5e6c662f1e4b60f32eaf691ec3ede04/transformed/profileinstaller-1.3.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/531fb3a3431e8bcaea8219062bf69a04/transformed/core-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/28af85a64e243db70f4233ce4eff539e/transformed/emoji2-views-helper-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for D8BackportedMethodsGenerator: /var/tmp/turboswap-gradle/android/FakeDependency.jar because:
+  Build cache is disabled
+Caching disabled for task ':app:generateReleaseLintVitalReportModel' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:generateReleaseLintVitalReportModel' is not up-to-date because:
+  Output property 'outputDirectory' file /home/user/build/app/intermediates/lint_vital_report_lint_model/release/generateReleaseLintVitalReportModel has been removed.
+  Output property 'outputDirectory' file /home/user/build/app/intermediates/lint_vital_report_lint_model/release/generateReleaseLintVitalReportModel/module.xml has been removed.
+  Output property 'outputDirectory' file /home/user/build/app/intermediates/lint_vital_report_lint_model/release/generateReleaseLintVitalReportModel/release-artifact-dependencies.xml has been removed.
+  and more...
+Resolve mutations for :app:lintVitalAnalyzeRelease (Thread[#43,included builds,5,main]) started.
+:app:lintVitalAnalyzeRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:lintVitalAnalyzeRelease
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-gradle/32.1.1/lint-gradle-32.1.1.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download12827267362543199069bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/external/com-intellij/intellij-core/32.1.1/intellij-core-32.1.1.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download13258645074086177648bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/external/org-jetbrains/uast/32.1.1/uast-32.1.1.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download7431066769156606834bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint/32.1.1/lint-32.1.1.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download756040075977992723bin
+Resource missing. [HTTP GET: https://dl.google.com/dl/android/maven2/org/codehaus/groovy/groovy/3.0.22/groovy-3.0.22.pom]
+Downloading https://repo.maven.apache.org/maven2/org/codehaus/groovy/groovy/3.0.22/groovy-3.0.22.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download11999286926462780009bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/external/com-intellij/kotlin-compiler/32.1.1/kotlin-compiler-32.1.1.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download10304244753399562390bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-api/32.1.1/lint-api-32.1.1.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download3186268649269170398bin
+Resource missing. [HTTP GET: https://dl.google.com/dl/android/maven2/org/jetbrains/kotlin/kotlin-reflect/2.2.10/kotlin-reflect-2.2.10.pom]
+Downloading https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/2.2.10/kotlin-reflect-2.2.10.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download1990985374694450177bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-checks/32.1.1/lint-checks-32.1.1.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download13603263372739965427bin
+Resource missing. [HTTP GET: https://dl.google.com/dl/android/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.10/kotlin-stdlib-2.2.10.pom]
+Downloading https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.10/kotlin-stdlib-2.2.10.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download16447790311386609757bin
+Downloading https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.10/kotlin-stdlib-2.2.10.module to /var/tmp/turboswap-gradle/.tmp/gradle_download7724412492216774158bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/play-sdk-proto/32.1.1/play-sdk-proto-32.1.1.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download12833008410763657030bin
+Resource missing. [HTTP GET: https://dl.google.com/dl/android/maven2/org/apache/httpcomponents/httpclient/4.5.6/httpclient-4.5.6.pom]
+Downloading https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.6/httpclient-4.5.6.pom to /var/tmp/turboswap-gradle/.tmp/gradle_download2947001649829628716bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint/32.1.1/lint-32.1.1.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download681169438751748965bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-checks/32.1.1/lint-checks-32.1.1.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download10693374365298533229bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-api/32.1.1/lint-api-32.1.1.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download14551098170917525294bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/external/com-intellij/intellij-core/32.1.1/intellij-core-32.1.1.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download4475026207504900346bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/external/com-intellij/kotlin-compiler/32.1.1/kotlin-compiler-32.1.1.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download10120358599391550145bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/external/org-jetbrains/uast/32.1.1/uast-32.1.1.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download956385958095686494bin
+Downloading https://repo.maven.apache.org/maven2/org/codehaus/groovy/groovy/3.0.22/groovy-3.0.22.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download8405579240985813448bin
+Downloading https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/2.2.10/kotlin-reflect-2.2.10.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download485463351757862403bin
+Downloading https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.10/kotlin-stdlib-2.2.10.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download13825205974493299264bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/play-sdk-proto/32.1.1/play-sdk-proto-32.1.1.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download3818144425628774694bin
+Downloading https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.6/httpclient-4.5.6.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download18221966849197182715bin
+Downloading https://dl.google.com/dl/android/maven2/com/android/tools/lint/lint-gradle/32.1.1/lint-gradle-32.1.1.jar to /var/tmp/turboswap-gradle/.tmp/gradle_download11778130949842475254bin
+Caching disabled for task ':app:lintVitalAnalyzeRelease' because:
+  Build cache is disabled
+Task ':app:lintVitalAnalyzeRelease' is not up-to-date because:
+  Output property 'partialResultsDirectory' file /home/user/build/app/intermediates/lint_vital_partial_results/release/lintVitalAnalyzeRelease/out has been removed.
+  Output property 'partialResultsDirectory' file /home/user/build/app/intermediates/lint_vital_partial_results/release/lintVitalAnalyzeRelease/out/lint-resources.xml has been removed.
+Android Lint: Creating lint class loader 32.1.1_true
+Resolve mutations for :app:lintVitalReportRelease (Thread[#43,included builds,5,main]) started.
+:app:lintVitalReportRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:lintVitalReportRelease
+Caching disabled for task ':app:lintVitalReportRelease' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:lintVitalReportRelease' is not up-to-date because:
+  Output property 'intermediateTextReport' file /home/user/build/app/intermediates/lint_vital_intermediate_text_report/release/lintVitalReportRelease/lint-results-release.txt has been removed.
+  Output property 'returnValueOutputFile' file /home/user/build/app/intermediates/lint_vital_return_value/release/lintVitalReportRelease/return-value-release.txt has been removed.
+Android Lint: Reusing lint classloader 32.1.1_true
+Resolve mutations for :app:lintVitalRelease (Thread[#43,included builds,5,main]) started.
+:app:lintVitalRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:lintVitalRelease
+Caching disabled for task ':app:lintVitalRelease' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:lintVitalRelease' is not up-to-date because:
+  Task.upToDateWhen is false.
+Resolve mutations for :app:processReleaseJavaRes (Thread[#43,included builds,5,main]) started.
+:app:processReleaseJavaRes (Thread[#43,included builds,5,main]) started.
+
+> Task :app:processReleaseJavaRes
+file or directory '/home/user/android/app/src/main/resources', not found
+file or directory '/home/user/android/app/src/release/resources', not found
+Caching disabled for task ':app:processReleaseJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:processReleaseJavaRes' is not up-to-date because:
+  Output property 'destinationDir' file /home/user/build/app/intermediates/java_res/release/processReleaseJavaRes/out has been removed.
+  Output property 'destinationDir' file /home/user/build/app/intermediates/java_res/release/processReleaseJavaRes/out/com has been removed.
+  Output property 'destinationDir' file /home/user/build/app/intermediates/java_res/release/processReleaseJavaRes/out/com/neroturbo has been removed.
+  and more...
+file or directory '/home/user/android/app/src/main/resources', not found
+file or directory '/home/user/android/app/src/release/resources', not found
+file or directory '/home/user/android/app/src/main/resources', not found
+file or directory '/home/user/android/app/src/release/resources', not found
+Resolve mutations for :app:mergeReleaseJavaResource (Thread[#43,included builds,5,main]) started.
+:app:mergeReleaseJavaResource (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeReleaseJavaResource
+Caching disabled for task ':app:mergeReleaseJavaResource' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:mergeReleaseJavaResource' is not up-to-date because:
+  Output property 'cacheDir' file /home/user/build/app/intermediates/incremental/release-mergeJavaRes/zip-cache has been removed.
+  Output property 'cacheDir' file /home/user/build/app/intermediates/incremental/release-mergeJavaRes/zip-cache/+HaV0D9ImeiTzEwXHeVCPw== has been removed.
+  Output property 'cacheDir' file /home/user/build/app/intermediates/incremental/release-mergeJavaRes/zip-cache/+XXzsHHz6LgHUp0X70qi3w== has been removed.
+  and more...
+The input changes require a full rebuild for incremental task ':app:mergeReleaseJavaResource'.
+Resolve mutations for :app:optimizeReleaseResources (Thread[#43,included builds,5,main]) started.
+:app:optimizeReleaseResources (Thread[#43,included builds,5,main]) started.
+
+> Task :app:optimizeReleaseResources
+Custom actions are attached to task ':app:optimizeReleaseResources'.
+Caching disabled for task ':app:optimizeReleaseResources' because:
+  Build cache is disabled
+Task ':app:optimizeReleaseResources' is not up-to-date because:
+  Value of input property 'outputsHandler.variantOutputs.$0.versionCode' has changed for task ':app:optimizeReleaseResources'
+  Value of input property 'outputsHandler.variantOutputs.$0.versionName' has changed for task ':app:optimizeReleaseResources'
+Resolve mutations for :app:collectReleaseDependencies (Thread[#43,included builds,5,main]) started.
+:app:collectReleaseDependencies (Thread[#43,included builds,5,main]) started.
+
+> Task :app:collectReleaseDependencies
+Caching disabled for task ':app:collectReleaseDependencies' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:collectReleaseDependencies' is not up-to-date because:
+  Output property 'dependencyReport' file /home/user/build/app/intermediates/metadata_library_dependencies_report/release/collectReleaseDependencies/dependencies.pb has been removed.
+Resolve mutations for :app:sdkReleaseDependencyData (Thread[#43,included builds,5,main]) started.
+:app:sdkReleaseDependencyData (Thread[#43,included builds,5,main]) started.
+
+> Task :app:sdkReleaseDependencyData
+Caching disabled for task ':app:sdkReleaseDependencyData' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:sdkReleaseDependencyData' is not up-to-date because:
+  Output property 'sdkDependencyData' file /home/user/build/app/intermediates/sdk_dependency_data/release/sdkReleaseDependencyData/sdkDependencyData.pb has been removed.
+  Output property 'sdkDependencyDataPublic' file /home/user/build/app/outputs/sdk-dependencies/release/sdkDependencies.txt has been removed.
+Resolve mutations for :app:configureCMakeRelease[arm64-v8a] (Thread[#43,included builds,5,main]) started.
+:app:configureCMakeRelease[arm64-v8a] (Thread[#43,included builds,5,main]) started.
+
+> Task :app:configureCMakeRelease[arm64-v8a]
+Caching disabled for task ':app:configureCMakeRelease[arm64-v8a]' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:configureCMakeRelease[arm64-v8a]' is not up-to-date because:
+  Task.upToDateWhen is false.
+C/C++: Parsing legacy package: /var/tmp/turboswap-tools/android-sdk/cmdline-tools/latest
+C/C++: SDK Manager found the following installed packages: build-tools;37.0.0 cmake;3.22.1 ndk;28.2.13676358 platform-tools platforms;android-37.0
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : Start JSON generation. Platform version: 30 min SDK version: arm64-v8a
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : rebuilding JSON /home/user/build/.cxx/release/2e725l5f/arm64-v8a/android_gradle_build.json due to:
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : - no fingerprint file, will remove stale configuration folder
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : removing stale contents from '/home/user/build/.cxx/release/2e725l5f/arm64-v8a'
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : created folder '/home/user/build/.cxx/release/2e725l5f/arm64-v8a'
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : executing cmake /var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/cmake \
+  -H/home/user/android/app/src/main/cpp \
+  -DCMAKE_SYSTEM_NAME=Android \
+  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+  -DCMAKE_SYSTEM_VERSION=30 \
+  -DANDROID_PLATFORM=android-30 \
+  -DANDROID_ABI=arm64-v8a \
+  -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a \
+  -DANDROID_NDK=/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358 \
+  -DCMAKE_ANDROID_NDK=/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358 \
+  -DCMAKE_TOOLCHAIN_FILE=/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/build/cmake/android.toolchain.cmake \
+  -DCMAKE_MAKE_PROGRAM=/var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/ninja \
+  -DCMAKE_CXX_FLAGS=-std=c++17 \
+  -DCMAKE_LIBRARY_OUTPUT_DIRECTORY=/home/user/build/app/intermediates/cxx/release/2e725l5f/obj/arm64-v8a \
+  -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/user/build/app/intermediates/cxx/release/2e725l5f/obj/arm64-v8a \
+  -B/home/user/build/.cxx/release/2e725l5f/arm64-v8a \
+  -GNinja \
+  -DANDROID_STL=c++_static \
+  "-DCMAKE_JOB_POOLS=compile=1;link=1" \
+  -DCMAKE_JOB_POOL_COMPILE=compile \
+  -DCMAKE_JOB_POOL_LINK=link \
+  -Wno-dev \
+  --no-warn-unused-cli \
+  -DCMAKE_BUILD_TYPE=release
+
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : /var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/cmake \
+  -H/home/user/android/app/src/main/cpp \
+  -DCMAKE_SYSTEM_NAME=Android \
+  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+  -DCMAKE_SYSTEM_VERSION=30 \
+  -DANDROID_PLATFORM=android-30 \
+  -DANDROID_ABI=arm64-v8a \
+  -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a \
+  -DANDROID_NDK=/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358 \
+  -DCMAKE_ANDROID_NDK=/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358 \
+  -DCMAKE_TOOLCHAIN_FILE=/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/build/cmake/android.toolchain.cmake \
+  -DCMAKE_MAKE_PROGRAM=/var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/ninja \
+  -DCMAKE_CXX_FLAGS=-std=c++17 \
+  -DCMAKE_LIBRARY_OUTPUT_DIRECTORY=/home/user/build/app/intermediates/cxx/release/2e725l5f/obj/arm64-v8a \
+  -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/user/build/app/intermediates/cxx/release/2e725l5f/obj/arm64-v8a \
+  -B/home/user/build/.cxx/release/2e725l5f/arm64-v8a \
+  -GNinja \
+  -DANDROID_STL=c++_static \
+  "-DCMAKE_JOB_POOLS=compile=1;link=1" \
+  -DCMAKE_JOB_POOL_COMPILE=compile \
+  -DCMAKE_JOB_POOL_LINK=link \
+  -Wno-dev \
+  --no-warn-unused-cli \
+  -DCMAKE_BUILD_TYPE=release
+
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/cmake''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/cmake -H/home/user/android/app/src/main/cpp -DCMAKE_SYSTEM_NAME=Android -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_SYSTEM_VERSION=30 -DANDROID_PLATFORM=android-30 -DANDROID_ABI=arm64-v8a -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a -DANDROID_NDK=/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358 -DCMAKE_ANDROID_NDK=/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358 -DCMAKE_TOOLCHAIN_FILE=/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/build/cmake/android.toolchain.cmake -DCMAKE_MAKE_PROGRAM=/var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/ninja -DCMAKE_CXX_FLAGS=-std=c++17 -DCMAKE_LIBRARY_OUTPUT_DIRECTORY=/home/user/build/app/intermediates/cxx/release/2e725l5f/obj/arm64-v8a -DCMAKE_RUNTIME_OUTPUT_DIRECTORY=/home/user/build/app/intermediates/cxx/release/2e725l5f/obj/arm64-v8a -B/home/user/build/.cxx/release/2e725l5f/arm64-v8a -GNinja -DANDROID_STL=c++_static -DCMAKE_JOB_POOLS=compile=1;link=1 -DCMAKE_JOB_POOL_COMPILE=compile -DCMAKE_JOB_POOL_LINK=link -Wno-dev --no-warn-unused-cli -DCMAKE_BUILD_TYPE=release
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/cmake''
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : Received process result: 0
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : Exiting generation of /home/user/build/.cxx/release/2e725l5f/arm64-v8a/compile_commands.json.bin normally
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : done executing cmake
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : hard linked /home/user/build/.cxx/release/2e725l5f/arm64-v8a/compile_commands.json to /home/user/build/.cxx/tools/release/arm64-v8a/compile_commands.json
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : JSON generation completed without problems
+C/C++: /home/user/android/app/src/main/cpp/CMakeLists.txt release|arm64-v8a : Writing build model to /home/user/build/app/intermediates/cxx/release/2e725l5f/logs/arm64-v8a/build_model.json
+Resolve mutations for :app:buildCMakeRelease[arm64-v8a] (Thread[#43,included builds,5,main]) started.
+:app:buildCMakeRelease[arm64-v8a] (Thread[#43,included builds,5,main]) started.
+
+> Task :app:buildCMakeRelease[arm64-v8a]
+Caching disabled for task ':app:buildCMakeRelease[arm64-v8a]' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:buildCMakeRelease[arm64-v8a]' is not up-to-date because:
+  Task.upToDateWhen is false.
+C/C++: starting build
+C/C++: reading expected JSONs
+C/C++: done reading expected JSONs
+C/C++: executing build commands for targets that produce .so files or executables
+C/C++: evaluate miniconfig
+C/C++: evaluate library hybrid_swap_jni (arm64-v8a)
+C/C++: building target library hybrid_swap_jni because no targets are specified.
+C/C++: about to build targets hybrid_swap_jni
+C/C++: Build hybrid_swap_jni
+C/C++: /var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/ninja \
+  -C \
+  /home/user/build/.cxx/release/2e725l5f/arm64-v8a \
+  hybrid_swap_jni
+
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/ninja''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/ninja -C /home/user/build/.cxx/release/2e725l5f/arm64-v8a hybrid_swap_jni
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/cmake/3.22.1/bin/ninja''
+C/C++: Received process result: 0
+C/C++: check expected build outputs
+C/C++: build complete
+Resolve mutations for :app:copyJniLibsflutterBuildRelease (Thread[#43,included builds,5,main]) started.
+:app:copyJniLibsflutterBuildRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:copyJniLibsflutterBuildRelease
+Caching disabled for task ':app:copyJniLibsflutterBuildRelease' because:
+  Build cache is disabled
+  Caching has not been enabled for the task
+Task ':app:copyJniLibsflutterBuildRelease' is not up-to-date because:
+  Output property 'destinationDir' file /home/user/build/app/generated/jniLibs/copyJniLibsflutterBuildRelease has been removed.
+  Output property 'destinationDir' file /home/user/build/app/generated/jniLibs/copyJniLibsflutterBuildRelease/arm64-v8a has been removed.
+  Output property 'destinationDir' file /home/user/build/app/generated/jniLibs/copyJniLibsflutterBuildRelease/arm64-v8a/libapp.so has been removed.
+file or directory '/home/user/build/app/intermediates/flutter/release/native_assets/jniLibs/lib/arm64-v8a', not found
+Resolve mutations for :app:mergeReleaseJniLibFolders (Thread[#43,included builds,5,main]) started.
+:app:mergeReleaseJniLibFolders (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeReleaseJniLibFolders
+Caching disabled for task ':app:mergeReleaseJniLibFolders' because:
+  Build cache is disabled
+  Simple merging task
+Task ':app:mergeReleaseJniLibFolders' is not up-to-date because:
+  Output property 'outputDir' file /home/user/build/app/intermediates/merged_jni_libs/release/mergeReleaseJniLibFolders/out has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/merged_jni_libs/release/mergeReleaseJniLibFolders/out/arm64-v8a has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/merged_jni_libs/release/mergeReleaseJniLibFolders/out/arm64-v8a/libapp.so has been removed.
+The input changes require a full rebuild for incremental task ':app:mergeReleaseJniLibFolders'.
+Resolve mutations for :app:mergeReleaseNativeLibs (Thread[#43,included builds,5,main]) started.
+:app:mergeReleaseNativeLibs (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeReleaseNativeLibs
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/0d3a502ac46a552c4b42b351fdb84fa3/transformed/face-detection-16.1.7 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/a1ff496913ae5b23237d9195f11dfd5f/transformed/play-services-mlkit-face-detection-17.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/3d38910d3b162ad755f6647b5c9e9433/transformed/vision-common-17.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/1ec3d4c31439eaffb3d359fd617f1c86/transformed/common-18.11.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/9857980ba3464da63488ec600f6a5323/transformed/play-services-base-18.5.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/158f30ad33de3ed0e4e4326eaba1a96d/transformed/vision-interfaces-16.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c51c125d163758cd01347052f924babe/transformed/play-services-tasks-18.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/90a017de06a3b893b3955befdaaea981/transformed/play-services-basement-18.4.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/06a27d0be386d1b1ca40cca33bfe495f/transformed/appcompat-resources-1.6.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c766c22b99ef027bb8a24d32707bd7a3/transformed/appcompat-1.6.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/25265d0a9ed254e9f17e942081de58c1/transformed/fragment-1.8.5 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c51f9060635546fc38446f0b09f8f6f8/transformed/fragment-ktx-1.8.5 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/0b3325fb0dae1310c8bf8f4bfc435899/transformed/window-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/e8945a4a364fee58cb01289345a508d5/transformed/window-java-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/4f0b3fc9936ef8e437841436f850c637/transformed/activity-ktx-1.8.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/994da6396cf49ccf151e5b7d4ce1f6e2/transformed/activity-1.8.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/d21c41ab02648e8590241be39d2eb048/transformed/loader-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/72af37b75a5a86183ff396718579b126/transformed/viewpager-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/96e6541e51561b89fc2bb717ffa320fc/transformed/drawerlayout-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/b821166cd0fc80bf99ca50ce51c1322d/transformed/customview-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/28af85a64e243db70f4233ce4eff539e/transformed/emoji2-views-helper-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/dabad6aaa37e49b3f0e6d22750e4339f/transformed/emoji2-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/ab8d9cdc5008ad6731a762d93ae4f5eb/transformed/vectordrawable-animated-1.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/7592d448a333914834cfb07e50dd58f4/transformed/vectordrawable-1.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/963353cbe8c02be0aa7fcdff6db8bae1/transformed/core-1.15.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/ed5464cf7501dc79df41e4cd543d944e/transformed/lifecycle-livedata-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/97bc8a8415a618b6845142e0769cfed1/transformed/lifecycle-viewmodel-ktx-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c0c2b5ca9002a83190c1e8d8d5fe44ed/transformed/lifecycle-viewmodel-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/3a06e8c180e15d32a56477067649c83b/transformed/lifecycle-runtime-ktx-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/e33ecb28fc843b3c3636e54cc36f7919/transformed/lifecycle-livedata-core-ktx-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/bf8a5ce87fc4cd5af0665fb9adeeb39b/transformed/lifecycle-livedata-core-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/f97a10ad26605c25ecc1a497fe7491b1/transformed/lifecycle-runtime-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/61e45d38f2ed847ff930bd7aca088bbf/transformed/lifecycle-process-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-common-java8/2.7.0/2ad14aed781c4a73ed4dbb421966d408a0a06686/lifecycle-common-java8-2.7.0.jar because:
+  Build cache is disabled
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/a7ddc4ca93f34ca94049700a20ff217e/transformed/savedstate-ktx-1.2.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c7cfec464df010fcb29b6aff3d0dc009/transformed/savedstate-1.2.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/androidx.lifecycle/lifecycle-common/2.7.0/85334205d65cca70ed0109c3acbd29e22a2d9cb1/lifecycle-common-2.7.0.jar because:
+  Build cache is disabled
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/b25976897b1b3a6ace44b2ca40183a73/transformed/lifecycle-viewmodel-savedstate-2.7.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c3c6ed6f6b08a0c8645103f9187429cf/transformed/core-ktx-1.15.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm/1.10.2/4a9f78ef49483748e2c129f3d124b8fa249dafbf/kotlinx-coroutines-core-jvm-1.10.2.jar because:
+  Build cache is disabled
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/org.jetbrains.kotlinx/kotlinx-coroutines-android/1.10.2/c8705d275d81f19e8afaf3ff9b5bf7a4b6b6c19b/kotlinx-coroutines-android-1.10.2.jar because:
+  Build cache is disabled
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/043cb97f03c4c38794338668ce3cdee5/transformed/transport-backend-cct-2.3.3 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/aef6781d2b691408a8fb95f4e96a3b4a/transformed/transport-runtime-2.2.6 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/4e9333e794f82918889066a8261ec7a8/transformed/transport-api-2.2.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/6e9a00146e5145833ae816a59fda1f18/transformed/firebase-components-16.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/f5166ab037c70707e1bda84e6e49ea66/transformed/firebase-encoders-json-17.1.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/com.google.firebase/firebase-encoders/16.1.0/267565db8531da1483692e27eb58f93ec894c78/firebase-encoders-16.1.0.jar because:
+  Build cache is disabled
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/c5e6c662f1e4b60f32eaf691ec3ede04/transformed/profileinstaller-1.3.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/8168ee7909be68bb0334a9a0581fc382/transformed/startup-runtime-1.1.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/f95e0931bf9b2b8a84cb45ff828aa5d4/transformed/tracing-1.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/2494b6dcbc4edd377da0dfe79ff615b9/transformed/exifinterface-1.4.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/470b4cd0dda360350f1e266f267eb842/transformed/interpolator-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/cb7feda3b7697efbae366afb33304ab0/transformed/versionedparcelable-1.1.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/7956f42b3f64ecf50d602a9730b3abd2/transformed/core-runtime-2.2.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/androidx.arch.core/core-common/2.2.0/5e1b8b81dfd5f52c56a8d53b18ca759c19a301f3/core-common-2.2.0.jar because:
+  Build cache is disabled
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/androidx.collection/collection-ktx/1.4.2/2ad14aed781c4a73ed4dbb421966d408a0a06686/collection-ktx-1.4.2.jar because:
+  Build cache is disabled
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/androidx.collection/collection-jvm/1.4.2/bc60b5568a66d765a9fe8e266fd0c6c727e0b50b/collection-jvm-1.4.2.jar because:
+  Build cache is disabled
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/androidx.concurrent/concurrent-futures/1.1.0/50b7fb98350d5f42a4e49704b03278542293ba48/concurrent-futures-1.1.0.jar because:
+  Build cache is disabled
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/9ee9fb03d791b79fc75b7bbac1a3a168/transformed/cursoradapter-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/androidx.resourceinspection/resourceinspection-annotation/1.0.1/8c21f8ff5d96d5d52c948707f7e4d6ca6773feef/resourceinspection-annotation-1.0.1.jar because:
+  Build cache is disabled
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/531fb3a3431e8bcaea8219062bf69a04/transformed/core-1.0.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/androidx.annotation/annotation-jvm/1.8.1/b8a16fe526014b7941c1debaccaf9c5153692dbb/annotation-jvm-1.8.1.jar because:
+  Build cache is disabled
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/2892e0746c2e28a21e2a287c2ec9c956/transformed/annotation-experimental-1.4.1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib-jdk7/1.8.0/3c91271347f678c239607abb676d4032a7898427/kotlin-stdlib-jdk7-1.8.0.jar because:
+  Build cache is disabled
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.4.20/94c1451890d164aed65d43b3db0b7ecef7c183e7/kotlin-stdlib-2.4.20.jar because:
+  Build cache is disabled
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/1359d2bc8e625ccf314d462b1a54e0ab/transformed/onnxruntime-android-1.32.0 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/io.flutter/arm64_v8a_release/1.0.0-4d35714800b9266b6693a58e1225ecd7e9e45ed7/29465754b97770f2cf8c94411c2d98482cf69478/arm64_v8a_release-1.0.0-4d35714800b9266b6693a58e1225ecd7e9e45ed7.jar because:
+  Build cache is disabled
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/org.jetbrains/annotations/23.0.0/8cc20c07506ec18e0834947b84a864bfc094484e/annotations-23.0.0.jar because:
+  Build cache is disabled
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/b06b05a154f4d520f3580a0c3033e43d/transformed/relinker-1.4.5 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/javax.inject/javax.inject/1/6975da39a7040257bd51d21a231b76c915872d38/javax.inject-1.jar because:
+  Build cache is disabled
+Caching disabled for AarTransform: /var/tmp/turboswap-gradle/caches/9.3.1/transforms/a26431b131c477a96f2992eb16e79011/transformed/image-1.0.0-beta1 because:
+  Build cache is disabled
+  Caching not enabled.
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/com.google.firebase/firebase-annotations/16.0.0/dbeae20d6c97b747b59ef47b6dcf770ba1a60fa6/firebase-annotations-16.0.0.jar because:
+  Build cache is disabled
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/org.jspecify/jspecify/1.0.0/7425a601c1c7ec76645a78d22b8c6a627edee507/jspecify-1.0.0.jar because:
+  Build cache is disabled
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/com.google.guava/listenablefuture/1.0/c949a840a6acbc5268d088e47b04177bf90b3cad/listenablefuture-1.0.jar because:
+  Build cache is disabled
+Caching disabled for ExtractJniTransform: /var/tmp/turboswap-gradle/caches/modules-2/files-2.1/io.flutter/flutter_embedding_release/1.0.0-4d35714800b9266b6693a58e1225ecd7e9e45ed7/24e594abef3cca91ec1fbc0c804691b41dd8e25/flutter_embedding_release-1.0.0-4d35714800b9266b6693a58e1225ecd7e9e45ed7.jar because:
+  Build cache is disabled
+Caching disabled for task ':app:mergeReleaseNativeLibs' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:mergeReleaseNativeLibs' is not up-to-date because:
+  Output property 'outputDir' file /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a has been removed.
+  and more...
+Resolve mutations for :app:stripReleaseDebugSymbols (Thread[#43,included builds,5,main]) started.
+:app:stripReleaseDebugSymbols (Thread[#43,included builds,5,main]) started.
+
+> Task :app:stripReleaseDebugSymbols
+Caching disabled for task ':app:stripReleaseDebugSymbols' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:stripReleaseDebugSymbols' is not up-to-date because:
+  Output property 'outputDir' file /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/arm64-v8a has been removed.
+  and more...
+The input changes require a full rebuild for incremental task ':app:stripReleaseDebugSymbols'.
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/arm64-v8a/libapp.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libapp.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/arm64-v8a/libface_detector_v2_jni.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libface_detector_v2_jni.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/arm64-v8a/libflutter.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libflutter.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/arm64-v8a/libhybrid_swap_jni.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libhybrid_swap_jni.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/arm64-v8a/libonnxruntime.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libonnxruntime.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/arm64-v8a/libonnxruntime4j_jni.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libonnxruntime4j_jni.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/armeabi-v7a/libface_detector_v2_jni.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libface_detector_v2_jni.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/armeabi-v7a/libonnxruntime.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libonnxruntime.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/armeabi-v7a/libonnxruntime4j_jni.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libonnxruntime4j_jni.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/x86/libface_detector_v2_jni.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libface_detector_v2_jni.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/x86/libonnxruntime.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libonnxruntime.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/x86/libonnxruntime4j_jni.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libonnxruntime4j_jni.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/x86_64/libface_detector_v2_jni.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libface_detector_v2_jni.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/x86_64/libonnxruntime.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libonnxruntime.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-unneeded -o /home/user/build/app/intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out/lib/x86_64/libonnxruntime4j_jni.so /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libonnxruntime4j_jni.so
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip''
+Resolve mutations for :app:validateSigningRelease (Thread[#43,included builds,5,main]) started.
+:app:validateSigningRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:validateSigningRelease
+Caching disabled for task ':app:validateSigningRelease' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:validateSigningRelease' is not up-to-date because:
+  Output property 'dummyOutputDirectory' file /home/user/build/app/intermediates/validate_signing_config/release/validateSigningRelease has been removed.
+Resolve mutations for :app:writeReleaseAppMetadata (Thread[#43,included builds,5,main]) started.
+:app:writeReleaseAppMetadata (Thread[#43,included builds,5,main]) started.
+
+> Task :app:writeReleaseAppMetadata
+Caching disabled for task ':app:writeReleaseAppMetadata' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:writeReleaseAppMetadata' is not up-to-date because:
+  Output property 'outputFile' file /home/user/build/app/intermediates/app_metadata/release/writeReleaseAppMetadata/app-metadata.properties has been removed.
+Resolve mutations for :app:writeReleaseSigningConfigVersions (Thread[#43,included builds,5,main]) started.
+:app:writeReleaseSigningConfigVersions (Thread[#43,included builds,5,main]) started.
+
+> Task :app:writeReleaseSigningConfigVersions
+Caching disabled for task ':app:writeReleaseSigningConfigVersions' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:writeReleaseSigningConfigVersions' is not up-to-date because:
+  Output property 'outputFile' file /home/user/build/app/intermediates/signing_config_versions/release/writeReleaseSigningConfigVersions/signing-config-versions.json has been removed.
+Resolve mutations for :app:packageRelease (Thread[#43,included builds,5,main]) started.
+:app:packageRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:packageRelease
+Custom actions are attached to task ':app:packageRelease'.
+Caching disabled for task ':app:packageRelease' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:packageRelease' is not up-to-date because:
+  Value of input property 'outputsHandler.variantOutputs.$0.versionCode' has changed for task ':app:packageRelease'
+  Value of input property 'outputsHandler.variantOutputs.$0.versionName' has changed for task ':app:packageRelease'
+The input changes require a full rebuild for incremental task ':app:packageRelease'.
+Resolve mutations for :app:copyFlutterApksRelease (Thread[#43,included builds,5,main]) started.
+:app:copyFlutterApksRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:copyFlutterApksRelease
+Caching disabled for task ':app:copyFlutterApksRelease' because:
+  Build cache is disabled
+  Copies local APKs; a cache entry would only duplicate them
+Task ':app:copyFlutterApksRelease' is not up-to-date because:
+  Output property 'outputApks$1' file /home/user/build/app/outputs/flutter-apk/app-release.apk has been removed.
+Resolve mutations for :app:extractReleaseNativeSymbolTables (Thread[#43,included builds,5,main]) started.
+:app:extractReleaseNativeSymbolTables (Thread[#43,included builds,5,main]) started.
+
+> Task :app:extractReleaseNativeSymbolTables
+Caching disabled for task ':app:extractReleaseNativeSymbolTables' because:
+  Build cache is disabled
+Task ':app:extractReleaseNativeSymbolTables' is not up-to-date because:
+  Output property 'outputDir' file /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libapp.so.sym has been removed.
+  and more...
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/armeabi-v7a/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/armeabi-v7a/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86_64/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86_64/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libapp.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libapp.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libflutter.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libflutter.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libhybrid_swap_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libhybrid_swap_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Resolve mutations for :app:mergeReleaseNativeDebugMetadata (Thread[#43,included builds,5,main]) started.
+:app:mergeReleaseNativeDebugMetadata (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeReleaseNativeDebugMetadata
+Caching disabled for task ':app:mergeReleaseNativeDebugMetadata' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:mergeReleaseNativeDebugMetadata' is not up-to-date because:
+  Output property 'outputFile' file /home/user/build/app/outputs/native-debug-symbols/release/native-debug-symbols.zip has been removed.
+Resolve mutations for :app:createReleaseApkListingFileRedirect (Thread[#43,included builds,5,main]) started.
+:app:createReleaseApkListingFileRedirect (Thread[#43,included builds,5,main]) started.
+
+> Task :app:createReleaseApkListingFileRedirect
+Caching disabled for task ':app:createReleaseApkListingFileRedirect' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:createReleaseApkListingFileRedirect' is not up-to-date because:
+  Output property 'redirectFile' file /home/user/build/app/intermediates/apk_ide_redirect_file/release/createReleaseApkListingFileRedirect/redirect.txt has been removed.
+Resolve mutations for :app:assembleRelease (Thread[#43,included builds,5,main]) started.
+:app:assembleRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:assembleRelease
+Skipping task ':app:assembleRelease' as it has no actions.
+Build 6b5e5ab7-9c63-40c7-89a7-3b5ca15fa3e6 is closed
+Android Lint: Disposing Uast application environment in lint classloader [32.1.1_true]
+Build 36a9de58-99c2-4b54-b32e-5b8fd5ff5133 is closed
+
+[Incubating] Problems report is available at: file:///home/user/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 2m 4s
+66 actionable tasks: 32 executed, 34 up-to-date
+Gradle was unable to watch the file system for changes. Unable to watch same file twice via different paths: Already watching path: /home/user/android.
+GRADLE_EXIT=0
+=== [4/5] last 100 lines of build output ===
+> Task :app:packageRelease
+Custom actions are attached to task ':app:packageRelease'.
+Caching disabled for task ':app:packageRelease' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:packageRelease' is not up-to-date because:
+  Value of input property 'outputsHandler.variantOutputs.$0.versionCode' has changed for task ':app:packageRelease'
+  Value of input property 'outputsHandler.variantOutputs.$0.versionName' has changed for task ':app:packageRelease'
+The input changes require a full rebuild for incremental task ':app:packageRelease'.
+Resolve mutations for :app:copyFlutterApksRelease (Thread[#43,included builds,5,main]) started.
+:app:copyFlutterApksRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:copyFlutterApksRelease
+Caching disabled for task ':app:copyFlutterApksRelease' because:
+  Build cache is disabled
+  Copies local APKs; a cache entry would only duplicate them
+Task ':app:copyFlutterApksRelease' is not up-to-date because:
+  Output property 'outputApks$1' file /home/user/build/app/outputs/flutter-apk/app-release.apk has been removed.
+Resolve mutations for :app:extractReleaseNativeSymbolTables (Thread[#43,included builds,5,main]) started.
+:app:extractReleaseNativeSymbolTables (Thread[#43,included builds,5,main]) started.
+
+> Task :app:extractReleaseNativeSymbolTables
+Caching disabled for task ':app:extractReleaseNativeSymbolTables' because:
+  Build cache is disabled
+Task ':app:extractReleaseNativeSymbolTables' is not up-to-date because:
+  Output property 'outputDir' file /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a has been removed.
+  Output property 'outputDir' file /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libapp.so.sym has been removed.
+  and more...
+C/C++: android.ndkVersion from module build.gradle is [28.2.13676358]
+C/C++: android.ndkPath from module build.gradle is not set
+C/C++: ndk.dir in local.properties is not set
+C/C++: Not considering ANDROID_NDK_HOME because support was removed after deprecation period.
+C/C++: sdkFolder is /var/tmp/turboswap-tools/android-sdk
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Unable to extract native debug metadata from /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libface_detector_v2_jni.so because the native debug metadata has already been stripped.
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/armeabi-v7a/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/armeabi-v7a/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/armeabi-v7a/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86_64/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86_64/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86_64/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libapp.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libapp.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libflutter.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libflutter.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/arm64-v8a/libhybrid_swap_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/arm64-v8a/libhybrid_swap_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libonnxruntime.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86/libonnxruntime.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Starting process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''. Working directory: /home/user/android/app Command: /var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy --strip-debug /home/user/build/app/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib/x86/libonnxruntime4j_jni.so /home/user/build/app/intermediates/native_symbol_tables/release/extractReleaseNativeSymbolTables/out/x86/libonnxruntime4j_jni.so.sym
+Successfully started process 'command '/var/tmp/turboswap-tools/android-sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-objcopy''
+Resolve mutations for :app:mergeReleaseNativeDebugMetadata (Thread[#43,included builds,5,main]) started.
+:app:mergeReleaseNativeDebugMetadata (Thread[#43,included builds,5,main]) started.
+
+> Task :app:mergeReleaseNativeDebugMetadata
+Caching disabled for task ':app:mergeReleaseNativeDebugMetadata' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:mergeReleaseNativeDebugMetadata' is not up-to-date because:
+  Output property 'outputFile' file /home/user/build/app/outputs/native-debug-symbols/release/native-debug-symbols.zip has been removed.
+Resolve mutations for :app:createReleaseApkListingFileRedirect (Thread[#43,included builds,5,main]) started.
+:app:createReleaseApkListingFileRedirect (Thread[#43,included builds,5,main]) started.
+
+> Task :app:createReleaseApkListingFileRedirect
+Caching disabled for task ':app:createReleaseApkListingFileRedirect' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Task ':app:createReleaseApkListingFileRedirect' is not up-to-date because:
+  Output property 'redirectFile' file /home/user/build/app/intermediates/apk_ide_redirect_file/release/createReleaseApkListingFileRedirect/redirect.txt has been removed.
+Resolve mutations for :app:assembleRelease (Thread[#43,included builds,5,main]) started.
+:app:assembleRelease (Thread[#43,included builds,5,main]) started.
+
+> Task :app:assembleRelease
+Skipping task ':app:assembleRelease' as it has no actions.
+Build 6b5e5ab7-9c63-40c7-89a7-3b5ca15fa3e6 is closed
+Android Lint: Disposing Uast application environment in lint classloader [32.1.1_true]
+Build 36a9de58-99c2-4b54-b32e-5b8fd5ff5133 is closed
+
+[Incubating] Problems report is available at: file:///home/user/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.3.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 2m 4s
+66 actionable tasks: 32 executed, 34 up-to-date
+Gradle was unable to watch the file system for changes. Unable to watch same file twice via different paths: Already watching path: /home/user/android.
+GRADLE_EXIT=0
+=== [4/5] last 100 lines of build output ===
+=== [5/5] memory summary ===

@@ -1,0 +1,22 @@
+Resolving dependencies...
+Downloading packages...
+  cupertino_ui 1.1.7 (1.1.8 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  material_ui 1.11.1 (1.14.0 available)
+  test_api 0.7.14 (0.7.16 available)
+Got dependencies!
+4 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Analyzing 4 items...                                            
+
+warning • The declaration '_lockFaceNumber' isn't referenced. Try removing the declaration of '_lockFaceNumber' • lib/screens/v2_swap_screen.dart:110:12 • unused_element
+warning • The declaration '_lockFaceNumber' isn't referenced. Try removing the declaration of '_lockFaceNumber' • lib/screens/video_swap_screen.dart:72:12 • unused_element
+warning • The declaration '_lockTimeMs' isn't referenced. Try removing the declaration of '_lockTimeMs' • lib/screens/video_swap_screen.dart:73:11 • unused_element
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/video_swap_screen.dart:331:13 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/video_swap_screen.dart:333:13 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/video_swap_screen.dart:358:13 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/screens/video_swap_screen.dart:360:13 • curly_braces_in_flow_control_structures
+   info • Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation • lib/screens/video_swap_screen.dart:1962:25 • prefer_const_constructors
+   info • Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation • lib/screens/video_swap_screen.dart:1963:34 • prefer_const_constructors
+
+9 issues found. (ran in 1.8s)

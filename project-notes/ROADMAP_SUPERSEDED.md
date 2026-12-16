@@ -1,3 +1,14 @@
+<!-- SUPERSEDED — kept for history only, not current fact.
+
+     This file describes an architecture TurboSwap does not have: it is titled "Zero-ONNX" but
+     the app ships ONNX Runtime 1.32.0 as its engine, and its headline techniques (a 1,500-2,500
+     vertex Z-buffered mesh, spherical-harmonics relighting, a Gauss-Newton 3D PnP solver) are
+     not in the codebase. It was written as a plan, and the plan was not followed.
+
+     It was moved out of the repository root on 2026-12-06 because a roadmap at the top of a
+     public repo reads as a description of what exists. For what the app actually does, read
+     README.md. -->
+
 # Master Engineering Roadmap — TurboSwap Zero-ONNX Hybrid Engine
 
 **Package ID:** `com.neroturbo.swap` · **App Name:** `TurboSwap`  

@@ -1,0 +1,65 @@
+TurboSwap build 90 / 1.1.0.9 — transfer record
+==============================================
+versionCode  : 90
+versionName  : 1.1.0.9
+ABI          : arm64-v8a
+Size         : 36,983,506 bytes
+SHA-256      : 8f4ee9e2ebf12c7d2d13d5952b88bf176eb8d9d37cca17ed2abb7d7207a79e23
+Signer SHA256: 6beb0829933b281893898f1940b911b5e0f2d10f94bdffe65ed314163fb9a206
+
+ROOT CAUSE — why all three providers always timed the same
+----------------------------------------------------------
+prepareMultiSourceEmbedding() caches the source embedding under a key built from
+System.identityHashCode(bitmap) and kps.contentHashCode() ONLY. It did not include the
+execution provider.
+
+benchmarkProviders() calls it once per tier with the SAME bitmap and the SAME landmarks.
+Tier 1 (neon) filled the cache. Tier 2 (xnnpack) and tier 3 (nnapi) hit the cache and
+returned true without running any inference at all. Their reported swapMs was then the
+cost of inference against a precomputed embedding, which is nearly identical for all
+three because the dominant cost had been removed.
+
+Same defect in the mask path: occKey was built from bitmap identity + landmarks +
+maskerId, again with no provider component.
+
+Evidence for this being the cause rather than a theory:
+- the times were within 4% of each other across two different builds
+  (2350.8 / 2417.6 / 2444.1 and 2338.4 / 2451.5 / 2429.1)
+- repeated across runs with different absolute values but the same tight spread
+- build 88's strictProvider fix (single-tier, no fallback) did not change the pattern,
+  which ruled out the fallback theory
+- a cache hit is the only mechanism that would produce this without the timings also
+  being fast
+
+FIX
+---
+- embedding key: += lastAccelMode.hashCode(), += lastThreadCount
+- mask key: xor (lastAccelMode.hashCode() shl 20)
+- 4 regression tests in CacheKeyProviderIsolationTest mirror both key constructions and
+  assert different keys per provider, same key for repeat use, and invalidation on thread
+  count change.
+
+ALSO IN THIS BUILD
+------------------
+- Lab header shows the build number: "Experimental · b90". Two diagnoses in a row were
+  made against a screenshot whose build was not identifiable, and the 11:03 report was
+  from build 87 while 89 had already shipped.
+- Build 89's provider log card is here. It was present in the 89 tree and compiled into
+  that APK (strings check found 4 matches for its labels), but the user was running 87.
+
+VERIFICATION
+------------
+- aapt2: 90 / 1.1.0.9 / arm64-v8a
+- apksigner: 6beb0829... unchanged
+- changelog: top 1.1.0.9
+- analyze clean, Flutter 53/53, Kotlin 202 tests 0 failures
+- round trip byte identical
+
+EXPECTATION FOR THIS BUILD
+--------------------------
+The three timings should now separate, possibly sharply, and possibly with NNAPI failing
+outright. That is the correct outcome. Any previous "providers are all equal" conclusion
+was an artefact of this cache.
+
+Transfer: tempfile.org, file id 5gLNcBLMxh2
+Delete: [delete command run]

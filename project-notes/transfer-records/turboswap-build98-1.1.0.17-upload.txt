@@ -1,0 +1,36 @@
+TurboSwap build 98 — transfer record
+====================================
+Version        1.1.0.17  (versionCode 98)
+File           dist/TurboSwap-build98-1.1.0.17-arm64.apk
+Size           37,025,786 bytes
+sha256         135cb6c1e6a8310778adf6be1f8f1c134a7d488962e77fd8f02e485e465bd133
+ABI            arm64-v8a only
+Signer SHA-256 6beb0829933b281893898f1940b911b5e0f2d10f94bdffe65ed314163fb9a206
+               (unchanged — installs over build 96/94 without uninstalling)
+Download       [link deleted]
+Delete         curl -X [delete command run]
+
+Re-downloaded after upload and hashed: 37,025,786 bytes, identical to dist/.
+
+Gates
+  flutter analyze                 No issues
+  flutter test                    58 passed
+  Kotlin unit tests               237 passed, 0 failures (7 new in V2VideoRejectTest)
+  :app:compileFlutterBuildRelease BUILD SUCCESSFUL
+  :app:assembleRelease            BUILD SUCCESSFUL
+
+WHAT SHIPPED (builds 97 + 98 combined, since 97 was never packaged)
+  From 97: node-trace fixes (tier 1 trace ordering, <1% shares, per-model attribution,
+  HTP provider names), FP16 default on, profiler per-slot session map.
+  From 98: explained video rejections on both tabs; V2 trim sliders with an in-point frame
+  preview; test render honours the trim start.
+
+WHAT DID NOT CHANGE
+  Swapper/masker/restorer models, blending, V2 tracker, accelerator paths, render defaults
+  other than FP16 (which is inert while NNAPI runs nothing on this device).
+
+HONEST LIMITS
+  - The trim window has never been rendered on hardware. Untested: the in/out points on a
+    VFR clip, and whether the encoder's timeline starts cleanly at a non-zero in-point.
+  - No on-device run of the improved rejection messages against a real refused file.
+  - The tier-1 trace fix is reasoning plus unit tests; it has not been traced on a phone.

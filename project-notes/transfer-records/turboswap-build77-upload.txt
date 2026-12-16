@@ -1,0 +1,19 @@
+TurboSwap build 77 — upload record
+==================================
+File        : TurboSwap-build77-arm64.apk
+Size        : 52,339,444 bytes
+SHA-256     : 40763b22b716c8735c5d242a550e1f6e8b85f004f3d598cf37d783284a6bc415
+Version     : 0.23.4 (versionCode 77)
+ABI         : arm64-v8a only
+Signer      : V2, SHA-256 96a53bc0f0a2af81f2cae73e8b32815d7bb5973cb1054081008a7b2dcda1ac70
+              (same key as 69-76, installs over them)
+Download    : [link deleted]
+File id     : cKMDMExeMRt
+Uploaded    : 2026-12-03 04:37 UTC
+Expires     : 2026-12-05 04:37 UTC (48 h)
+Delete      : [delete command run]
+Verified    : downloaded from /download and re-hashed; identical to the local file.
+Changes     : consent checkbox + sentence removed (always allowed), Arc B land
+              (HeimdalToyOnnxCheck + the five toy graphs back in assets).
+Compiled    : compileDebugKotlin, testDebugUnitTest (14/14), compileFlutterBuildRelease,
+              assembleRelease - all clean. Not installed on any phone.

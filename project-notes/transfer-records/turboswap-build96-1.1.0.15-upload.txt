@@ -1,0 +1,53 @@
+TurboSwap build 96 — transfer record
+====================================
+Version        1.1.0.15  (versionCode 96)
+File           dist/TurboSwap-build96-1.1.0.15-arm64.apk
+Size           37,017,906 bytes
+sha256         0ec031e4ac0d00611e720cd7f575a571514817cc430ed6cf2a7a216c23acc051
+ABI            arm64-v8a only
+Signer SHA-256 6beb0829933b281893898f1940b911b5e0f2d10f94bdffe65ed314163fb9a206
+               (unchanged since build 86 — installs over build 94 without uninstalling)
+Download       [link deleted]
+
+Re-fetched after upload and hashed: 37,017,906 bytes, hash matches dist/ exactly.
+First fetch this time was clean; the 16-byte 502 placeholder seen with build 94 did not recur.
+
+Gates passed before packaging
+  flutter analyze                 No issues
+  flutter test                    58 passed (incl. 4 new clock-gap, 1 new lab trace)
+  Kotlin unit tests               226 passed, 0 failures
+  :app:compileFlutterBuildRelease BUILD SUCCESSFUL (AOT)
+  :app:assembleRelease            BUILD SUCCESSFUL
+
+WHAT CHANGED
+  Studio telemetry card: a "clock gap" line that appears when wall time and the sum of
+  engine phases differ by more than 250 ms, naming ML Kit detection, engine warm-up,
+  save/encode and the method-channel hop as the phases outside the engine clock. Pure
+  formatting over data already collected; no engine path touched.
+  Lab tab: new "Provider node trace" tool calling the profileProviders channel, which runs
+  one traced swap per backend and reports per-provider node counts, share and slowest op.
+  A backend that produced no trace is labelled NOT ATTRIBUTED rather than 0 ms.
+  test/lab_screen_test.dart viewport raised 1400 -> 2600 px so the sixth tool card builds.
+
+WHAT DID NOT CHANGE
+  Swapper, masker, restorer, blending, V2 tracker, accelerators, render defaults: untouched.
+  This build cannot make a swap look different or run faster.
+
+ON THE STUDIO TIMING QUESTION (the actual cause)
+  The studio prints two different measurements and they were being read as one.
+    "Engine N s"          = SwapTelemetry.totalMs, the native swap's own claim.
+    "Button to result N s" = Dart Stopwatch around the whole generate() call.
+  In runSwapOnTargetBitmap the telemetry total is sum(per-face phase times), which EXCLUDES
+  ML Kit detection, ArcFace (reported separately, not added), engine warm-up on first call,
+  bitmap copies, saving/encoding the result and the method-channel hop. Core.count() is
+  called once per face, so a cached run is ~0 while a cold run is ~1-3 s — and that cost is
+  invisible to the engine clock.
+  So 1.5-3 s and 8-13 s are plausibly different clocks (or a cold first frame), not a
+  regression. This is stated as the likely explanation, not proven: no per-phase measurement
+  exists for the older build to compare against. The new line makes the next comparison
+  readable; it does not retroactively prove anything.
+
+STILL OPEN
+  profileProviders has never executed on hardware. ORT's Android build emitting provider
+  names in the trace is unverified; a uniform "every node ran on CPU" across all three
+  tiers should be treated as a profiler failure, not as a finding.
