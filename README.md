@@ -16,7 +16,7 @@ TurboSwap runs neural face swapping, face parsing, and restoration entirely on y
 | --- | --- |
 | **Studio** | Photo face-swapping with group-shot per-face assignment, mask brushing, and color/lighting controls. |
 | **Video** | Full-clip video rendering with trim, live side-by-side preview, and H.264 / HEVC / GIF export. |
-| **V2** | Experimental video renderer forked from MobileFaceSwap with its own tracker, occlusion handling, and face-lock. |
+| **V2** | Fast, full-featured video renderer with its own tracker, occlusion handling, and face-lock. |
 | **Gallery** | Private encrypted Vault (PBKDF2-HMAC-SHA256 PIN + AES-256-GCM `.tsvault` export, optional biometric unlock). |
 | **Models** | Import and verify user-supplied `.onnx` models and V2 archives. No weights are bundled. |
 | **Settings** | Execution providers, storage/ORT cache management, and safe diagnostics (`LabDrift`). |
@@ -54,6 +54,14 @@ Flutter UI (Material 3)
    flutter build apk --release --target-platform android-arm64
    ```
    Output APK: `build/app/outputs/flutter-apk/app-release.apk`
+
+---
+
+## Credits & Attributions
+
+- **V2 Engine Lineage:** Forked/adapted from **MobileFaceSwap (Seanseattle)** (Apache-2.0 — see [V2-Swap-NOTICE.txt](android/app/src/main/assets/licenses/V2-Swap-NOTICE.txt) and [V2-Swap-Apache-2.0.txt](android/app/src/main/assets/licenses/V2-Swap-Apache-2.0.txt)).
+- **Model Families (user-supplied, not bundled):** InsightFace / ArcFace, SimSwap, HiFiFace, FaceFusion, HyperSwap, BiSeNet (OpenMMLab), XSeg (DeepFaceLab / CountFloyd), GPEN, GFPGAN (TencentARC), and SPAN.
+- **Runtimes & Libraries:** Flutter & Dart SDK, ONNX Runtime, Google ML Kit Face Detection, AndroidX / Jetpack, `kotlinx.coroutines`, `material_ui`, and bundled SIL OFL 1.1 fonts.
 
 ---
 
