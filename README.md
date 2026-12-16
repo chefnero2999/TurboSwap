@@ -1,23 +1,36 @@
 # TurboSwap
 
-**On-device AI face-swap studio for Android (`arm64-v8a`) — 100% offline, zero servers, zero uploads.**
+### **Studio-grade AI face swap on your Android phone — 100% offline, zero subscriptions, zero cloud uploads.**
 
 [![Platform](https://img.shields.io/badge/Platform-Android%2011%2B%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](#requirements)
 [![Flutter](https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white)](#building-from-source)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![Offline](https://img.shields.io/badge/100%25-Offline%20On--Device-FF6B6B)](#why-turboswap)
 
-TurboSwap runs neural face swapping, face parsing, and restoration entirely on your phone using **Flutter (Material 3)**, **Kotlin**, **ONNX Runtime**, and a custom **C++17 / OpenGL ES 3.0** compositor.
+> Cloud face-swap apps charge **$10–$30/month**, slap watermarks on your clips, make you wait in server queues, and upload your private photos to someone else's servers.
+> **TurboSwap runs everything locally on your phone** — once your models are imported, it works anywhere, even in airplane mode.
 
 ---
 
-## Features
+## Why TurboSwap?
 
-| Tab | Purpose |
+- **100% On-Device & Private:** Zero servers, zero accounts, zero telemetry. Your photos and videos never leave your phone.
+- **Fast Native Pipeline:** Custom **C++17 + OpenGL ES 3.0** compositor (CIELAB color matching + 5-level ROI Laplacian blending) paired with **ONNX Runtime** and **Google ML Kit**.
+- **Two Video Engines:**
+  - **Video Tab:** Full-clip rendering with trim, live side-by-side preview, and H.264 / HEVC / GIF export.
+  - **V2 Tab:** High-speed, full-featured video renderer with its own tracker, occlusion handling, and multi-face lock.
+- **Encrypted Private Vault:** Built-in **Gallery Vault** protected by PBKDF2-HMAC-SHA256 PIN, optional biometric unlock, and AES-256-GCM `.tsvault` encrypted backups.
+
+---
+
+## Inside the App
+
+| Tab | What it does |
 | --- | --- |
 | **Studio** | Photo face-swapping with group-shot per-face assignment, mask brushing, and color/lighting controls. |
 | **Video** | Full-clip video rendering with trim, live side-by-side preview, and H.264 / HEVC / GIF export. |
 | **V2** | Fast, full-featured video renderer with its own tracker, occlusion handling, and face-lock. |
-| **Gallery** | Private encrypted Vault (PBKDF2-HMAC-SHA256 PIN + AES-256-GCM `.tsvault` export, optional biometric unlock). |
+| **Gallery** | Private encrypted Vault (PIN + biometric lock + `.tsvault` encrypted export). |
 | **Models** | Import and verify user-supplied `.onnx` models and V2 archives. No weights are bundled. |
 | **Settings** | Execution providers, storage/ORT cache management, and safe diagnostics (`LabDrift`). |
 | **Lab** | On-device instrumentation: provider benchmarks, ONNX node traces, and mask inspection. |
@@ -37,23 +50,23 @@ Flutter UI (Material 3)
 
 ---
 
-## Requirements
+## Requirements & Installation
 
 - **Device:** Android 11+ (`minSdk 30`), `arm64-v8a`, 4 GB+ RAM recommended for video.
-- **Models:** TurboSwap **does not bundle `.onnx` model weights**. Import your own models in **Models Hub** before rendering.
+- **Models:** TurboSwap **does not bundle `.onnx` model weights**. Download/import your own models in **Models Hub** before rendering.
+- **APK:** Grab the latest signed `arm64-v8a` APK from **GitHub Releases** (once published) or build from source below.
 
 ---
 
 ## Building from Source
 
-1. **Prerequisites:** Flutter SDK (`3.50+`), JDK 21, Android SDK (`compileSdk 37`, NDK `28.2.13676358`, CMake `3.22.1`).
-2. **Verify changelog & build:**
-   ```bash
-   python3 scripts/check_changelog_current.py
-   flutter pub get
-   flutter build apk --release --target-platform android-arm64
-   ```
-   Output APK: `build/app/outputs/flutter-apk/app-release.apk`
+```bash
+python3 scripts/check_changelog_current.py
+flutter pub get
+flutter build apk --release --target-platform android-arm64
+```
+
+Output APK: `build/app/outputs/flutter-apk/app-release.apk`
 
 ---
 
