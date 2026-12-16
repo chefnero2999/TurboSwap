@@ -6,10 +6,7 @@
 
 ### **Studio-grade AI face swap on your Android phone — 100% offline, zero subscriptions, zero cloud uploads.**
 
-[![Platform](https://img.shields.io/badge/Platform-Android%2011%2B%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](#requirements)
-[![Flutter](https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white)](#building-from-source)
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
-[![Offline](https://img.shields.io/badge/100%25-Offline%20On--Device-FF6B6B)](#why-turboswap)
+[![Platform](https://img.shields.io/badge/Platform-Android%2011%2B%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](#requirements) [![Flutter](https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white)](#building-from-source) [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE) [![Offline](https://img.shields.io/badge/100%25-Offline%20On--Device-FF6B6B)](#why-turboswap)
 
 > Cloud face-swap apps charge **$10–$30/month**, slap watermarks on your clips, make you wait in server queues, and upload your private photos to someone else's servers.
 > **TurboSwap runs everything locally on your phone** — once your models are imported, it works anywhere, even in airplane mode.
