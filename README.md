@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/brand/banner.jpg" alt="TurboSwap Banner" width="100%" />
+</p>
+
 # TurboSwap
 
 ### **Studio-grade AI face swap on your Android phone — 100% offline, zero subscriptions, zero cloud uploads.**
@@ -17,8 +21,8 @@
 - **100% On-Device & Private:** Zero servers, zero accounts, zero telemetry. Your photos and videos never leave your phone.
 - **Fast Native Pipeline:** Custom **C++17 + OpenGL ES 3.0** compositor (CIELAB color matching + 5-level ROI Laplacian blending) paired with **ONNX Runtime** and **Google ML Kit**.
 - **Two Video Engines:**
-  - **Video Tab:** Full-clip rendering with trim, live side-by-side preview, and H.264 / HEVC / GIF export.
-  - **V2 Tab:** High-speed, full-featured video renderer with its own tracker, occlusion handling, and multi-face lock.
+  - **Video Tab:** Higher-quality full-clip rendering (slower) with trim, live side-by-side preview, and H.264 / HEVC / GIF export.
+  - **V2 Tab:** Faster video renderer (slightly lower quality than Video) with its own tracker, occlusion handling, and multi-face lock.
 - **Encrypted Private Vault:** Built-in **Gallery Vault** protected by PBKDF2-HMAC-SHA256 PIN, optional biometric unlock, and AES-256-GCM `.tsvault` encrypted backups.
 
 ---
@@ -28,8 +32,8 @@
 | Tab | What it does |
 | --- | --- |
 | **Studio** | Photo face-swapping with group-shot per-face assignment, mask brushing, and color/lighting controls. |
-| **Video** | Full-clip video rendering with trim, live side-by-side preview, and H.264 / HEVC / GIF export. |
-| **V2** | Fast, full-featured video renderer with its own tracker, occlusion handling, and face-lock. |
+| **Video** | Higher-quality video rendering (slower) with trim, live side-by-side preview, and H.264 / HEVC / GIF export. |
+| **V2** | Faster video renderer (slightly lower quality) with its own tracker, occlusion handling, and face-lock. |
 | **Gallery** | Private encrypted Vault (PIN + biometric lock + `.tsvault` encrypted export). |
 | **Models** | Import and verify user-supplied `.onnx` models and V2 archives. No weights are bundled. |
 | **Settings** | Execution providers, storage/ORT cache management, and safe diagnostics (`LabDrift`). |
@@ -52,7 +56,8 @@ Flutter UI (Material 3)
 
 ## Requirements & Installation
 
-- **Device:** Android 11+ (`minSdk 30`), `arm64-v8a`, 4 GB+ RAM recommended for video.
+- **Device:** Android 11+ (`minSdk 30`), `arm64-v8a`.
+- **Minimum Hardware:** **Snapdragon 778G** (or equivalent Exynos / MediaTek Dimensity) and **4 GB+ RAM** (the app can use up to **~2 GB peak RAM** during rendering).
 - **Models:** TurboSwap **does not bundle `.onnx` model weights**. Download/import your own models in **Models Hub** before rendering.
 - **APK:** Grab the latest signed `arm64-v8a` APK from **GitHub Releases** (once published) or build from source below.
 
