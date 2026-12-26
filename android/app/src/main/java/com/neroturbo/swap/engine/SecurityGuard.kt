@@ -10,7 +10,7 @@ import java.security.MessageDigest
 object SecurityGuard {
 
     // Set to final release keystore SHA-256 (lowercase hex, no colons) on the final release build.
-    private const val PINNED_RELEASE_CERT_SHA256 = ""
+    private const val PINNED_RELEASE_CERT_SHA256 = "76311e02566d69e706cef8d16c2e053106b7d71c9e27a8a24492d56425f99c46"
 
     @Volatile
     var lastFlags: Int = 0
@@ -68,10 +68,11 @@ object SecurityGuard {
         if (flags != 0) {
             AppLogger.log(context, "Security", "Integrity check flags=$flags debug=${BuildConfig.DEBUG}")
         }
-        // Package mismatch is always rejected; cert mismatch is rejected when pinned.
+        // Package mismatch is always rejected; cert mismatch, debugger, and hooks are rejected in release.
         val pkgBad = (flags and 1) != 0
         val certBad = isPinned && ((flags and 2) != 0)
-        return !pkgBad && !certBad
+        val tamperBad = !BuildConfig.DEBUG && ((flags and 12) != 0)
+        return !pkgBad && !certBad && !tamperBad
     }
 
     fun statusSummary(): String {

@@ -278,8 +278,8 @@ class _V2SwapScreenState extends State<V2SwapScreen> {
         _trimLengthMs = 0;
         // Switches back to their declared defaults — the values at the top of this class, not
         // a second copy someone has to remember to update alongside them.
-        _fastDetector = false;
-        _smallDetectorInput = false;
+        _fastDetector = true;
+        _smallDetectorInput = true;
         _livePreview = true;
         _preserveMaskGaps = false;
         _preserveTargetMouth = false;

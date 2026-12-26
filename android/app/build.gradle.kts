@@ -80,12 +80,22 @@ android {
         }
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        create("normal") {
+            dimension = "edition"
+            buildConfigField("boolean", "IS_NORMAL_EDITION", "true")
+        }
+        create("pro") {
+            dimension = "edition"
+            buildConfigField("boolean", "IS_NORMAL_EDITION", "false")
+        }
+    }
+
     buildTypes {
         release {
-            // Preserve JNI callback names and all existing engines in this
-            // experimental build; the release remains non-debuggable.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -98,15 +108,21 @@ android {
             // install over the previous version, and the forced uninstall deleted every
             // downloaded model. Reading the fingerprint from a stable path makes that
             // impossible to repeat.
-            signingConfig = if (file("../turboswap-debug.keystore").exists()) {
-                signingConfigs.create("pinnedDebug").apply {
-                    storeFile = file("../turboswap-debug.keystore")
-                    storePassword = "android"
-                    keyAlias = "androiddebugkey"
-                    keyPassword = "android"
-                }
-            } else {
-                signingConfigs.getByName("debug")
+            fun requireSigningEnv(name: String): String =
+                System.getenv(name)?.takeIf { it.isNotBlank() }
+                    ?: error("Missing required release signing env var: $name")
+
+            val ksPath = requireSigningEnv("TURBOSWAP_KEYSTORE")
+            val ksFile = file(ksPath)
+            if (!ksFile.exists()) {
+                error("Release keystore not found at TURBOSWAP_KEYSTORE=$ksPath")
+            }
+
+            signingConfig = signingConfigs.create("releaseSigning").apply {
+                storeFile = ksFile
+                storePassword = requireSigningEnv("TURBOSWAP_STORE_PASS")
+                keyAlias = requireSigningEnv("TURBOSWAP_KEY_ALIAS")
+                keyPassword = requireSigningEnv("TURBOSWAP_KEY_PASS")
             }
         }
         debug {

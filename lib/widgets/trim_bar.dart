@@ -37,7 +37,8 @@ class TrimBar extends StatelessWidget {
   });
 
   static String clock(int ms) {
-    final total = (ms / 1000).floor().clamp(0, 359999);
+    final clamped = ms.clamp(0, 359999000);
+    final total = clamped ~/ 1000;
     final h = total ~/ 3600;
     final m = (total % 3600) ~/ 60;
     final s = total % 60;
@@ -48,10 +49,11 @@ class TrimBar extends StatelessWidget {
   bool get _isWhole =>
       startMs <= 0 && endMs >= durationMs - TrimBar.minLengthMs ~/ 2;
 
-  void _emit(int start, int end) {
+  void _emit(int start, int end, {bool commit = false}) {
     final clampedStart = start.clamp(0, (durationMs - minLengthMs).clamp(0, durationMs));
     final clampedEnd = end.clamp(clampedStart + minLengthMs, durationMs);
     onChanged((start: clampedStart, end: clampedEnd));
+    if (commit) onChangeEnd?.call();
   }
 
   @override
@@ -88,7 +90,7 @@ class TrimBar extends StatelessWidget {
             ),
             if (!_isWhole)
               TextButton(
-                onPressed: enabled ? () => _emit(0, durationMs) : null,
+                onPressed: enabled ? () => _emit(0, durationMs, commit: true) : null,
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
