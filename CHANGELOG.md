@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.1.0.45a] - Build 134a — 2026-12-26 (Initial Public Release)
+## [1.1.0.46] - Build 135 — 2026-12-26 (Initial Public Release)
 
 - Initial release of **TurboSwap** — 100% offline on-device AI face-swap studio for Android (`arm64-v8a`).
 - **Studio:** Photo face swapping with group-shot per-face assignment, mask brushing, and color/lighting controls.

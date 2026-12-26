@@ -17,18 +17,6 @@
 
 ---
 
-## Cloud Apps vs. TurboSwap
-
-| | Typical Cloud Apps | **TurboSwap** |
-| --- | --- | --- |
-| **Privacy** | Uploads your face & videos to remote servers | **100% on-device** — works in airplane mode |
-| **Cost** | \$10–\$30/month subscriptions | **Free & open-source** |
-| **Wait Time** | Server queues & rate limits | **Instant** — ~9 fps on Snapdragon 8-series |
-| **Telemetry** | Analytics & tracking SDKs | **Zero telemetry** (`ORT_DISABLE_TELEMETRY=1`) |
-| **Storage** | Unencrypted camera roll | **Encrypted Vault** (PIN + Biometric + AES-256-GCM) |
-
----
-
 ## Two Video Engines, One Studio
 
 - **Studio (Photos):** Single & group-shot face swapping with per-face source assignment, manual rescue landmarks, mask brushing, and color/lighting controls.
@@ -51,6 +39,18 @@
 
 ---
 
+## Cloud Apps vs. TurboSwap
+
+| | Typical Cloud Apps | **TurboSwap** |
+| --- | --- | --- |
+| **Privacy** | Uploads your face & videos to remote servers | **100% on-device** — works in airplane mode |
+| **Cost** | \$10–\$30/month subscriptions | **Free & open-source** |
+| **Wait Time** | Server queues & rate limits | **Instant** — ~9 fps on Snapdragon 8-series |
+| **Telemetry** | Analytics & tracking SDKs | **Zero telemetry** (`ORT_DISABLE_TELEMETRY=1`) |
+| **Storage** | Unencrypted camera roll | **Encrypted Vault** (PIN + Biometric + AES-256-GCM) |
+
+---
+
 ## Security & Privacy by Design
 
 - **Encrypted Gallery Vault:** Protected by a **PBKDF2-HMAC-SHA256** (32,000 iterations) PIN, optional biometric unlock, PDF Lookbook export, and **AES-256-GCM** `.tsvault` encrypted backups.
@@ -59,8 +59,7 @@
 
 ---
 
-<details>
-<summary><strong>Inside All 8 Tabs</strong></summary>
+## Inside All 8 Tabs
 
 | Tab | What it does |
 | --- | --- |
@@ -73,10 +72,9 @@
 | **Lab** | On-device instrumentation: provider benchmarks, ONNX node traces, and mask inspection. |
 | **About** | Version/build info, changelog, and full third-party & model license notices. |
 
-</details>
+---
 
-<details>
-<summary><strong>Architecture</strong></summary>
+## Architecture
 
 ```text
 Flutter UI (Material 3)
@@ -86,10 +84,16 @@ Flutter UI (Material 3)
               └── JNI → C++17 & GLES 3.0 Compositor (CIELAB color match, 5-level Laplacian blend)
 ```
 
-</details>
+---
 
-<details>
-<summary><strong>Building from Source</strong></summary>
+## Requirements
+
+- **OS:** Android 11+ (`minSdk 30`), `arm64-v8a`
+- **Hardware:** **Snapdragon 778G** (or equivalent Exynos / MediaTek Dimensity) and **4 GB+ RAM** (rendering can use up to **~2 GB peak RAM**)
+
+---
+
+## Building from Source
 
 ```bash
 python3 scripts/check_changelog_current.py
@@ -98,15 +102,6 @@ flutter build apk --release --target-platform android-arm64
 ```
 
 Output APK: `build/app/outputs/flutter-apk/app-release.apk`
-
-</details>
-
----
-
-## Requirements
-
-- **OS:** Android 11+ (`minSdk 30`), `arm64-v8a`
-- **Hardware:** **Snapdragon 778G** (or equivalent Exynos / MediaTek Dimensity) and **4 GB+ RAM** (rendering can use up to **~2 GB peak RAM**)
 
 ---
 
