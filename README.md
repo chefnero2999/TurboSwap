@@ -35,13 +35,17 @@ TurboSwap runs neural face detection, face swapping, face parsing, and face rest
 
 ---
 
-## Measured Benchmark
+## Measured Performance
 
-Measured on a **Snapdragon 8-series** phone on a **10.2 s 720p clip (424 frames)**:
-- **Throughput:** **9.02 fps** (**100% swap coverage**, **0 frames skipped**)
-- **Per-frame breakdown:** **~111 ms/frame** total (detection **33 ms**, model inference **22 ms**, blend **10 ms**)
+> **Snapdragon 8-series · 10.2 s 720p clip (424 frames)**
 
-*Note: Single-device, single-clip measurement; other devices, resolutions, and model stacks will vary.*
+| Metric | Measured Result |
+| --- | --- |
+| **Throughput** | **9.02 fps** |
+| **Swap Coverage** | **100%** (0 frames skipped) |
+| **Frame Time** | **~111 ms/frame** (Detection `33 ms` · Inference `22 ms` · Blend `10 ms`) |
+
+*Single-device, single-clip benchmark; other devices, resolutions, and model stacks will vary.*
 
 ---
 
