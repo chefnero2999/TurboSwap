@@ -2,36 +2,38 @@
   <img src="assets/brand/banner.jpg" alt="TurboSwap Banner" width="100%" />
 </p>
 
-# TurboSwap
+<h1 align="center">TurboSwap</h1>
 
-**On-device AI face-swap studio for Android — 100% offline, zero subscriptions, zero cloud uploads.**
+<p align="center">
+  <strong>Studio-grade AI face swap on Android — 100% offline, zero subscriptions, zero cloud uploads.</strong>
+</p>
 
-[![Platform](https://img.shields.io/badge/Platform-Android%2011%2B%20(arm64--v8a)-3DDC84?logo=android&logoColor=white)](#requirements) [![Flutter](https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white)](#building-from-source) [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE) [![Offline](https://img.shields.io/badge/100%25-Offline%20On--Device-FF6B6B)](#why-turboswap)
-
-TurboSwap runs neural face detection, face swapping, face parsing, and face restoration **entirely on your phone** — no servers, no accounts, no watermarks, and no internet connection required once your models are imported.
-
----
-
-## Why TurboSwap?
-
-- **100% Offline & Private:** Zero servers, zero telemetry (`ORT_DISABLE_TELEMETRY=1`, `TelemetryInitializer` removed, `usesCleartextTraffic="false"`, `allowBackup="false"`). Your photos and videos never leave your device.
-- **Native C++17 & OpenGL ES 3.0 Pipeline:** Custom CIELAB color matching and 5-level ROI Laplacian blending paired with **ONNX Runtime** and **Google ML Kit** face detection.
-- **Two Dedicated Video Engines:** Choose **Video** for maximum quality or **V2** for faster rendering.
+<p align="center">
+  <a href="#requirements"><img src="https://img.shields.io/badge/Platform-Android%2011%2B%20(arm64--v8a)-3DDC84?logo=android&logoColor=white" alt="Platform" /></a>
+  <a href="#building-from-source"><img src="https://img.shields.io/badge/Flutter-3.50%2B-02569B?logo=flutter&logoColor=white" alt="Flutter" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-blue.svg" alt="License" /></a>
+  <a href="#security--privacy-by-design"><img src="https://img.shields.io/badge/100%25-Offline%20On--Device-FF6B6B" alt="Offline" /></a>
+</p>
 
 ---
 
-## Detailed Features
+## Cloud Apps vs. TurboSwap
 
-| Tab | Capabilities |
-| --- | --- |
-| **Studio** | Single & group-shot photo swapping, per-face source assignment, manual rescue landmarks, mask brushing, color/lighting controls, and high-res export. |
-| **Video** | Higher-quality full-clip rendering with trim range, live side-by-side before/after preview, face lock, and H.264 / HEVC / GIF export. |
-| **V2** | Faster video renderer with its own tracker, occlusion handling, mouth/eye-band preservation, and multi-face lock (up to 3 faces). |
-| **Gallery** | Private encrypted Vault protected by a **PBKDF2-HMAC-SHA256** (32,000 iterations) PIN, optional biometric unlock, PDF Lookbook export, and **AES-256-GCM** `.tsvault` encrypted backups. |
-| **Models** | Import and verify user-supplied `.onnx` models and V2 `.zip` archives with SHA-256 checks. No `.onnx` weights are bundled. |
-| **Settings** | Execution provider selection, storage/ORT cache management, and safe diagnostics (`LabDrift`). |
-| **Lab** | On-device instrumentation: provider benchmarks, ONNX Runtime node traces, and mask inspection. |
-| **About** | Version/build info, changelog, and full third-party & model license notices. |
+| | Typical Cloud Apps | **TurboSwap** |
+| --- | --- | --- |
+| **Privacy** | Uploads your face & videos to remote servers | **100% on-device** — works in airplane mode |
+| **Cost** | \$10–\$30/month subscriptions | **Free & open-source** |
+| **Wait Time** | Server queues & rate limits | **Instant** — ~9 fps on Snapdragon 8-series |
+| **Telemetry** | Analytics & tracking SDKs | **Zero telemetry** (`ORT_DISABLE_TELEMETRY=1`) |
+| **Storage** | Unencrypted camera roll | **Encrypted Vault** (PIN + Biometric + AES-256-GCM) |
+
+---
+
+## Two Video Engines, One Studio
+
+- **Studio (Photos):** Single & group-shot face swapping with per-face source assignment, manual rescue landmarks, mask brushing, and color/lighting controls.
+- **Video Tab (Max Quality):** Full-clip rendering with trim range, live side-by-side before/after preview, face lock, and H.264 / HEVC / GIF export.
+- **V2 Tab (Max Speed):** Fast video renderer with its own tracker, occlusion handling, mouth/eye-band preservation, and multi-face lock (up to 3 faces).
 
 ---
 
@@ -42,29 +44,39 @@ TurboSwap runs neural face detection, face swapping, face parsing, and face rest
 | Metric | Measured Result |
 | --- | --- |
 | **Throughput** | **9.02 fps** |
-| **Swap Coverage** | **100%** (0 frames skipped) |
-| **Frame Time** | **~111 ms/frame** (Detection `33 ms` · Inference `22 ms` · Blend `10 ms`) |
+| **Swap Coverage** | **100%** (`0` frames skipped) |
+| **Per-Frame Breakdown** | **~111 ms/frame** (Detection `33 ms` · Inference `22 ms` · Blend `10 ms`) |
 
 *Single-device, single-clip benchmark; other devices, resolutions, and model stacks will vary.*
 
 ---
 
-## Quick Start
+## Security & Privacy by Design
 
-1. **Install** the signed `arm64-v8a` APK from [Releases](../../releases).
-2. **Import Models** in the **Models** tab (TurboSwap does not bundle `.onnx` weights).
-3. **Swap:** Pick a source face and a target photo or video in **Studio**, **Video**, or **V2**.
-
----
-
-## Requirements
-
-- **OS:** Android 11+ (`minSdk 30`), `arm64-v8a`
-- **Hardware:** **Snapdragon 778G** (or equivalent Exynos / MediaTek Dimensity) and **4 GB+ RAM** (rendering can use up to **~2 GB peak RAM**)
+- **Encrypted Gallery Vault:** Protected by a **PBKDF2-HMAC-SHA256** (32,000 iterations) PIN, optional biometric unlock, PDF Lookbook export, and **AES-256-GCM** `.tsvault` encrypted backups.
+- **Hardened Android Manifest:** `allowBackup="false"`, `usesCleartextTraffic="false"`, and ONNX Runtime's `TelemetryInitializer` removed.
+- **Bring-Your-Own-Models:** TurboSwap **does not bundle `.onnx` weights** — import and verify your own models in **Models Hub** with SHA-256 checks.
 
 ---
 
-## Architecture
+<details>
+<summary><strong>Inside All 8 Tabs</strong></summary>
+
+| Tab | What it does |
+| --- | --- |
+| **Studio** | Photo swapping, group-shot per-face assignment, mask brushing, and color/lighting controls. |
+| **Video** | Higher-quality video rendering with trim, live side-by-side preview, and H.264 / HEVC / GIF export. |
+| **V2** | Faster video renderer with its own tracker, occlusion handling, and multi-face lock. |
+| **Gallery** | Private encrypted Vault (PIN + biometric + `.tsvault` backups + PDF Lookbook). |
+| **Models** | Import and verify `.onnx` models and V2 `.zip` archives. |
+| **Settings** | Execution providers, storage/ORT cache management, and safe diagnostics (`LabDrift`). |
+| **Lab** | On-device instrumentation: provider benchmarks, ONNX node traces, and mask inspection. |
+| **About** | Version/build info, changelog, and full third-party & model license notices. |
+
+</details>
+
+<details>
+<summary><strong>Architecture</strong></summary>
 
 ```text
 Flutter UI (Material 3)
@@ -74,9 +86,10 @@ Flutter UI (Material 3)
               └── JNI → C++17 & GLES 3.0 Compositor (CIELAB color match, 5-level Laplacian blend)
 ```
 
----
+</details>
 
-## Building from Source
+<details>
+<summary><strong>Building from Source</strong></summary>
 
 ```bash
 python3 scripts/check_changelog_current.py
@@ -85,6 +98,15 @@ flutter build apk --release --target-platform android-arm64
 ```
 
 Output APK: `build/app/outputs/flutter-apk/app-release.apk`
+
+</details>
+
+---
+
+## Requirements
+
+- **OS:** Android 11+ (`minSdk 30`), `arm64-v8a`
+- **Hardware:** **Snapdragon 778G** (or equivalent Exynos / MediaTek Dimensity) and **4 GB+ RAM** (rendering can use up to **~2 GB peak RAM**)
 
 ---
 
