@@ -72,29 +72,6 @@
 | **Lab** | On-device instrumentation: provider benchmarks, ONNX node traces, and mask inspection. |
 | **About** | Version/build info, changelog, and full third-party & model license notices. |
 
-## Screenshots
-
-Real device captures from a physical Android phone (1080×2400, `com.neroturbo.swap` v1.1.0.46 /
-build 135), shown in the same left-to-right order as the bottom tab bar: Studio → Video → V2 →
-Gallery → Models → Settings → Lab → About. Each image is the tab in its steady state — no personal
-photos, videos or vault contents (the Gallery tab is the empty state by design, so it shows exactly
-that). Tap any image to open the full-resolution original.
-
-<table cellspacing="4" cellpadding="4" border="0" align="center">
-<tr>
-<td align="center" valign="top"><a href="assets/screenshots/studio.jpg"><img src="assets/screenshots/thumbs/studio.jpg" alt="TurboSwap — Studio" width="170" height="378"></a><br><strong>Studio</strong></td>
-<td align="center" valign="top"><a href="assets/screenshots/video.jpg"><img src="assets/screenshots/thumbs/video.jpg" alt="TurboSwap — Video" width="170" height="378"></a><br><strong>Video</strong></td>
-<td align="center" valign="top"><a href="assets/screenshots/v2.jpg"><img src="assets/screenshots/thumbs/v2.jpg" alt="TurboSwap — V2" width="170" height="378"></a><br><strong>V2</strong></td>
-<td align="center" valign="top"><a href="assets/screenshots/gallery.jpg"><img src="assets/screenshots/thumbs/gallery.jpg" alt="TurboSwap — Gallery" width="170" height="378"></a><br><strong>Gallery</strong></td>
-</tr>
-<tr>
-<td align="center" valign="top"><a href="assets/screenshots/models.jpg"><img src="assets/screenshots/thumbs/models.jpg" alt="TurboSwap — Models" width="170" height="378"></a><br><strong>Models</strong></td>
-<td align="center" valign="top"><a href="assets/screenshots/settings.jpg"><img src="assets/screenshots/thumbs/settings.jpg" alt="TurboSwap — Settings" width="170" height="378"></a><br><strong>Settings</strong></td>
-<td align="center" valign="top"><a href="assets/screenshots/lab.jpg"><img src="assets/screenshots/thumbs/lab.jpg" alt="TurboSwap — Lab" width="170" height="378"></a><br><strong>Lab</strong></td>
-<td align="center" valign="top"><a href="assets/screenshots/about.jpg"><img src="assets/screenshots/thumbs/about.jpg" alt="TurboSwap — About" width="170" height="378"></a><br><strong>About</strong></td>
-</tr>
-</table>
-
 ---
 
 ## Architecture
